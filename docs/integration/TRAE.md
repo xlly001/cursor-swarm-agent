@@ -1,6 +1,6 @@
 # 接入 TRAE
 
-> 给别人用的话，不用克隆仓库：`npx -y cursor-swarm-agent init` 会直接写好 `.trae/mcp.json`，
+> 给别人用的话：装上 Release 里的 tarball，`cursor-swarm init` 会直接写好 `.trae/mcp.json`，
 > 一篇说明见 [`../install.md`](../install.md)。本篇保留的是"在仓库里开发时"的完整调试路径。
 
 TRAE 支持项目级 `.trae/mcp.json`，也能在设置里手动粘贴 JSON。本项目用的是 **stdio** MCP server：

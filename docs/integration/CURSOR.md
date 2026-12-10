@@ -1,6 +1,6 @@
 # 接入 Cursor
 
-> 给别人用的话，不用克隆仓库：`npx -y cursor-swarm-agent init` 会直接写好 `.cursor/mcp.json`，
+> 给别人用的话：装上 Release 里的 tarball，`cursor-swarm init` 会直接写好 `.cursor/mcp.json`，
 > 一篇说明见 [`../install.md`](../install.md)。本篇保留的是"在仓库里开发时"的完整调试路径。
 
 Cursor 通过 `mcp.json` 注册 stdio MCP server。这份配置零依赖：`node mcp/server.mjs` 用 `node:readline` + 手写 JSON-RPC，

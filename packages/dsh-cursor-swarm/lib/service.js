@@ -78,7 +78,7 @@ export async function ensureService({ timeoutMs = 20_000 } = {}) {
   if (!CONFIG.autostart) {
     throw new Error(
       `cursor-swarm service is not running at ${baseUrl()} and CURSOR_SWARM_AUTOSTART=0. ` +
-        'Start it yourself with: npx cursor-swarm-agent serve',
+        'Start it yourself with: cursor-swarm serve (or node bin/cursor-swarm.mjs serve in a checkout)',
     );
   }
 

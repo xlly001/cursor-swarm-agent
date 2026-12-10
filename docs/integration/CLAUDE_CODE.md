@@ -1,6 +1,6 @@
 # 接入 Claude Code
 
-> 给别人用的话，不用克隆仓库：`npx -y cursor-swarm-agent init` 会直接写好 `.mcp.json`，
+> 给别人用的话：装上 Release 里的 tarball，`cursor-swarm init` 会直接写好 `.mcp.json`，
 > 一篇说明见 [`../install.md`](../install.md)。本篇保留的是"在仓库里开发时"的完整调试路径。
 
 Cursor Swarm 的 MCP server 走 **stdio**、不占端口，用的是现有 HTTP 服务（`POST /apply`、`POST /vite-ops`）。

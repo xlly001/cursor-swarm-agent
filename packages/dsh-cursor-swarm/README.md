@@ -1,5 +1,10 @@
 # dsh-cursor-swarm
 
+> **当前状态：源码归档，未发布。** 这个包没有、也暂时无法发布到 npm（发布要求 2FA，账号
+> 满足不了），而 DSH 的 `dsh plugin add` 必须从 registry 或一个现成 tarball 路径取包，
+> 所以本仓库的接入方式是 **stdio MCP**（`cursor-swarm-mcp`），不是本插件。
+> 下面的内容保留给"将来这个包能上 npm"的场景，代码与内核契约都是实测过的。
+
 给 DeepSeek Harness（DSH）的插件：让 agent 在**真实页面上**亲手打字、改样式、改结构——
 一群虚拟光标飞过去，逐字敲、逐像素补间，不是录屏，也不是回放。
 

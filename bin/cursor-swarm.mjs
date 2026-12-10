@@ -9,8 +9,8 @@
  *   cursor-swarm init             write MCP configs for the clients it finds
  *   cursor-swarm doctor           is the service up, is the page attached?
  *
- * Zero dependencies on purpose: this file runs on bare `node` after `npm i -g`,
- * `npx`, or straight from a checkout. Everything it sends goes through the same
+ * Zero dependencies on purpose: this file runs on bare `node` after installing the
+ * release tarball (`npm i -g ./cursor-swarm-agent-<version>.tgz`), or straight from a checkout. Everything it sends goes through the same
  * payload builders as the MCP server (`cli/ops.mjs`), so CLI and MCP produce
  * byte-identical batches.
  */
@@ -99,6 +99,7 @@ cursor-swarm-agent · 让 agent 在真实页面上"亲手"改 DOM
   --server <url> 服务地址，默认 $SWARM_SERVER 或 ${DEFAULT_SERVER}
   --port <n>     仅 serve：端口（默认 ${DEFAULT_PORT}）
   --host <h>     仅 serve：监听地址（默认 ${DEFAULT_HOST}）
+  --global       仅 init：写 cursor-swarm-mcp 命令，而不是本机绝对路径
 `;
 
 /* ------------------------------------------------------------------ */
@@ -107,8 +108,8 @@ cursor-swarm-agent · 让 agent 在真实页面上"亲手"改 DOM
 
 async function serve() {
   const f = flags();
-  const port = String(f.port || DEFAULT_PORT);
-  const host = String(f.host || DEFAULT_HOST);
+  const port = String(f.port || process.env.SWARM_PORT || process.env.CURSOR_SWARM_PORT || DEFAULT_PORT);
+  const host = String(f.host || process.env.SWARM_HOST || process.env.CURSOR_SWARM_HOST || DEFAULT_HOST);
 
   if (!existsSync(SERVER_ENTRY)) {
     fail(`找不到 ${SERVER_ENTRY}。仓库里请先跑 "npm run build:pkg"，用 npm 安装的包已自带该文件。`);
@@ -157,12 +158,15 @@ function defaultBaseUrl() {
 /* ------------------------------------------------------------------ */
 
 function localCommand() {
-  // Absolute paths: right machine, right now. Use --npx for a shareable config.
+  // Absolute paths: right machine, right now. Use --global for a shareable config.
   return { command: process.execPath, args: [path.resolve(HERE, 'cursor-swarm.mjs'), 'mcp'] };
 }
 
-function npxCommand() {
-  return { command: 'npx', args: ['-y', PKG_NAME, 'mcp'] };
+function portableCommand() {
+  // The package is distributed as a tarball (`npm i -g ./cursor-swarm-agent-<v>.tgz`),
+  // not through the registry, so the portable form is the binary that tarball
+  // installs — no version to pin, no network at client start-up.
+  return { command: 'cursor-swarm-mcp', args: [] };
 }
 
 async function readJsonFile(file) {
@@ -193,9 +197,11 @@ function upsert(container, key, entry) {
 
 async function init() {
   const f = flags();
-  const url = String(f.server || `http://127.0.0.1:${f.port || DEFAULT_PORT}`);
-  const base = f.npx ? npxCommand() : localCommand();
+  const url = String(f.server || process.env.SWARM_SERVER || `http://127.0.0.1:${f.port || DEFAULT_PORT}`);
+  const base = f.global || f.npx ? portableCommand() : localCommand();
   const entry = { type: 'stdio', ...base, env: { SWARM_SERVER: url } };
+  // Some clients choke on an empty args array; drop it when the command needs none.
+  if (Array.isArray(entry.args) && entry.args.length === 0) delete entry.args;
   const cwd = process.cwd();
 
   const targets = [
@@ -206,7 +212,8 @@ async function init() {
     { label: 'VS Code', file: path.join(cwd, '.vscode', 'mcp.json'), key: 'servers' },
   ];
 
-  console.log(`\n为 ${url} 写入 MCP 配置（启动命令：${base.command} ${base.args.join(' ')}）\n`);
+  const commandLine = [base.command, ...base.args].join(' ').trim();
+  console.log(`\n为 ${url} 写入 MCP 配置（启动命令：${commandLine}）\n`);
 
   for (const target of targets) {
     const existing = (await readJsonFile(target.file)) ?? {};
@@ -225,22 +232,22 @@ async function init() {
   Codex CLI 需要手动加一段（~/.codex/config.toml）：
 
     [mcp_servers.cursor-swarm]
-    command = "${escape(base.command)}"
-    args = [${base.args.map((arg) => `"${escape(arg)}"`).join(', ')}]
+    command = "${escape(base.command)}"${base.args.length ? `\n    args = [${base.args.map((arg) => `"${escape(arg)}"`).join(', ')}]` : ''}
     env = { SWARM_SERVER = "${url}" }
 
   没有 MCP 的 agent（自研 TUI、纯脚本）用 CLI，把这段放进 AGENTS.md：
 
     ## cursor-swarm
     需要让用户在浏览器里"看见"改动过程时，用 CLI 投递，而不是直接改文件：
-      npx -y ${PKG_NAME} text --selector "#hero-title" --text "新标题"
-    先跑 npx -y ${PKG_NAME} doctor 确认服务和页面都在；broadcast:false 表示页面没连上。
+      cursor-swarm text --selector "#hero-title" --text "新标题"
+    先跑 cursor-swarm doctor 确认服务和页面都在；broadcast:false 表示页面没连上。
+    （没装全局命令就在仓库根目录把 cursor-swarm 换成 node bin/cursor-swarm.mjs）
 `);
 }
 
 async function doctor() {
   const f = flags();
-  const server = String(f.server || `http://127.0.0.1:${f.port || DEFAULT_PORT}`);
+  const server = String(f.server || process.env.SWARM_SERVER || `http://127.0.0.1:${f.port || DEFAULT_PORT}`);
   const problems = [];
 
   let health;
@@ -249,7 +256,7 @@ async function doctor() {
     console.log(`  service   ok · ${server} · port ${health.port}`);
   } catch (error) {
     console.error(`  service   DOWN · ${server} · ${error.message}`);
-    console.error(`\n  先起服务：npx -y ${PKG_NAME} serve\n`);
+    console.error(`\n  先起服务：cursor-swarm serve（源码目录里用 node bin/cursor-swarm.mjs serve）\n`);
     process.exit(1);
   }
 
@@ -406,7 +413,7 @@ main().catch((error) => {
   const message = error instanceof Error ? error.message : String(error);
   console.error(`\n  ${message}\n`);
   if (/fetch failed|ECONNREFUSED|timed out/i.test(message)) {
-    console.error(`  连不上本地服务。先起一个：npx -y ${PKG_NAME} serve\n`);
+    console.error(`  连不上本地服务。先起一个：cursor-swarm serve（源码目录里用 node bin/cursor-swarm.mjs serve）\n`);
   }
   process.exit(1);
 });

@@ -22,5 +22,7 @@ demo/raw/
 docs/community/
 docs/doubao-prompts/
 docs/contest/
+docs/regression-report.md
+docs/visual-parity.md
 .trae/
 watch-test.html

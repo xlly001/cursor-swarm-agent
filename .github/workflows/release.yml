@@ -1,18 +1,18 @@
 name: Release
 
-# Publishes two npm packages and cuts a GitHub release:
-#   cursor-swarm-agent   the service / CLI / MCP / Vite plugin
-#   dsh-cursor-swarm     the DeepSeek Harness plugin
+# Cuts a GitHub Release with an installable tarball.
 #
-# Auth: npm trusted publishing (OIDC) — no NPM_TOKEN secret. npm now rejects
-# publishes from a session that is not 2FA-verified ("Two-factor authentication
-# or granular access token with bypass 2fa enabled is required"), so the OIDC
-# route is the one that keeps working.
+# Why not npm: registry.npmjs.org now refuses publishes from a session that is not
+# 2FA-verified, and this account has no second factor it can use. Trusted
+# publishing (OIDC) can only be configured on a package that already exists, so it
+# cannot bootstrap the first release either. The tarball is the distribution
+# channel instead:
 #
-# One-time setup per package on npmjs.com → package → Settings → Trusted
-# Publishing: repository `xlly001/cursor-swarm-agent`, workflow `release.yml`.
-# The FIRST publish of each package has to be manual (`npm publish --otp=…`),
-# because trusted publishing can only be configured on a package that exists.
+#   npm i -g ./cursor-swarm-agent-0.1.0.tgz     # gives cursor-swarm + cursor-swarm-mcp
+#   npm i -D ./cursor-swarm-agent-0.1.0.tgz     # if you want the Vite plugin
+#
+# The tarball is built from the tagged commit, so it always matches the source
+# shown on the release page.
 
 on:
   push:
@@ -20,16 +20,15 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Build and test only, do not publish'
+        description: 'Build, test and pack only — do not create a release'
         type: boolean
         default: true
 
 permissions:
   contents: write
-  id-token: write   # npm trusted publishing (OIDC)
 
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +36,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
           cache: npm
 
       - run: npm ci
@@ -45,7 +43,7 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      - name: Build
+      - name: Build package artifacts
         run: npm run build:pkg
 
       - name: Package smoke
@@ -53,23 +51,34 @@ jobs:
         env:
           CURSOR_SWARM_SKIP_BROWSER: '1'
 
-      - name: Plugin kernel test
-        run: npm run test:dsh
+      - name: Check tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match package.json $version" >&2
+            exit 1
+          fi
 
-      - name: Publish core
-        if: ${{ !inputs.dry_run || github.event_name == 'push' }}
-        run: npm publish --access public --provenance
+      - name: Pack tarball
+        run: |
+          mkdir -p artifacts
+          npm pack --pack-destination artifacts
+          ls -lh artifacts
 
-      - name: Publish DSH plugin
-        if: ${{ !inputs.dry_run || github.event_name == 'push' }}
-        working-directory: packages/dsh-cursor-swarm
-        run: npm publish --access public --provenance
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cursor-swarm-agent-tarball
+          path: artifacts/*.tgz
 
-      - name: GitHub release
+      - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
+          gh release create "${GITHUB_REF_NAME}" artifacts/*.tgz \
             --title "${GITHUB_REF_NAME}" \
-            --generate-notes
+            --notes "Install: \`npm i -g ./$(basename artifacts/*.tgz)\` then \`cursor-swarm serve\`. See docs/install.md." \
+            --verify-tag
