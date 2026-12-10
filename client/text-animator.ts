@@ -302,6 +302,10 @@ export async function animateText(
 
   const mirror = document.createElement('div');
   mirror.dataset.swMirror = '';
+  // Tag the mirror with the selector it is typing for: the element's own text
+  // stays at the old value until the swap, so this is the only exact way to
+  // tell which target a growing mirror belongs to (probes and tests read it).
+  mirror.dataset.swFor = task.selector ?? '';
   mirror.className = 'cs-text-mirror';
   // A growing title types small and grows afterwards (reference 2770).
   const mirrorFont = growTarget ? TITLE_GROW_START : baseFont;
@@ -450,7 +454,9 @@ export async function animateText(
           // the key tick carries the sound.
           cursor.tap(true);
           sfx.key(panRatio(lastCaret.x), /\s/.test(removed ?? ''));
-          await sleep(typingDelay());
+          // Backspace runs faster than typing: a replace reads as "quick erase,
+          // then write", and the cursor is still the one doing every key.
+          await sleep(backspaceDelay());
         }
         removeHighlight();
         await sleep(100);
@@ -529,6 +535,11 @@ export async function animateText(
  */
 function typingDelay(): number {
   return playback.scaled(30 + Math.random() * 30);
+}
+
+/** Erasing is a held backspace, not a keystroke per character. */
+function backspaceDelay(): number {
+  return typingDelay() * 0.5;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -836,7 +847,7 @@ async function animateDeepText(
           cursor.tap(true);
           sfx.key(panRatio(lastPoint.x), /\s/.test(codePoints(edit.text)[k] ?? ''));
           await noteInlineCross(edit.index + k);
-          await sleep(typingDelay());
+          await sleep(backspaceDelay());
         }
         clearHighlight();
         await sleep(100);
@@ -944,6 +955,10 @@ function buildDeepMirror(
   const mirror = el.cloneNode(true) as HTMLElement;
   stripMirrorIdentity(mirror);
   mirror.dataset.swMirror = '';
+  // Tag the mirror with the selector it is typing for: the element's own text
+  // stays at the old value until the swap, so this is the only exact way to
+  // tell which target a growing mirror belongs to (probes and tests read it).
+  mirror.dataset.swFor = el.getAttribute('data-sw-id') ? `[data-sw-id="${el.getAttribute('data-sw-id')}"]` : '';
   mirror.setAttribute('aria-hidden', 'true');
   mirror.classList.add('cs-text-mirror');
 
@@ -1206,3 +1221,4 @@ function paintCaretEl(caret: HTMLElement, point: Point): void {
 function codePoints(text: string): string[] {
   return Array.from(text);
 }
+

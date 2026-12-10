@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import pngjs from 'pngjs';
 import gifenc from 'gifenc';
-import { demoDelay, demoPayload, demoWavePayload } from '../cli/ops.mjs';
+import { demoCardCopyPayload, demoDelay, demoPayload, demoWavePayload } from '../cli/ops.mjs';
 
 const { PNG } = pngjs;
 const { GIFEncoder, quantize, applyPalette } = gifenc;
@@ -99,17 +99,55 @@ const apply = async (payload) => {
 };
 
 /* Waves are posted from a timer so the page keeps its queue full while the
-   screenshot loop below runs at a fixed cadence. */
+   screenshot loop below runs at a fixed cadence. A new wave waits for the pool
+   to settle: two waves rewriting the same selector at once put two typing
+   mirrors on one line, which reads as corrupted copy on screen. */
 let waveIndex = 0;
 let stopped = false;
+const counters = () =>
+  page.evaluate(() => {
+    const st = window.__cursorSwarm?.getState?.();
+    const queue = Array.isArray(st?.queue) ? st.queue : [];
+    const pending = queue.filter((task) => task.status === 'queued' || task.status === 'running').length;
+    return { done: st?.controls?.doneCount ?? 0, pending };
+  });
+const settled = async (expected, timeoutMs) => {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await counters();
+    if (last && last.done >= expected && last.pending === 0) return true;
+    await sleep(150);
+  }
+  console.log(`[settle] timeout · ${JSON.stringify(last)} (expected ${expected} done)`);
+  return false;
+};
 const waveTimer = (async () => {
   while (!stopped) {
+    const before = (await counters())?.done ?? 0;
     const payload =
       waveIndex === 0 ? demoPayload('zh') : demoWavePayload('zh', waveIndex, { bridge: true });
     await apply(payload);
     console.log(`[wave ${waveIndex}] ${payload.ops.length} ops`);
+    if (waveIndex === 0) {
+      // The created card is an empty shell; typing its two lines is its own
+      // batch, so no text appears without a cursor on it.
+      await sleep(420);
+      const cardCopy = demoCardCopyPayload('zh');
+      await apply(cardCopy);
+      console.log(`[wave 0 copy] ${cardCopy.ops.length} ops`);
+    }
     waveIndex += 1;
-    await sleep(demoDelay(payload, 1200));
+    // Tail overlap: the next wave is posted while the last couple of units of
+    // this one are still landing, so no cursor ever parks waiting for work —
+    // and no selector is typed twice at once, because its lock is already free.
+    const deadline = Date.now() + 9000;
+    while (Date.now() < deadline) {
+      const now = await counters();
+      if (now && now.pending <= 2) break;
+      await sleep(120);
+    }
+    await sleep(140);
   }
 })();
 
@@ -166,3 +204,7 @@ writeFileSync(OUT, bytes);
 
 const digest = createHash('sha1').update(bytes).digest('hex').slice(0, 8);
 console.log(`[gif] ${written} frames · ${WIDTH}px · ${(bytes.length / 1024 / 1024).toFixed(2)} MB · sha1:${digest} · ${OUT}`);
+
+
+
+

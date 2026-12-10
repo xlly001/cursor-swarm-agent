@@ -106,7 +106,9 @@ export function bridgePayload(input?: {
   args?: unknown[] | string | number;
 }): { ops: unknown[] };
 
-export function demoPayload(lang?: Lang): Record<string, unknown>;
+export function demoPayload(lang?: Lang): { ops: unknown[] };
+
+export function demoCardCopyPayload(lang?: Lang): { ops: unknown[] };
 
 export function demoWavePayload(
   lang?: Lang,

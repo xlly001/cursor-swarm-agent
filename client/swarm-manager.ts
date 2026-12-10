@@ -161,12 +161,19 @@ export class SwarmManager {
       meta.idleFor += dt;
     }
 
-    // 3. Retiring: only idle agents, only above MIN, never the initial cast.
+    // 3. Retiring: only idle agents, only above MIN, never the initial cast —
+    // unless the page pinned a pool smaller than that cast (`?agents=4`), in
+    // which case the extra originals have to leave or they sit there idle.
+    const overCap = this.cap > 0 && this.activeCount() > this.cap;
+    // MIN is the floor only while no page pinned a smaller pool: `?agents=4`
+    // has to be able to shrink the crowd below the default cast of eight.
+    const floorCount = this.cap > 0 ? Math.min(this.min, Math.max(1, Math.floor(this.cap))) : this.min;
     for (const cursor of this.cursors) {
-      if (this.activeCount() <= this.min) break;
+      if (this.activeCount() <= floorCount) break;
       const meta = this.meta.get(cursor.id);
-      if (!meta || meta.leaving || meta.home) continue;
-      if (meta.idleFor <= SWARM_IDLE_RETIRE_SECONDS) continue;
+      if (!meta || meta.leaving) continue;
+      if (meta.home && !overCap) continue;
+      if (meta.idleFor <= SWARM_IDLE_RETIRE_SECONDS && !overCap) continue;
       this.leave(cursor, meta, now);
     }
 

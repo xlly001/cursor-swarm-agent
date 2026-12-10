@@ -87,7 +87,12 @@ export function normalizeOps(raw: unknown, source: string, file?: string): Swarm
         changes.push({ prop, before: str(change.before) || '', after });
       }
       if (!changes.length) return;
+      const duration =
+        typeof input.duration === 'number' && Number.isFinite(input.duration)
+          ? Math.min(4000, Math.max(120, Math.round(input.duration)))
+          : undefined;
       const op: StyleOp = { ...meta, kind: 'style', selector, changes };
+      if (duration !== undefined) op.duration = duration;
       ops.push(op);
       return;
     }

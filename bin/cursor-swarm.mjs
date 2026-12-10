@@ -25,6 +25,7 @@ import {
   bridgePayload,
   cardPayload,
   deletePayload,
+  demoCardCopyPayload,
   demoDelay,
   demoPayload,
   demoWavePayload,
@@ -478,6 +479,19 @@ async function runDemo(server, f) {
       const payload =
         i === 0 ? demoPayload(lang) : demoWavePayload(lang, i, { bridge: f.bridge === true || f.bridge === 'true' });
       const result = await postApply(server, payload);
+      // Wave 0 only inserts an empty card shell; its copy arrives as a second
+      // batch so two cursors type it in, instead of the text popping out of the
+      // create HTML with no cursor on it.
+      if (i === 0) {
+        await sleep(420);
+        const cardCopy = demoCardCopyPayload(lang);
+        const cardResult = await postApply(server, cardCopy);
+        if (cardResult && cardResult.broadcast === false) {
+          console.log('\n  broadcast:false —— 建卡之后的文字没有投出去，先确认页面还连着服务。');
+          process.exitCode = 1;
+          return;
+        }
+      }
       const chars = payload.ops
         .filter((op) => op.kind === 'text')
         .reduce((sum, n) => sum + String(n.text ?? '').length, 0);
@@ -506,3 +520,4 @@ main().catch((error) => {
   }
   process.exit(1);
 });
+

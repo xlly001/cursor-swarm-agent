@@ -32,6 +32,9 @@ export async function animateStyle(
   const utilityTransitions = uniqueProps([...classes.added, ...classes.removed].flatMap(utilityProps));
   const flightMs = cssChange ? 380 : classChange ? 480 : 560;
   const chipColor = pickColor(task.changes, classes, cursor.color);
+  // Longer transitions keep a single style edit readable on screen; the op can
+  // ask for it explicitly (`duration`) instead of inheriting the 360ms default.
+  const styleMs = Math.min(4000, Math.max(120, Math.round(task.duration ?? STYLE_MS)));
 
   await viewport.ensureRectVisible(el.getBoundingClientRect(), { element: el });
   cursor.setAnchored(viewport.isViewportAnchored(el));
@@ -63,7 +66,7 @@ export async function animateStyle(
 
     // The ring is the visible receipt for *every* style source, which is what
     // makes an unrecognized utility (or a stylesheet rule) still readable.
-    ring = createRing(el, chipColor);
+    ring = createRing(el, chipColor, styleMs);
     fxLayer.appendChild(ring);
 
     const transitionProps = uniqueProps([
@@ -72,7 +75,7 @@ export async function animateStyle(
     ]);
     if (transitionProps.length) {
       el.style.transition = transitionProps
-        .map((prop) => `${prop} ${STYLE_MS}ms cubic-bezier(.2,.8,.2,1)`)
+        .map((prop) => `${prop} ${styleMs}ms cubic-bezier(.2,.8,.2,1)`)
         .join(', ');
     }
 
@@ -82,7 +85,7 @@ export async function animateStyle(
     // A stylesheet edit is applied by Vite, so that branch only rings.
     if (classChange) applyClass(el, classChange.after);
 
-    await sleep(STYLE_MS + 40);
+    await sleep(styleMs + 40);
     el.style.transition = previousTransition;
 
     const chipExit = chip.animate(
@@ -169,7 +172,7 @@ function createChip(color: string): HTMLDivElement {
 }
 
 /** Fixed frame around the target that fades out over `STYLE_MS`. */
-function createRing(el: HTMLElement, color: string): HTMLElement {
+function createRing(el: HTMLElement, color: string, ms = STYLE_MS): HTMLElement {
   const rect = el.getBoundingClientRect();
   const ring = document.createElement('div');
   ring.className = 'cs-style-ring';
@@ -192,7 +195,7 @@ function createRing(el: HTMLElement, color: string): HTMLElement {
       { opacity: 0.6, transform: 'scale(1.008)' },
       { opacity: 0, transform: 'scale(1.014)' },
     ],
-    { duration: STYLE_MS, easing: 'ease-out', fill: 'forwards' },
+    { duration: ms, easing: 'ease-out', fill: 'forwards' },
   );
   void animation.finished.catch(() => undefined);
   return ring;
@@ -296,3 +299,4 @@ function pickColor(changes: StyleChange[], classes: UtilityDiff, fallback: strin
   }
   return fallback;
 }
+

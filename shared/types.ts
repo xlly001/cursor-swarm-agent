@@ -56,6 +56,8 @@ export interface StyleOp extends OpMeta {
   kind: 'style';
   selector: string;
   changes: StyleChange[];
+  /** Transition length in ms for this op; the overlay default is 360. */
+  duration?: number;
 }
 
 /**

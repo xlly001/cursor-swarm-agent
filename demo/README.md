@@ -20,15 +20,15 @@
 `demo/record-layers.mjs` 直接对页面截图、用 `gifenc` 编码，不经过 WebM，所以只要 `npm install` 装好依赖、机器上有 Edge 就能复现：
 
 ```powershell
-npm run demo:layers                              # 默认 17s / 8fps / 380px / 14 只光标
-node demo/record-layers.mjs --seconds=22 --fps=10 --width=420 --agents=12
+npm run demo:layers                              # 默认 20s / 8fps / 380px / 12 只光标
+node demo/record-layers.mjs --seconds=20 --fps=8 --width=380 --agents=12
 ```
 
 它会：起本地服务（4572）→ 用 `?agents=12` 打开 playground（把光标数钉死在这一页能并行的层数上，
 避免有多余光标闲着）→ 按 `demoPayload` / `demoWavePayload` 一波接一波投递（和 `demo --loop` 同一套
 payload）→ 截图序列直接量化为 GIF。
 
-当前成品：**380×676、8fps、17s、约 4.9MB**，14 只光标全程在改写页面的每一层；录制脚本按 `{ bridge: true }` 投递波形，所以 `#scene` 的 CSS 3D 立方体也会被一只光标按住旋转、改色（20 个层，`14 agent · 0 / 20 层`）。
+当前成品：**380×676、8fps、20s、约 5.4MB**，12 只光标全程在改写页面的每一层；一波正好 12 个编辑单位（11 个文本节点 + 1 个轮换的样式/结构/bridge 单位），所以每只光标每波都有一个自己的单位。录制脚本按 `{ bridge: true }` 投递波形，`#scene` 的 CSS 3D 立方体会被一只光标按住旋转、改色。新建的卡片先投一张空壳，正文用第二批发两只光标逐字敲进去——建卡的 HTML 里不带文案，否则那两行字就是凭空出现的。
 
 ### 早期方式（保留）：WebM → 抽帧 → ffmpeg
 
@@ -70,3 +70,4 @@ ffmpeg -y -framerate 10 -i demo/_work/gif-frames/f-%03d.png `
 
 - 根 README：[`../README.md`](../README.md)
 - 参赛说明：[`../docs/contest/说明.md`](../docs/contest/说明.md)
+

@@ -31,7 +31,7 @@ const SERVICE_PORT = 4592;
 const PAGE_PORT = 5192;
 const API = `http://127.0.0.1:${SERVICE_PORT}`;
 const PAGE = `http://127.0.0.1:${PAGE_PORT}/`;
-const URL = `${PAGE}?swarmWs=ws://127.0.0.1:${SERVICE_PORT}/ws&lang=zh`;
+const URL = `${PAGE}?swarmWs=ws://127.0.0.1:${SERVICE_PORT}/ws&lang=zh&agents=4`;
 const FRAMES = path.join(ROOT, 'demo', '_work', 'threejs-frames');
 const GIF = path.join(ROOT, 'docs', 'assets', 'threejs-demo.gif');
 const EDGE = [
@@ -244,13 +244,12 @@ async function main() {
     timeout: 20_000,
   });
 
-  console.log('[threejs] 1/7 title');
-  await apply([{ kind: 'text', selector: '#three-title', text: title, afterText: title, beforeText: '三维工作台' }]);
-  await waitIdle(page);
-  await sleep(700);
-
-  console.log('[threejs] 2/7 subtitle');
+  // Three batches of three concurrent units each. A strict one-op-at-a-time
+  // timeline leaves every other cursor parked, which is what "idle cursors"
+  // looked like: overlapping independent layers keeps all four working.
+  console.log('[threejs] 1/4 title + subtitle + spin + material');
   await apply([
+    { kind: 'text', selector: '#three-title', text: title, afterText: title, beforeText: '三维工作台' },
     {
       kind: 'text',
       selector: '#three-subtitle',
@@ -258,32 +257,16 @@ async function main() {
       afterText: subtitle,
       beforeText: '光标在 DOM 上编辑，场景在 WebGL 里实时渲染。',
     },
+    bridge({ target: 'knot-spin', prop: 'spin', to: 540, duration: 1800 }),
+    bridge({ target: 'knot-color', prop: 'color', to: '#f472b6', duration: 1500 }),
   ]);
   await waitIdle(page);
-  await sleep(700);
+  await sleep(350);
 
-  console.log('[threejs] 3/7 bridge · knot spin 0 → 540°');
-  await apply([bridge({ target: 'knot-spin', prop: 'spin', to: 540, duration: 1800 })]);
-  await waitIdle(page);
-  await sleep(600);
-
-  console.log('[threejs] 4/7 bridge · camera orbit 0 → 48°');
-  await apply([bridge({ target: 'orbit', prop: 'orbit', to: 48, duration: 1600 })]);
-  await waitIdle(page);
-  await sleep(600);
-
-  console.log('[threejs] 5/7 bridge · material → #f472b6');
-  await apply([bridge({ target: 'knot-color', prop: 'color', to: '#f472b6', duration: 900 })]);
-  await waitIdle(page);
-  await sleep(1200);
-
-  console.log('[threejs] 6/7 bridge · call reset()');
-  await apply([bridge({ target: 'knot-reset', prop: 'reset', action: 'call', args: [] })]);
-  await waitIdle(page);
-  await sleep(700);
-
-  console.log('[threejs] 7/7 caption + bridge · material → #0acf83');
+  console.log('[threejs] 2/4 orbit + spinX + caption + material');
   await apply([
+    bridge({ target: 'orbit', prop: 'orbit', to: 48, duration: 1600 }),
+    bridge({ target: 'knot-spin', prop: 'spinX', to: 38, duration: 1500 }),
     {
       kind: 'text',
       selector: '#three-caption',
@@ -291,11 +274,23 @@ async function main() {
       afterText: caption,
       beforeText: '拖动光标改的是 DOM，旋转的是 Three.js。',
     },
+    bridge({ target: 'knot-color', prop: 'color', to: '#7dd3fc', duration: 1200 }),
   ]);
   await waitIdle(page);
-  await apply([bridge({ target: 'knot-color', prop: 'color', to: '#0acf83', duration: 900 })]);
+  await sleep(900);
+
+  console.log('[threejs] 3/4 call reset()');
+  await apply([bridge({ target: 'knot-reset', prop: 'reset', action: 'call', args: [] })]);
   await waitIdle(page);
-  await sleep(1600);
+  await sleep(400);
+
+  console.log('[threejs] 4/4 material → #0acf83 + orbit back');
+  await apply([
+    bridge({ target: 'knot-color', prop: 'color', to: '#0acf83', duration: 900 }),
+    bridge({ target: 'orbit', prop: 'orbit', to: -18, duration: 1400 }),
+  ]);
+  await waitIdle(page);
+  await sleep(1200);
 
   capturing = false;
   await capture;

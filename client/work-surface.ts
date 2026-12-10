@@ -58,6 +58,8 @@ const SNAP_TOLERANCE = 5;
 const SNAP_TICK = 3;
 /** Box a never-measured info card assumes for its first frame. */
 const CARD_FALLBACK_WIDTH = 132;
+/** How many selection cards may be readable at once before the rest hide. */
+const MAX_INFO_CARDS = 3;
 const CARD_FALLBACK_HEIGHT = 62;
 
 /**
@@ -186,6 +188,8 @@ interface InfoEntry {
   dirty: boolean;
   width: number;
   height: number;
+  /** Paint order, so only the newest MAX_INFO_CARDS stay readable. */
+  seq: number;
 }
 
 interface PlaceholderEntry {
@@ -229,6 +233,8 @@ class WorkSurfaceLayer implements WorkSurface {
   private rulerKey = '';
   private placeholderSeq = 0;
   private destroyed = false;
+  /** Monotonic paint order for the info cards, newest wins. */
+  private infoSeq = 0;
 
   /* Ruler fade (module 13): one timestamp, one painted target, no timers. */
   private lastActivityAt = performance.now();
@@ -466,7 +472,21 @@ class WorkSurfaceLayer implements WorkSurface {
 
     this.rulerRange = range;
     this.paintRulerDecor();
+    this.veilInfoCards();
     this.refreshPlaceholders();
+  }
+
+  /**
+   * A dozen info cards at once cover the very copy the cursors are typing, so
+   * only the newest few stay visible; the rest keep their boxes and guides.
+   */
+  private veilInfoCards(): void {
+    const entries = [...this.selections.values()].sort((a, b) => b.info.seq - a.info.seq);
+    for (let i = 0; i < entries.length; i++) {
+      const card = entries[i].info.card;
+      const veiled = i >= MAX_INFO_CARDS ? '1' : '0';
+      if (card.dataset.veiled !== veiled) card.dataset.veiled = veiled;
+    }
   }
 
   snapshot(): WorkspaceSnapshot {
@@ -969,6 +989,7 @@ class WorkSurfaceLayer implements WorkSurface {
       dirty: true,
       width: 0,
       height: 0,
+      seq: 0,
     };
   }
 
@@ -976,6 +997,7 @@ class WorkSurfaceLayer implements WorkSurface {
     const entry = this.selections.get(id);
     if (!entry) return;
     const info = entry.info;
+    info.seq = ++this.infoSeq;
 
     // Re-read the language every frame so a live zh / en switch repaints the
     // title instead of freezing the one captured at selection time.
@@ -1220,6 +1242,7 @@ function injectStyles(): void {
   -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;
   font:500 11px/15px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;white-space:nowrap;
   box-shadow:0 6px 20px rgba(0,0,0,.32),inset 0 0 0 1px rgba(255,255,255,.07);pointer-events:none}
+.cs-info-card[data-veiled="1"]{opacity:0;visibility:hidden}
 .cs-info-title{display:block;font:500 10px/14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
   color:#cfcfcf;letter-spacing:.04em;margin-bottom:1px}
 .cs-info-label{display:block;font-weight:600;margin-bottom:4px;font-variant-numeric:tabular-nums}
@@ -1236,3 +1259,4 @@ function injectStyles(): void {
 `;
   document.head.appendChild(style);
 }
+
