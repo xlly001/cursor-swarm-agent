@@ -56,7 +56,7 @@ Demo page      http://127.0.0.1:5187/?swarmWs=ws://127.0.0.1:4587/ws
   "mcpServers": {
     "cursor-swarm": {
       "command": "node",
-      "args": ["D:/Desktop/cursor-swarm-agent/mcp/server.mjs"],
+      "args": ["D:/path/to/cursor-swarm-agent/mcp/server.mjs"],
       "env": { "SWARM_SERVER": "http://127.0.0.1:4587" }
     }
   }
@@ -119,7 +119,7 @@ Demo page      http://127.0.0.1:5187/?swarmWs=ws://127.0.0.1:4587/ws
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 工具调用报 `fetch failed` | 服务没起 | 先 `node scripts/serve.mjs`，确认 `http://127.0.0.1:4587/health` 返回 `ok:true` |
-| MCP 面板灰点 / `failed to start` | `args` 相对路径在 Cursor 的工作目录下解析不到 | 改成绝对路径，Windows 路径用 `D:/Desktop/...` 正斜杠最稳 |
+| MCP 面板灰点 / `failed to start` | `args` 相对路径在 Cursor 的工作目录下解析不到 | 改成绝对路径，Windows 路径用 `D:/path/to/...` 正斜杠最稳 |
 | 只看到部分工具 | 旧版本缓存 | 刷新 MCP 面板或重启 Cursor |
 | `broadcast:false` | 页面没连上服务 | 打开带 `?swarmWs=ws://127.0.0.1:4587/ws` 的那条 URL |
 | 中文乱码 | 终端代码页 | 与 MCP 无关（stdio 走 UTF-8 管道），页面文案由 i18n 控制，`?lang=zh` 即可 |

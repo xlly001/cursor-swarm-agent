@@ -51,7 +51,7 @@ Demo page      http://127.0.0.1:5187/?swarmWs=ws://127.0.0.1:4587/ws
 3. 确认后 MCP 列表出现 `cursor-swarm`，工具展开为 8 个。
 
 > 若 TRAE 的工作目录不是仓库根目录，`args` 请写绝对路径，例如
-> `"D:/Desktop/cursor-swarm-agent/mcp/server.mjs"`（Windows 用正斜杠最稳）。
+> `"D:/path/to/cursor-swarm-agent/mcp/server.mjs"`（换成你自己的克隆目录；Windows 用正斜杠最稳）。
 
 ---
 

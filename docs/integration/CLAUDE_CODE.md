@@ -68,7 +68,7 @@ claude mcp list
 
 > 服务名要写在最前面：`--env` 后面紧跟的名字会被当成又一对 `KEY=value` 而报错。
 > 若 Claude Code 不在仓库根目录启动，把 `args` 改成绝对路径，例如
-> `"args": ["D:/Desktop/cursor-swarm-agent/mcp/server.mjs"]`；Windows 路径用正斜杠或在 JSON 里转义反斜杠。
+> `"args": ["D:/path/to/cursor-swarm-agent/mcp/server.mjs"]`（换成你自己的克隆目录）；Windows 路径用正斜杠或在 JSON 里转义反斜杠。
 
 ---
 

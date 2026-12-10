@@ -158,13 +158,13 @@ npm run demo:modeler
 
 | 48 光标调度 | 参考线与选区信息卡 |
 | --- | --- |
-| ![swarm](test/artifacts/07-swarm-scale.png) | ![guides](test/artifacts/10-guides.png) |
+| ![swarm](docs/assets/screenshots/swarm-48.png) | ![guides](docs/assets/screenshots/guides-selection.png) |
 
 | 手感与文字细节 | 收尾（标尺 / 音量 / 帧预算） |
 | --- | --- |
-| ![feel](test/artifacts/08-feel.png) | ![polish](test/artifacts/13-polish.png) |
+| ![feel](docs/assets/screenshots/feel-text.png) | ![polish](docs/assets/screenshots/polish-budget.png) |
 
-更多验收截图在 `test/artifacts/`。
+以上都来自真实运行的验收套件截图；`npm run test:swarm`、`npm run test:polish` 会在本地重新生成同样的画面。
 
 ## 已知限制
 

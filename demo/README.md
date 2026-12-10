@@ -28,7 +28,7 @@ New-Item -ItemType Directory -Force demo/_work/gif-frames | Out-Null
 # → 242 帧
 ```
 
-2. 用系统里已有的完整 ffmpeg（`C:\Users\Administrator\ffmpeg\bin\ffmpeg.exe`，非 npm 依赖）做调色板量化并编码 GIF：
+2. 用系统里已有的完整 ffmpeg（`C:\path\to\ffmpeg\bin\ffmpeg.exe`，换成你自己装的 ffmpeg，非 npm 依赖）做调色板量化并编码 GIF：
 
 ```powershell
 ffmpeg -y -framerate 10 -i demo/_work/gif-frames/f-%03d.png `

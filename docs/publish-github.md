@@ -10,7 +10,7 @@
 （建议名字就用包名 `cursor-swarm-agent`，不要勾选自动生成 README），然后：
 
 ```bash
-cd D:/Desktop/cursor-swarm-agent
+cd /path/to/cursor-swarm-agent
 
 git remote add origin https://github.com/xlly001/cursor-swarm-agent.git
 git add -A

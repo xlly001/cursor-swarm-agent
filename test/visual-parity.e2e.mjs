@@ -3,7 +3,9 @@
  *
  * Boots the live page, screenshots the three reference states (idle / typing /
  * stress), measures the visual tokens that the reference rebuild fixes, and
- * composes a side-by-side sheet against D:\Desktop\swarm-reference\shots.
+ * composes a side-by-side sheet against the reference screenshots kept in
+ * test/fixtures/reference-shots (override with SWARM_REF_SHOTS). When that
+ * folder is absent the sheet section is skipped; token assertions still run.
  *
  * No new dependencies: the sheet is an HTML page with two <img> columns,
  * screenshotted by the same Playwright browser.
@@ -21,7 +23,7 @@ import { chromium } from 'playwright-core';
 const BASE = process.env.SWARM_VISUAL_URL || 'http://127.0.0.1:5173';
 const API = process.env.SWARM_VISUAL_API || 'http://127.0.0.1:4571';
 const ARTIFACTS = 'test/artifacts';
-const REF_SHOTS = 'D:\\Desktop\\swarm-reference\\shots';
+const REF_SHOTS = process.env.SWARM_REF_SHOTS || resolve('test/fixtures/reference-shots');
 const VIEW = { width: 1440, height: 900 };
 
 /** Reference panels paired with each state (read-only source, copied in). */
@@ -264,10 +266,16 @@ img{display:block;width:720px;height:450px;object-fit:cover}
 }
 
 await mkdir(ARTIFACTS, { recursive: true });
-for (const [state, file] of Object.entries(REFS)) {
-  const source = `${REF_SHOTS}\\${file}`;
-  if (!existsSync(source)) throw new Error(`missing reference shot: ${source}`);
-  copyFileSync(source, `${ARTIFACTS}/07-parity-ref-${state}.png`);
+const HAS_REFS = Object.values(REFS).every((file) => existsSync(`${REF_SHOTS}/${file}`));
+if (HAS_REFS) {
+  for (const [state, file] of Object.entries(REFS)) {
+    copyFileSync(`${REF_SHOTS}/${file}`, `${ARTIFACTS}/07-parity-ref-${state}.png`);
+  }
+} else {
+  console.log(
+    `· side-by-side sheets skipped: reference shots not found in ${REF_SHOTS} ` +
+      '(point SWARM_REF_SHOTS at a folder containing them to enable this section)',
+  );
 }
 
 let browserPath;
@@ -432,17 +440,21 @@ try {
     ['typing', '逐字写入 · 参考线 / 选区卡', `参考 · ${REFS.typing}`],
     ['stress', '压力 · 8 并发任务', `参考 · ${REFS.stress}`],
   ];
-  for (const [state, leftCaption, rightCaption] of pairs) {
-    await compose(
-      browser,
-      `07-parity-impl-${state}.png`,
-      `07-parity-ref-${state}.png`,
-      leftCaption,
-      rightCaption,
-      `${ARTIFACTS}/07-parity-${state}.png`,
-      `${ARTIFACTS}/_sheet-${state}.html`,
-    );
-    check(`4: the ${state} sheet was written`, existsSync(`${ARTIFACTS}/07-parity-${state}.png`));
+  if (HAS_REFS) {
+    for (const [state, leftCaption, rightCaption] of pairs) {
+      await compose(
+        browser,
+        `07-parity-impl-${state}.png`,
+        `07-parity-ref-${state}.png`,
+        leftCaption,
+        rightCaption,
+        `${ARTIFACTS}/07-parity-${state}.png`,
+        `${ARTIFACTS}/_sheet-${state}.html`,
+      );
+      check(`4: the ${state} sheet was written`, existsSync(`${ARTIFACTS}/07-parity-${state}.png`));
+    }
+  } else {
+    console.log('· section 4 skipped (no reference shots) — token assertions above still apply');
   }
 
   /* ------------------------------------------------------------------ */
