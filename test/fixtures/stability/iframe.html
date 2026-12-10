@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>稳定性 · iframe 目标</title>
+    <style>
+      /*
+       * Stability fixture 03. `#frame` is a real cross-document <iframe>; a
+       * selector can never reach inside another document, so "a target inside
+       * an iframe" is addressed as the iframe element itself (module 12
+       * contract): the overlay paints a localized "unsupported target" chip,
+       * settles the task as `unsupported` and keeps the queue moving.
+       */
+      html,
+      body {
+        margin: 0;
+        background: #0f172a;
+        color: #e2e8f0;
+        font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      #frame {
+        display: block;
+        margin: 24px 16px 0;
+        width: 360px;
+        height: 180px;
+        border: 1px solid #33436b;
+        background: #0b1120;
+      }
+      #spacer {
+        height: 900px;
+      }
+      #tail {
+        margin: 0 16px 60px;
+        padding: 8px 10px;
+        width: 560px;
+        background: #1b2a45;
+        border-left: 3px solid #22c55e;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="head" data-sw-id="head" style="margin: 16px">稳定性夹具 · iframe 目标</h1>
+    <iframe
+      id="frame"
+      data-sw-id="frame"
+      title="iframe target"
+      srcdoc="&lt;p style='color:%23cbd5e1;font:14px/1.5 sans-serif'&gt;iframe 内部文档：光标无法跨文档写入。&lt;/p&gt;"
+    ></iframe>
+    <div id="spacer"></div>
+    <p id="tail" data-sw-id="tail">iframe 之后的任务：必须继续执行。</p>
+  </body>
+</html>

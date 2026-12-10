@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core:
+    name: core · node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build the publishable bundle
+        run: npm run build:pkg
+
+      - name: Source diff / op generation
+        run: npm run test:source
+
+      # The browser half needs a Chromium; CI runs the HTTP half so the job
+      # stays fast. Full run: node test/package-smoke.mjs
+      - name: Package smoke (service + playground + overlay)
+        run: node test/package-smoke.mjs
+        env:
+          CURSOR_SWARM_SKIP_BROWSER: '1'
+
+  dsh-plugin:
+    name: dsh plugin · kernel test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # Packs the core tarball, installs it into the plugin, boots a real
+      # Cordis kernel with the real ToolRegistry, and drives the tools.
+      - name: Plugin kernel test
+        run: npm run test:dsh

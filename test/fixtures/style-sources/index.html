@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>样式来源 E2E</title>
+  </head>
+  <body>
+    <section id="board" data-sw-id="board" class="board">
+      <div id="panel" data-sw-id="panel" class="panel accent-blue p-4">
+        <h2 class="panel__title" data-sw-id="panel-title">样式来源</h2>
+        <p class="panel__note" data-sw-id="panel-note">
+          这个节点同时验证 class 改名、Tailwind 工具类替换和 stylesheet 改动。
+        </p>
+      </div>
+      <div class="row">
+        <div id="swatch" data-sw-id="swatch" class="bg-blue-500">bg-blue-500</div>
+        <div id="tone" data-sw-id="tone" class="tone text-white">text-white</div>
+      </div>
+    </section>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

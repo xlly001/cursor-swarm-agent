@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>稳定性 · Shadow DOM</title>
+    <style>
+      /*
+       * Stability fixture 04. `#shadow-copy` only exists inside an *open*
+       * shadow root, so `document.querySelector` cannot see it. The strategy is
+       * explicit: a light-DOM miss is followed by an open-shadow-root lookup,
+       * and a hit is settled as `unsupported` with a visible, localized chip
+       * (never a silent failure, never a `failed` task).
+       */
+      html,
+      body {
+        margin: 0;
+        background: #0f172a;
+        color: #e2e8f0;
+        font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      #shadow-host {
+        position: fixed;
+        right: 40px;
+        top: 90px;
+        width: 320px;
+        padding: 14px;
+        background: #2a1c46;
+        border-left: 3px solid #a855f7;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+        z-index: 3;
+      }
+      #spacer {
+        height: 1000px;
+      }
+      #tail {
+        margin: 0 16px 60px;
+        padding: 8px 10px;
+        width: 560px;
+        background: #1b2a45;
+        border-left: 3px solid #22c55e;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="head" data-sw-id="head" style="margin: 16px">稳定性夹具 · Shadow DOM</h1>
+    <div id="shadow-host" data-sw-id="shadow-host"></div>
+    <div id="spacer"></div>
+    <p id="tail" data-sw-id="tail">Shadow DOM 之后的任务：必须继续执行。</p>
+    <script>
+      const host = document.getElementById('shadow-host');
+      const root = host.attachShadow({ mode: 'open' });
+      const copy = document.createElement('p');
+      copy.id = 'shadow-copy';
+      copy.setAttribute('data-sw-id', 'shadow-copy');
+      copy.style.margin = '0';
+      copy.textContent = 'Shadow DOM 里的简单文本';
+      root.appendChild(copy);
+      // A tiny style block inside the shadow root: it proves the root is a real
+      // open shadow tree (style isolation), not just a detached node.
+      const style = document.createElement('style');
+      style.textContent = ':host { display: block; } p { color: #e9d5ff; font: 14px/1.6 inherit; }';
+      root.appendChild(style);
+    </script>
+  </body>
+</html>

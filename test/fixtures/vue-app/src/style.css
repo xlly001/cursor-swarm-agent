@@ -1,0 +1,171 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --ink: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #7dd3fc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(1200px 600px at 20% -10%, #1e293b, var(--bg));
+  color: var(--ink);
+  font: 400 15px/1.7 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.app {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.brand {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.title {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  margin: 0;
+  color: var(--muted);
+}
+
+.mixed {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.mixed strong {
+  color: #f0abfc;
+}
+
+.probe {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed rgba(125, 211, 252, 0.45);
+  color: var(--accent);
+  font-size: 13px;
+}
+
+/*
+ * Module 04: the colour and the size live in the SFC <style> block. This rule
+ * only turns that block's change into a real transition instead of a snap, so
+ * an edit in `<style>` is observable as an animation on the element.
+ */
+.tone {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.08);
+  transition:
+    color 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    font-size 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.script {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.08);
+  color: #fde68a;
+  font-size: 13px;
+}
+
+.conditional {
+  margin: 0;
+  min-height: 4px;
+}
+
+.card {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  background: rgba(125, 211, 252, 0.12);
+  color: #bae6fd;
+  font-size: 13px;
+}
+
+.extra {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px dashed rgba(148, 163, 184, 0.4);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.hmr {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(134, 239, 172, 0.1);
+  border: 1px solid rgba(134, 239, 172, 0.3);
+  color: #86efac;
+  font-size: 13px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/*
+ * Module 04: the one list the script owns. Its items carry a manual
+ * `:data-sw-id`, so this class never contains the `vf-item` marker that the
+ * "v-for is never auto-injected" check scans for.
+ */
+.vf-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(240, 171, 252, 0.14);
+  border: 1px solid rgba(240, 171, 252, 0.35);
+  color: #f5d0fe;
+  font-size: 13px;
+}
+
+.vf-item {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(240, 171, 252, 0.14);
+  border: 1px solid rgba(240, 171, 252, 0.35);
+  color: #f5d0fe;
+  font-size: 13px;
+}
+
+footer {
+  color: var(--muted);
+  font-size: 12px;
+}

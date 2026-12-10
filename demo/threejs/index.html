@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Three.js × Cursor Swarm</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="three-root">
+      <canvas id="three-canvas"></canvas>
+
+      <header class="three-top">
+        <div class="three-brand"><span class="three-dot"></span> THREE.JS × CURSOR SWARM</div>
+        <h1 id="three-title" data-sw-id="three-title">三维工作台</h1>
+        <p id="three-subtitle" data-sw-id="three-subtitle">光标在 DOM 上编辑，场景在 WebGL 里实时渲染。</p>
+      </header>
+
+      <aside id="three-panel" data-sw-id="three-panel">
+        <div class="three-panel-head">
+          <span id="three-badge" data-sw-id="three-badge">WEBGL LIVE</span>
+          <span class="three-fps" id="three-fps">60 FPS</span>
+        </div>
+        <div class="three-row"><span>几何体</span><b>TorusKnot 180×28</b></div>
+        <div class="three-row"><span>材质</span><b>MeshStandardMaterial</b></div>
+        <div class="three-row"><span>主题色</span><b id="three-accent">#0D99FF</b></div>
+        <div class="three-row"><span>光标</span><b>8–48 个 agent</b></div>
+      </aside>
+
+      <div id="three-caption" data-sw-id="three-caption">拖动光标改的是 DOM，旋转的是 Three.js。</div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

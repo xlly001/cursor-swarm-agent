@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>稳定性 · sticky header</title>
+    <style>
+      /*
+       * Stability fixture 05. A 64px `position: sticky` header pins to the top
+       * of the document scroller. `#under-sticky` starts *behind* that header,
+       * so a task on it has to scroll it back into the safe band (top margin
+       * 72px > 64px header). `#sticky-card` is itself sticky: once pinned it is
+       * viewport-anchored and no scroll may drag its mirror.
+       */
+      html,
+      body {
+        margin: 0;
+        background: #0f172a;
+        color: #e2e8f0;
+        font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      #sticky-head {
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        height: 64px;
+        line-height: 64px;
+        padding: 0 16px;
+        margin: 0;
+        background: #22335a;
+        border-bottom: 1px solid #33436b;
+      }
+      #pad-top {
+        height: 700px;
+        background: linear-gradient(#16213a, #0f172a);
+      }
+      /* Zero padding on every measured target: the mirror is placed at
+         rect + padding, so "glued" is |dx| / |dy| <= 3px against the bare rect. */
+      #under-sticky {
+        margin: 0 16px;
+        padding: 0;
+        width: 560px;
+        background: #1d2b49;
+        border-left: 3px solid #0d99ff;
+      }
+      #sticky-section {
+        position: relative;
+        height: 900px;
+        margin-top: 40px;
+        background: #16213a;
+      }
+      #sticky-card {
+        position: sticky;
+        top: 20px;
+        margin: 0 16px;
+        padding: 0;
+        width: 480px;
+        background: #24406b;
+        border-left: 3px solid #22c55e;
+      }
+      #pad-bottom {
+        height: 1000px;
+      }
+      #tail {
+        margin: 0 16px 60px;
+        padding: 8px 10px;
+        width: 560px;
+        background: #1b2a45;
+      }
+    </style>
+  </head>
+  <body>
+    <header id="sticky-head" data-sw-id="sticky-head">吸附头部 · 64px sticky header</header>
+    <div id="pad-top"></div>
+    <p id="under-sticky" data-sw-id="under-sticky">sticky header 下方的目标：必须滚到头部以下的安全带。</p>
+    <section id="sticky-section" data-sw-id="sticky-section">
+      <p id="sticky-card" data-sw-id="sticky-card">自身的 sticky 目标：吸附在 top:20px 后不再随滚动漂移。</p>
+      <div id="pad-bottom"></div>
+    </section>
+    <p id="tail" data-sw-id="tail">sticky 场景的尾部任务。</p>
+  </body>
+</html>

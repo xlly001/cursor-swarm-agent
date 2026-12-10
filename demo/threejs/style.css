@@ -1,0 +1,180 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05070d;
+  color: #eaf2ff;
+  font-family: Inter, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+#three-root {
+  --accent: #0d99ff;
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 600px at 70% 20%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 65%),
+    radial-gradient(700px 500px at 20% 80%, rgba(255, 114, 98, 0.1), transparent 60%),
+    #05070d;
+}
+
+#three-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.three-top {
+  position: absolute;
+  top: 34px;
+  left: 40px;
+  max-width: 620px;
+  pointer-events: none;
+}
+
+.three-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  background: rgba(10, 16, 28, 0.68);
+  color: #bcd7ff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.three-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px var(--accent);
+}
+
+#three-title {
+  margin: 18px 0 10px;
+  font-size: clamp(34px, 5vw, 64px);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  text-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+}
+
+#three-subtitle {
+  margin: 0;
+  max-width: 520px;
+  color: #9fb4d4;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+#three-panel {
+  position: absolute;
+  top: 34px;
+  right: 36px;
+  width: 288px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: rgba(8, 13, 23, 0.72);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+}
+
+.three-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+#three-badge {
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.three-fps {
+  color: #6f83a3;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.three-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+}
+
+.three-row span {
+  color: #7387a6;
+}
+
+.three-row b {
+  color: #dce9ff;
+  font-weight: 600;
+}
+
+#three-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  background: rgba(8, 13, 23, 0.72);
+  color: #a8bddc;
+  font-size: 12px;
+  white-space: nowrap;
+  backdrop-filter: blur(12px);
+}
+
+.three-card {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.three-card-kicker {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+.three-card h3 {
+  margin: 7px 0 5px;
+  font-size: 14px;
+}
+
+.three-card p {
+  margin: 0;
+  color: #9fb4d4;
+  font-size: 11px;
+  line-height: 1.55;
+}

@@ -1,0 +1,122 @@
+{
+  "name": "cursor-swarm-agent",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Let an AI agent type, restyle and restructure a real page through animated swarm cursors — CLI, stdio MCP, self-served playground and a Vite plugin.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xlly001/cursor-swarm-agent.git"
+  },
+  "homepage": "https://github.com/xlly001/cursor-swarm-agent#readme",
+  "bugs": {
+    "url": "https://github.com/xlly001/cursor-swarm-agent/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ai-agent",
+    "cursor",
+    "animation",
+    "mcp",
+    "vite-plugin",
+    "playground",
+    "demo"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "cursor-swarm": "bin/cursor-swarm.mjs",
+    "cursor-swarm-mcp": "bin/cursor-swarm-mcp.mjs",
+    "cursor-swarm-serve": "bin/cursor-swarm-serve.mjs"
+  },
+  "exports": {
+    ".": "./dist/server.mjs",
+    "./ops": "./cli/ops.mjs",
+    "./mcp": "./mcp/server.mjs",
+    "./vite": "./dist/vite-plugin.mjs",
+    "./overlay.js": "./dist/overlay.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "cli",
+    "client",
+    "dist",
+    "mcp",
+    "plugin",
+    "sdk",
+    "shared",
+    "server",
+    "static",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite",
+    "server": "tsx server/index.ts",
+    "swarm": "tsx cli/swarm.ts",
+    "serve": "node scripts/serve.mjs",
+    "build:pkg": "node scripts/build-pkg.mjs",
+    "prepublishOnly": "npm run build:pkg",
+    "mcp": "node mcp/server.mjs",
+    "demo:three": "node scripts/threejs-demo.mjs",
+    "demo:modeler": "node scripts/threejs-modeler-demo.mjs",
+    "demo:pelican": "node demo/pelican-bike/run.mjs",
+    "demo:build": "node demo/pelican-build/replay.mjs",
+    "record:build": "node demo/pelican-build/record.mjs",
+    "test:pelican": "node demo/pelican-bike/verify.mjs",
+    "build": "tsc --noEmit && vite build",
+    "test:all": "node scripts/regression.mjs",
+    "test:source": "tsx test/source-smoke.ts",
+    "test:e2e": "node test/e2e.mjs",
+    "test:scroll": "node test/scroll.e2e.mjs",
+    "test:workspace": "node test/workspace.e2e.mjs",
+    "test:swarm": "node test/swarm-scale.e2e.mjs",
+    "test:mixed": "node test/mixed.e2e.mjs",
+    "test:feel": "node test/feel.e2e.mjs",
+    "test:hud": "node test/hud.e2e.mjs",
+    "test:guides": "node test/guides.e2e.mjs",
+    "test:sfx": "node test/sfx.e2e.mjs",
+    "test:inner-scroll": "node test/inner-scroll.e2e.mjs",
+    "test:polish": "node test/polish.e2e.mjs",
+    "test:cli": "node test/cli-probe.mjs",
+    "test:pkg": "node test/package-smoke.mjs",
+    "test:dsh": "node scripts/test-dsh-plugin.mjs",
+    "stream:demo": "tsx cli/stream.ts",
+    "test:stream": "tsx test/stream-smoke.ts",
+    "fixture:vue": "vite --config test/fixtures/vue-app/vite.config.ts",
+    "fixture:react": "vite --config test/fixtures/react-app/vite.config.ts",
+    "test:vue": "node test/vue.e2e.mjs",
+    "test:react": "node test/react.e2e.mjs"
+  },
+  "dependencies": {
+    "node-html-parser": "^9.0.17",
+    "three": "^0.187.0",
+    "tsx": "^4.23.15",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@babel/parser": "^8.1.6",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/compiler-dom": "^3.5.47",
+    "esbuild": "^0.28.2",
+    "gifenc": "^1.0.3",
+    "magic-string": "^1.4.5",
+    "playwright-core": "^1.65.2",
+    "pngjs": "^7.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vue": "^3.5.47"
+  }
+}

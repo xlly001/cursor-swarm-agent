@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title></title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand__mark" aria-hidden="true"></span>
+          <span class="brand__name" data-i18n="brand.name"></span>
+        </div>
+        <span class="topbar__badge" data-i18n="topbar.badge"></span>
+      </header>
+
+      <main>
+        <section class="hero">
+          <p class="eyebrow" data-i18n="hero.eyebrow"></p>
+          <h1 id="hero-title" data-sw-id="hero-title" data-i18n="hero.title"></h1>
+          <p class="lede" id="hero-lede" data-sw-id="hero-lede" data-i18n="hero.lede"></p>
+          <ul class="chips">
+            <li><span class="chip__dot chip__dot--blue"></span><span data-i18n="hero.chip1"></span></li>
+            <li><span class="chip__dot chip__dot--pink"></span><span data-i18n="hero.chip2"></span></li>
+            <li><span class="chip__dot chip__dot--green"></span><span data-i18n="hero.chip3"></span></li>
+          </ul>
+        </section>
+
+        <section class="grid" id="grid" data-sw-id="grid">
+          <article class="card" data-sw-id="card-text">
+            <span class="card__index">01</span>
+            <div class="card__mark" aria-hidden="true"></div>
+            <h3 class="card__title" data-i18n="card.text.title"></h3>
+            <p class="card__body" data-i18n="card.text.body"></p>
+          </article>
+          <article class="card" data-sw-id="card-structure">
+            <span class="card__index">02</span>
+            <div class="card__mark" aria-hidden="true"></div>
+            <h3 class="card__title" data-i18n="card.structure.title"></h3>
+            <p class="card__body" data-i18n="card.structure.body"></p>
+          </article>
+          <article class="card" data-sw-id="card-schedule">
+            <span class="card__index">03</span>
+            <div class="card__mark" aria-hidden="true"></div>
+            <h3 class="card__title" data-i18n="card.schedule.title"></h3>
+            <p class="card__body" data-i18n="card.schedule.body"></p>
+          </article>
+          <article class="card" data-sw-id="card-ops">
+            <span class="card__index">04</span>
+            <div class="card__mark" aria-hidden="true"></div>
+            <h3 class="card__title" data-i18n="card.ops.title"></h3>
+            <p class="card__body" data-i18n="card.ops.body"></p>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="panel__copy">
+            <p class="eyebrow" data-i18n="panel.eyebrow"></p>
+            <h2 data-i18n="panel.title"></h2>
+            <p id="panel-copy" data-sw-id="panel-copy" data-i18n="panel.body"></p>
+            <p class="panel__watch">
+              <span data-i18n="panel.watchLabel"></span>
+              <strong id="watch-target" data-sw-id="watch-target" data-i18n="panel.watchTarget"></strong>
+            </p>
+          </div>
+          <div class="panel__swatch">
+            <span class="panel__caption" data-i18n="swatch.label"></span>
+            <div id="swatch" data-sw-id="swatch" class="swatch" style="background: #7dd3fc"></div>
+            <code>#7dd3fc</code>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <span data-i18n="footer.note"></span>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

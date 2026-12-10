@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>内层滚动 · 横向滚动 · fixed/sticky</title>
+    <style>
+      /*
+       * Module 12 fixture. The document itself can NOT scroll (body overflow
+       * hidden, body exactly 100vh), so `detectScroller()` has to fall back to
+       * the inner `#app` box — which is the point of this page.
+       */
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+      body {
+        background: #0f172a;
+        color: #e2e8f0;
+        font: 15px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      #app {
+        width: 1000px;
+        height: 500px;
+        margin: 0;
+        overflow: auto;
+        background: #16213a;
+        box-shadow: inset 0 0 0 1px #24304d;
+      }
+      #content {
+        position: relative;
+        width: 1000px;
+        height: 1800px;
+      }
+      #inner-copy {
+        position: absolute;
+        left: 24px;
+        top: 1200px;
+        width: 640px;
+        margin: 0;
+        padding: 0;
+        background: #1d2b49;
+        border-left: 3px solid #0d99ff;
+      }
+      #sticky-target {
+        position: sticky;
+        top: 0;
+        height: 44px;
+        line-height: 44px;
+        padding: 0;
+        margin: 0;
+        background: #22335a;
+        border-bottom: 1px solid #33436b;
+        z-index: 2;
+      }
+      #hscroll {
+        position: absolute;
+        left: 24px;
+        top: 1460px;
+        width: 500px;
+        height: 60px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        background: #1d2b49;
+        box-shadow: inset 0 0 0 1px #24304d;
+      }
+      #hcontent {
+        position: relative;
+        width: 1600px;
+        height: 58px;
+      }
+      #h-target {
+        position: absolute;
+        left: 1400px;
+        top: 8px;
+        width: 180px;
+        margin: 0;
+        padding: 0;
+        background: #24406b;
+        border-left: 3px solid #22c55e;
+      }
+      /* A fixed node: no scroll of any box may move it. */
+      #fixed-target {
+        position: fixed;
+        right: 80px;
+        top: 120px;
+        width: 300px;
+        margin: 0;
+        padding: 0;
+        background: #2a1c46;
+        border-left: 3px solid #a855f7;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      }
+      /* Cross-document target: the overlay must mark the task unsupported. */
+      #iframe-target {
+        position: fixed;
+        left: 16px;
+        bottom: 16px;
+        width: 220px;
+        height: 110px;
+        border: 1px solid #33436b;
+        background: #0b1120;
+      }
+      #tail-target {
+        position: absolute;
+        left: 24px;
+        top: 1720px;
+        width: 640px;
+        margin: 0;
+        padding: 0;
+        background: #1b2a45;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" data-sw-id="app">
+      <div id="content">
+        <p id="sticky-target" data-sw-id="sticky-target">置顶说明：这一条会吸附在滚动容器顶部</p>
+        <p id="inner-copy" data-sw-id="inner-copy">当前位置 1200 像素：内层滚动容器里的长文本，用来验证镜面与光标在内层 scroller 上也不漂移。</p>
+        <div id="hscroll" data-sw-id="hscroll">
+          <div id="hcontent">
+            <p id="h-target" data-sw-id="h-target">最右侧横向目标</p>
+          </div>
+        </div>
+        <p id="tail-target" data-sw-id="tail-target">页面底部的普通目标</p>
+      </div>
+    </div>
+    <p id="fixed-target" data-sw-id="fixed-target">固定定位目标：页面怎么滚都不该带走它。</p>
+    <iframe id="iframe-target" data-sw-id="iframe-target" title="iframe target" srcdoc="&lt;p style='color:%23cbd5e1;font:14px/1.5 sans-serif'&gt;iframe 内部文档&lt;/p&gt;"></iframe>
+  </body>
+</html>

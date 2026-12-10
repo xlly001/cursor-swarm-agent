@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cursor-swarm · playground</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0e14;
+        --panel: #131821;
+        --line: #232b39;
+        --text: #e6edf7;
+        --muted: #93a1b5;
+        --accent: #7dd3fc;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          radial-gradient(1200px 600px at 12% -10%, #16243a 0%, transparent 60%),
+          radial-gradient(900px 500px at 100% 0%, #1c1630 0%, transparent 55%),
+          var(--bg);
+        color: var(--text);
+        font: 15px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+      }
+      .wrap { max-width: 980px; margin: 0 auto; padding: 72px 28px 96px; }
+      .eyebrow {
+        display: inline-flex; align-items: center; gap: 8px;
+        font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+        color: var(--muted); border: 1px solid var(--line);
+        border-radius: 999px; padding: 5px 12px; margin-bottom: 22px;
+      }
+      .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+      h1 { font-size: 40px; line-height: 1.2; margin: 0 0 14px; letter-spacing: -0.02em; }
+      #hero-lede { margin: 0 0 34px; color: var(--muted); font-size: 17px; max-width: 44em; }
+      .bar { display: flex; align-items: center; gap: 16px; margin-bottom: 34px; }
+      #swatch {
+        width: 112px; height: 56px; border-radius: 12px; background: #3b82f6;
+        border: 1px solid rgba(255,255,255,.12);
+        transition: background .6s ease;
+      }
+      .bar code {
+        font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+        color: var(--muted); background: var(--panel);
+        border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+      }
+      #grid {
+        display: grid; gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      }
+      .card {
+        position: relative; padding: 18px 18px 20px; border-radius: 14px;
+        background: var(--panel); border: 1px solid var(--line);
+        overflow: hidden;
+      }
+      .card__mark {
+        position: absolute; inset: 0 0 auto 0; height: 3px;
+        background: var(--accent, #7dd3fc);
+      }
+      .card__title { margin: 4px 0 8px; font-size: 16px; }
+      .card__body { margin: 0; color: var(--muted); font-size: 13.5px; }
+      .card--new { animation: card-in .5s ease both; }
+      @keyframes card-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+      footer { margin-top: 44px; color: #64748b; font-size: 12.5px; }
+      footer a { color: var(--muted); }
+    </style>
+    <script>
+      // Served by the service itself, so same-origin is the correct socket.
+      window.__CURSOR_SWARM_WS__ =
+        (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+    </script>
+    <script src="/overlay.js" defer></script>
+  </head>
+  <body>
+    <main class="wrap">
+      <span class="eyebrow"><span class="dot"></span>cursor-swarm · playground</span>
+      <h1 id="hero-title">一块给 AI 光标练手的真实页面</h1>
+      <p id="hero-lede">
+        页面由本地服务自己托管，不需要 Vite、也不需要改你的代码。让 agent 调一个工具，
+        光标就会飞过来，逐字改写、改样式、插卡片。
+      </p>
+      <div class="bar">
+        <div id="swatch" aria-label="颜色示例"></div>
+        <code>POST /apply · GET /health · ws://…/ws</code>
+      </div>
+      <section id="grid">
+        <article class="card" data-sw-id="card-text">
+          <div class="card__mark" style="--accent: #7dd3fc"></div>
+          <h3 class="card__title">text</h3>
+          <p class="card__body">逐字改写，保留原有节点。</p>
+        </article>
+        <article class="card" data-sw-id="card-style">
+          <div class="card__mark" style="--accent: #f472b6"></div>
+          <h3 class="card__title">style</h3>
+          <p class="card__body">在真实 CSS 上补间，不是贴图。</p>
+        </article>
+        <article class="card" data-sw-id="card-structure">
+          <div class="card__mark" style="--accent: #86efac"></div>
+          <h3 class="card__title">create / delete / move</h3>
+          <p class="card__body">结构改动配 FLIP 补位，邻居不会跳。</p>
+        </article>
+      </section>
+      <footer>
+        服务地址 <code id="svc-hint">—</code> · 文档见仓库 README · MIT
+      </footer>
+    </main>
+    <script>
+      const hint = document.getElementById('svc-hint');
+      if (hint) hint.textContent = location.origin;
+    </script>
+  </body>
+</html>

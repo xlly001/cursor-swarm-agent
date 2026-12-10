@@ -1,0 +1,92 @@
+{
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "swarm_text",
+        "description": "Type new text into a DOM node on the live page with animated cursors.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "selector": { "type": "string", "description": "CSS selector of the target node" },
+            "text": { "type": "string", "description": "The final text" }
+          },
+          "required": ["selector", "text"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "swarm_style",
+        "description": "Animate one CSS property on a DOM node (inline style, including CSS variables).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "selector": { "type": "string" },
+            "prop": { "type": "string", "description": "CSS property, e.g. color or --accent" },
+            "value": { "type": "string" }
+          },
+          "required": ["selector", "prop", "value"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "swarm_create",
+        "description": "Draw and insert a new HTML node under a parent.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "parentSelector": { "type": "string" },
+            "html": { "type": "string", "description": "Full outerHTML of the new node" },
+            "selector": { "type": "string", "description": "Selector that will match the new node" },
+            "index": { "type": "integer", "description": "Insertion index among element children; large = append" }
+          },
+          "required": ["parentSelector", "html", "selector"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "swarm_delete",
+        "description": "Delete an existing node with a red selection + exit animation.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "selector": { "type": "string" },
+            "parent": { "type": "string", "description": "Parent selector, required for FLIP and locks" }
+          },
+          "required": ["selector", "parent"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "swarm_move",
+        "description": "Move a node to another parent/index without recreating it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "selector": { "type": "string" },
+            "fromParent": { "type": "string" },
+            "toParent": { "type": "string" },
+            "toIndex": { "type": "integer" }
+          },
+          "required": ["selector", "fromParent", "toParent"]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "swarm_health",
+        "description": "Check the local service and how many pages are attached.",
+        "parameters": { "type": "object", "properties": {} }
+      }
+    }
+  ]
+}

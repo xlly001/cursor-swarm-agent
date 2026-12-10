@@ -1,0 +1,121 @@
+/* Stylesheet source of the fixture: one rule per style family the E2E drives. */
+
+html,
+body {
+  margin: 0;
+  background: #0b1220;
+  color: #e2e8f0;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+body {
+  padding: 40px;
+}
+
+.board {
+  display: grid;
+  gap: 20px;
+  width: 720px;
+}
+
+/* The stylesheet-edit target: only `border-radius` moves during the E2E. */
+.panel {
+  padding: 18px;
+  border: 1px solid #1f2937;
+  border-radius: 10px;
+  background: #111827;
+  color: #e5e7eb;
+}
+
+.panel__title {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.panel__note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.tone {
+  padding: 10px 16px;
+  border: 2px solid #334155;
+  background: #0f172a;
+}
+
+.accent-blue {
+  box-shadow: inset 0 0 0 2px #3b82f6;
+}
+
+.accent-emerald {
+  box-shadow: inset 0 0 0 2px #10b981;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #facc15;
+  color: #111827;
+}
+
+/* The utilities the fixture emulates, so `class` is a real style source here. */
+.bg-blue-500 {
+  background-color: #3b82f6;
+}
+
+.bg-emerald-500 {
+  background-color: #10b981;
+}
+
+.p-4 {
+  padding: 16px;
+}
+
+.p-6 {
+  padding: 24px;
+}
+
+.text-white {
+  color: #ffffff;
+}
+
+.text-slate-900 {
+  color: #0f172a;
+}
+
+.border {
+  border: 1px solid #475569;
+}
+
+.border-blue-500 {
+  border-color: #3b82f6;
+}
+
+.border-emerald-500 {
+  border-color: #10b981;
+}
+
+.rounded-lg {
+  border-radius: 8px;
+}
+
+.rounded-2xl {
+  border-radius: 16px;
+}
+
+.opacity-60 {
+  opacity: 0.6;
+}
+
+.shadow-lg {
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.6);
+}

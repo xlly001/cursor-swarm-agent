@@ -1,0 +1,191 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --ink: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #7dd3fc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(1200px 600px at 20% -10%, #1e293b, var(--bg));
+  color: var(--ink);
+  font: 400 15px/1.7 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+.app {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.brand {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.title {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  margin: 0;
+  color: var(--muted);
+}
+
+.mixed {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.mixed strong {
+  color: #f0abfc;
+}
+
+.probe {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed rgba(125, 211, 252, 0.45);
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.hmr {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(134, 239, 172, 0.1);
+  border: 1px solid rgba(134, 239, 172, 0.3);
+  color: #86efac;
+  font-size: 13px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vf-item {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(240, 171, 252, 0.14);
+  border: 1px solid rgba(240, 171, 252, 0.35);
+  color: #f5d0fe;
+  font-size: 13px;
+}
+
+footer {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* .map() list items: same chip as the addressed list, styled here so the
+   create / delete / reorder animations measure a real box. */
+.map-item {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(125, 211, 252, 0.14);
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  color: #bae6fd;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.state-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.state-line {
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 14px;
+  min-width: 240px;
+}
+
+.bump {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  background: rgba(125, 211, 252, 0.16);
+  color: #e0f2fe;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bump .count {
+  min-width: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: #7dd3fc;
+}
+
+/* Conditional hosts keep one slot each, so a create / delete needs no index
+   arithmetic and a flipped branch cannot hide behind a sibling. */
+.cond-host {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 2px;
+}
+
+.cond {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: rgba(134, 239, 172, 0.12);
+  border: 1px solid rgba(134, 239, 172, 0.32);
+  color: #bbf7d0;
+}
+
+.cond.busy {
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fde68a;
+}
+
+.cond.idle {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}

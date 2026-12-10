@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>3D 建模 × Cursor Swarm</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="model-root">
+      <canvas id="model-canvas"></canvas>
+
+      <header class="model-top">
+        <div class="model-brand"><span class="model-dot"></span> THREE.JS MODELER × CURSOR SWARM</div>
+        <h1 id="model-title" data-sw-id="model-title">3D 建模场景</h1>
+        <p id="model-subtitle" data-sw-id="model-subtitle">光标编辑场景图代码，页面把它编译成 Three.js 网格。</p>
+      </header>
+
+      <aside class="model-panel" id="model-panel">
+        <div class="model-stats">
+          <span>代码量 <b id="code-lines">0</b> 行</span>
+          <span>光标 <b id="cursor-count">0</b></span>
+        </div>
+        <div class="model-tree" id="model-tree" data-sw-id="model-tree">
+          <p class="model-empty" id="model-empty">等待光标写第一行场景代码…</p>
+        </div>
+      </aside>
+
+      <div id="model-caption" data-sw-id="model-caption">每一行 DOM 都是一条场景代码；光标写完，页面负责生成网格。</div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

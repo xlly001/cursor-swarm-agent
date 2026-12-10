@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>cursor-swarm · basic example</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1020;
+        --card: #141b2f;
+        --line: #27314d;
+        --text: #e6ecff;
+        --muted: #8e9bbd;
+        --accent: #7dd3fc;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(1200px 600px at 20% 0%, #182445 0%, var(--bg) 60%);
+        color: var(--text);
+        font: 16px/1.6 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      main { max-width: 880px; margin: 0 auto; padding: 56px 24px 80px; }
+      .eyebrow { margin: 0 0 10px; color: var(--accent); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; }
+      h1 { margin: 0 0 14px; font-size: clamp(30px, 5vw, 46px); line-height: 1.15; letter-spacing: -0.02em; }
+      #ex-copy { max-width: 620px; margin: 0 0 26px; color: var(--muted); }
+      .row { display: flex; align-items: center; gap: 12px; margin-bottom: 34px; flex-wrap: wrap; }
+      #ex-badge { display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: #1a2340; color: var(--accent); font-size: 13px; transition: background .6s ease, color .6s ease, border-color .6s ease; }
+      .hint { color: var(--muted); font-size: 13px; }
+      #ex-list { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+      .ex-card { padding: 18px 18px 20px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
+      .ex-card h2 { margin: 0 0 8px; font-size: 17px; }
+      .ex-card p { margin: 0; color: var(--muted); font-size: 14px; }
+      footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">cursor-swarm · examples/basic</p>
+      <h1 id="ex-title">最小接入示例 / Minimal integration</h1>
+      <p id="ex-copy">
+        页面通过 Vite 插件挂上光标层；外部脚本只需向本地服务 POST 一个操作批次，光标就会在真实 DOM 上重放。
+        The page mounts the cursor overlay through the Vite plugin; an external script only POSTs one batch of ops to the local service.
+      </p>
+      <div class="row">
+        <span id="ex-badge">等待操作 / waiting for ops</span>
+        <span class="hint">先启动服务，再运行 <code>node examples/basic/run.mjs</code></span>
+      </div>
+      <section id="ex-list" aria-label="示例卡片 / example cards">
+        <article class="ex-card" id="ex-card-1">
+          <h2>text</h2>
+          <p>逐字改写一个已有标题 / retype an existing heading, character by character.</p>
+        </article>
+        <article class="ex-card" id="ex-card-2">
+          <h2>style</h2>
+          <p>改写样式属性，光标先选中再落笔 / restyle a node after the cursor selects it.</p>
+        </article>
+      </section>
+      <footer>
+        打开页面后运行示例脚本，三个操作会依次出现：text → style → create。
+        Run the example script while this page is open: text → style → create.
+      </footer>
+    </main>
+  </body>
+</html>

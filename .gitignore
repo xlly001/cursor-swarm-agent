@@ -1,0 +1,26 @@
+node_modules/
+dist/
+.vite/
+.npm-cache/
+*.log
+.DS_Store
+test/artifacts/
+.locks/
+test/fixtures/*/.vite-cache/
+demo/_work/
+demo/raw/
+build-tmp/
+packages/*/node_modules/
+*.tgz
+demo/*/.vite-cache/
+demo/pelican-build/
+demo/pelican-bike/
+demo/_work/
+demo/raw/
+
+# 不对外发布的过程材料
+docs/community/
+docs/doubao-prompts/
+docs/contest/
+.trae/
+watch-test.html

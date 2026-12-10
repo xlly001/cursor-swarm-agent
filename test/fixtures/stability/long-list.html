@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>稳定性 · 1000 行长列表</title>
+    <style>
+      /*
+       * Stability fixture 01. The *document* scrolls (no inner container), so
+       * `detectScroller()` must keep the window as the coordinate frame while
+       * a 1000-row list makes every layout pass expensive. Row 500 is the text
+       * target and row 501 the delete target; every other row must survive
+       * unchanged, which is what proves the edit did not touch its neighbours.
+       */
+      html,
+      body {
+        margin: 0;
+        background: #0f172a;
+        color: #e2e8f0;
+        font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      }
+      #head {
+        margin: 0;
+        padding: 18px 16px 8px;
+        font-size: 20px;
+        border-bottom: 1px solid #22304a;
+      }
+      #list {
+        padding: 10px 16px 40px;
+      }
+      .row {
+        margin: 0;
+        padding: 5px 6px;
+        border-bottom: 1px solid #1b2740;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="head" data-sw-id="head">稳定性夹具 · 1000 行长列表</h1>
+    <div id="list" data-sw-id="list"></div>
+    <script>
+      const list = document.getElementById('list');
+      for (let i = 0; i < 1000; i++) {
+        const row = document.createElement('p');
+        row.className = 'row';
+        row.setAttribute('data-sw-id', 'row-' + i);
+        row.textContent = '行 ' + i + ' · 原始文字';
+        list.appendChild(row);
+      }
+    </script>
+  </body>
+</html>
