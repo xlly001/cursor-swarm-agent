@@ -104,7 +104,6 @@ cursor-swarm-agent · 让 agent 在真实页面上"亲手"改 DOM
   --host <h>     仅 serve：监听地址（默认 ${DEFAULT_HOST}）
   --npx          仅 init：写 npx -y ${PKG_NAME} mcp（推荐给别人的可移植配置）
   --global       仅 init：写全局命令 cursor-swarm-mcp（需先 npm i -g）
-  --global       仅 init：写 cursor-swarm-mcp 命令，而不是本机绝对路径
 `;
 
 /* ------------------------------------------------------------------ */
