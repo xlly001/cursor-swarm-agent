@@ -13,6 +13,9 @@ build-tmp/
 packages/*/node_modules/
 *.tgz
 demo/*/.vite-cache/
+.mcp.json
+.cursor/mcp.json
+.vscode/mcp.json
 demo/pelican-build/
 demo/pelican-bike/
 demo/_work/

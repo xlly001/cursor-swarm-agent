@@ -1,5 +1,7 @@
 # 接入 TRAE
 
+> 一条龙提示词见 [`../agent-onboarding-prompt.md`](../agent-onboarding-prompt.md)：让 agent 自己 `init`、起服务、打开 playground，并在之后每次网页设计时自动调用。
+>
 > 给别人用的话：装上 Release 里的 tarball，`cursor-swarm init` 会直接写好 `.trae/mcp.json`，
 > 一篇说明见 [`../install.md`](../install.md)。本篇保留的是"在仓库里开发时"的完整调试路径。
 
