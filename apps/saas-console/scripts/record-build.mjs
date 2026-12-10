@@ -480,6 +480,7 @@ async function main() {
 
   if (!video) throw new Error('Playwright 没有返回视频句柄');
   await fs.copyFile(await video.path(), WEBM_OUT);
+  await fs.rm(VIDEO_DIR, { recursive: true, force: true });
 
   spawnSync(
     FFMPEG,
