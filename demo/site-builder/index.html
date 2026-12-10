@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TRAE 实战 · 实时建站</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="builder-root">
+      <header class="builder-top">
+        <div class="builder-brand"><span class="builder-dot"></span> TRAE 实战 · 实时建站</div>
+        <div class="builder-sub">CURSOR SWARM / LIVE DOM / THREE.JS READY</div>
+      </header>
+
+      <main class="builder-main">
+        <section class="browser">
+          <div class="browser-bar">
+            <span></span><span></span><span></span>
+            <div class="browser-url">nova.design / live-build</div>
+          </div>
+          <div id="artboard" data-sw-id="artboard">
+            <div class="builder-empty" id="builder-empty">
+              <span class="builder-empty__dot"></span>
+              等待第一条建站指令…
+            </div>
+          </div>
+        </section>
+
+        <aside class="code-pane">
+          <div class="code-head">
+            <span>LIVE CODE</span>
+            <b id="code-count">0 lines</b>
+          </div>
+          <div class="code-log" id="code-log"></div>
+          <div class="code-stats">
+            <span>代码量 <b id="code-lines">0</b></span>
+            <span>光标 <b id="cursor-count">0</b></span>
+          </div>
+        </aside>
+      </main>
+
+      <div class="builder-caption" id="builder-caption">光标在真实 DOM 上建站；右侧是它正在写的代码。</div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

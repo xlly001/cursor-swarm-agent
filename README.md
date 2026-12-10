@@ -124,6 +124,18 @@ npm run test:pelican     # 无头自检 7 项 + 截图到 demo/pelican-bike/shot
 npm run demo:modeler
 ```
 
+**实时网站建设录屏**（35 秒 / 1280×720 / MP4）：
+
+[▶ 看录屏](docs/assets/site-builder-demo.mp4)
+
+![site builder poster](docs/assets/site-builder-poster.png)
+
+从空画板开始，光标逐段创建 nav / hero / logos / features / CTA / footer；右侧代码量 81 行，光标 21 个。运行：
+
+```powershell
+npm run demo:site
+```
+
 ## 给别人用 / 接入其他 AI 工具
 
 - **MCP（通用）**：`node mcp/server.mjs`，8 个工具；Claude Code / Cursor / TRAE / Codex 的配置见 [`docs/distribution.md`](docs/distribution.md)。

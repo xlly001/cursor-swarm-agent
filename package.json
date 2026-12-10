@@ -65,6 +65,7 @@
     "mcp": "node mcp/server.mjs",
     "demo:three": "node scripts/threejs-demo.mjs",
     "demo:modeler": "node scripts/threejs-modeler-demo.mjs",
+    "demo:site": "node scripts/site-builder-demo.mjs",
     "demo:pelican": "node demo/pelican-bike/run.mjs",
     "demo:build": "node demo/pelican-build/replay.mjs",
     "record:build": "node demo/pelican-build/record.mjs",
@@ -101,6 +102,7 @@
   },
   "devDependencies": {
     "@babel/parser": "^8.1.6",
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
