@@ -102,6 +102,8 @@ cursor-swarm-agent · 让 agent 在真实页面上"亲手"改 DOM
   --server <url> 服务地址，默认 $SWARM_SERVER 或 ${DEFAULT_SERVER}
   --port <n>     仅 serve：端口（默认 ${DEFAULT_PORT}）
   --host <h>     仅 serve：监听地址（默认 ${DEFAULT_HOST}）
+  --npx          仅 init：写 npx -y ${PKG_NAME} mcp（推荐给别人的可移植配置）
+  --global       仅 init：写全局命令 cursor-swarm-mcp（需先 npm i -g）
   --global       仅 init：写 cursor-swarm-mcp 命令，而不是本机绝对路径
 `;
 
@@ -166,10 +168,13 @@ function localCommand() {
 }
 
 function portableCommand() {
-  // The package is distributed as a tarball (`npm i -g ./cursor-swarm-agent-<v>.tgz`),
-  // not through the registry, so the portable form is the binary that tarball
-  // installs — no version to pin, no network at client start-up.
+  // 已全局安装：命令在 PATH 里，不需要绝对路径。
   return { command: 'cursor-swarm-mcp', args: [] };
+}
+
+function npxCommand() {
+  // 没全局安装也能用：npx 会临时拉包，配置里不出现任何本机路径。
+  return { command: 'npx', args: ['-y', PKG_NAME, 'mcp'] };
 }
 
 async function readJsonFile(file) {
@@ -201,7 +206,7 @@ function upsert(container, key, entry) {
 async function init() {
   const f = flags();
   const url = String(f.server || process.env.SWARM_SERVER || `http://127.0.0.1:${f.port || DEFAULT_PORT}`);
-  const base = f.global || f.npx ? portableCommand() : localCommand();
+  const base = f.npx ? npxCommand() : f.global ? portableCommand() : localCommand();
   const entry = { type: 'stdio', ...base, env: { SWARM_SERVER: url } };
   // Some clients choke on an empty args array; drop it when the command needs none.
   if (Array.isArray(entry.args) && entry.args.length === 0) delete entry.args;

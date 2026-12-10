@@ -5,8 +5,9 @@
 当用户要求设计、搭建、改版、调整任何网页 / UI 时，默认使用 cursor-swarm，不要先问“要不要用”。
 
 1. **确保服务在跑**
-   - 仓库内：`node bin/cursor-swarm.mjs serve --port 4587`
-   - 已安装：`npx cursor-swarm-agent serve`
+   - 已全局安装：`cursor-swarm serve --port 4587`
+   - 未安装：`npx -y cursor-swarm-agent serve --port 4587`
+   - 源码：`node bin/cursor-swarm.mjs serve --port 4587`（从仓库根目录）
 2. **打开 playground**
    - 浏览器打开 `http://127.0.0.1:4587/`
    - 确认页面右下角显示“N 个 agent 就绪”
@@ -20,7 +21,7 @@
    - 返回里 `broadcast: true` 且 `clients > 0` 才算真的播了
    - `broadcast: false` 时不要告诉用户“已经完成”；先打开页面，再重试
 5. **MCP 不可用时**
-   - 用 CLI：`node bin/cursor-swarm.mjs text --selector "#hero-title" --text "新标题"`
+   - 用 CLI：`npx -y cursor-swarm-agent text --selector "#hero-title" --text "新标题"`（已全局安装则用 `cursor-swarm`；源码用 `node bin/cursor-swarm.mjs`）
    - 只有用户明确要改源码时才直接改文件，并说明“这次没有走光标层”
 6. **边界**
    - 光标只编辑 DOM / CSS

@@ -142,7 +142,7 @@ npm run demo:site
 - **没有 MCP**：CLI `npm run swarm -- ...`，或直接 `POST /apply`；函数调用 schema 在 [`examples/function-schema.json`](examples/function-schema.json)。
 - **有插件生态**：插件只做“启动服务 + 注册 MCP + 工具说明”的薄包装，不重写动画逻辑。
 - **让 agent 自动用**：把 [`AGENTS.md`](AGENTS.md) 和 [`docs/agent-onboarding-prompt.md`](docs/agent-onboarding-prompt.md) 给它；`cursor-swarm init` 写 TRAE / Cursor / Claude Code / VS Code 的 MCP 配置，`cursor-swarm serve` 起 playground，之后每次网页设计自动走光标层。
-- **分发**：源码 [`github.com/xlly001/cursor-swarm-agent`](https://github.com/xlly001/cursor-swarm-agent)（`git clone` + `npm install` + `npm run dev`）；npm 包 `npm i -g cursor-swarm-agent`，`cursor-swarm serve` 自带 playground（:4587），`cursor-swarm mcp` 给任意 MCP 客户端，`cursor-swarm init` 自动写配置，`cursor-swarm doctor` 自检。
+- **分发**：源码 [`GitHub / xlly001`](https://github.com/xlly001/cursor-swarm-agent) 或 [`Gitee / xllyxx`](https://gitee.com/xllyxx/cursor-swarm-agent)（`git clone` + `npm install` + `npm run dev`）；npm 包 `npm i -g cursor-swarm-agent`，`cursor-swarm serve` 自带 playground（:4587），`cursor-swarm mcp` 给任意 MCP 客户端，`cursor-swarm init` 自动写配置，`cursor-swarm doctor` 自检。
 
 社区投稿（TRAE 原帖 / 小红书 / 抖音）的规则、真实素材和草稿在 [`docs/community/`](docs/community/)。
 

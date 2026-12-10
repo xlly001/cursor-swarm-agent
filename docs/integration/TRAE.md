@@ -46,14 +46,29 @@ Demo page      http://127.0.0.1:5187/?swarmWs=ws://127.0.0.1:4587/ws
 }
 ```
 
+如果不想依赖仓库路径，发布后改成可移植的 npx 形式（不含本机路径）：
+
+```json
+{
+  "mcpServers": {
+    "cursor-swarm": {
+      "command": "npx",
+      "args": ["-y", "cursor-swarm-agent", "mcp"],
+      "env": {
+        "SWARM_SERVER": "http://127.0.0.1:4587"
+      }
+    }
+  }
+}
+```
+
 ### 方式 B：界面里手动添加
 
 1. 打开 TRAE → **设置 → MCP**（SOLO 模式在对话面板右上角设置）；
 2. 右上角 **添加 → 手动添加**，把上面那段 JSON 粘进输入框；
 3. 确认后 MCP 列表出现 `cursor-swarm`，工具展开为 8 个。
 
-> 若 TRAE 的工作目录不是仓库根目录，`args` 请写绝对路径，例如
-> `"D:/path/to/cursor-swarm-agent/mcp/server.mjs"`（换成你自己的克隆目录；Windows 用正斜杠最稳）。
+> 若 TRAE 的工作目录不是仓库根目录，`args` 请写 `<repo>/mcp/server.mjs` 的绝对路径（Windows 用正斜杠最稳）。
 
 ---
 
