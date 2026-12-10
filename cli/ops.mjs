@@ -155,31 +155,67 @@ export function buildCardHtml({ id, title, body, accent = '#7dd3fc' }) {
 </article>`;
 }
 
-/** The four-op script behind `npm run swarm -- demo`. */
+/**
+ * The script behind `npm run swarm -- demo`.
+ *
+ * It touches **every layer of the playground** — eyebrow dot, hero heading and
+ * lede, the swatch and the code chip in the bar, all three cards' own nodes,
+ * the grid itself, and the footer. That is deliberate: with only three or four
+ * targets the scheduler runs out of work while most of the pool is still on
+ * screen, and the demo reads as "some cursors are just parked". One task per
+ * layer keeps every cursor busy and makes the whole page move at once.
+ */
 export function demoPayload(lang) {
   const copy =
     lang === 'en'
       ? {
-          title: 'Three cursors are editing this page right now',
-          lede: 'Not a replay. Each character is typed by a virtual cursor in the browser.',
+          title: 'Every layer on this page is being rewritten at once',
+          lede: 'Not a replay. Each character is typed by a virtual cursor in the browser — eight of them, one per block.',
           cardTitle: 'A new card joins the grid',
           cardBody: 'It was requested by the CLI. The outline draws, the card fades in, FLIP keeps neighbours steady.',
+          cardTextBody: 'Rewrite of this line runs in parallel with the other two cards.',
         }
       : {
-          title: '三个光标，正在同一块画布上协作',
-          lede: '不是录屏，也不是回放。每个字都由浏览器里的虚拟光标敲进去。',
+          title: '这一页的每一层，都在被同时改写',
+          lede: '不是录屏，也不是回放。每个字都由浏览器里的虚拟光标敲进去——八层，八只光标，一起动。',
           cardTitle: '新卡片加入网格',
           cardBody: '这条任务由 CLI 投递。光标先描边再淡入，邻居用 FLIP 补位。',
+          cardTextBody: '这一行的改写与另外两张卡片同时进行，互不排队。',
         };
 
   return {
     ops: [
+      // 顶层：eyebrow 上的圆点 + 标题 + 副标题
+      { kind: 'style', selector: '.eyebrow .dot', changes: [{ prop: 'background', after: '#f472b6' }] },
       { kind: 'text', selector: '#hero-title', text: copy.title, afterText: copy.title },
       { kind: 'text', selector: '#hero-lede', text: copy.lede, afterText: copy.lede },
+      // 工具条：色块 + 那行接口小字
+      { kind: 'style', selector: '#swatch', changes: [{ prop: 'background', after: '#f472b6' }] },
+      { kind: 'style', selector: '.bar code', changes: [{ prop: 'color', after: '#7dd3fc' }] },
+      // 三张卡片：各自内部节点，互不共享选择器 → 三只光标并行
+      {
+        kind: 'text',
+        selector: '[data-sw-id="card-text"] .card__body',
+        text: copy.cardTextBody,
+        afterText: copy.cardTextBody,
+      },
+      {
+        kind: 'style',
+        selector: '[data-sw-id="card-style"] .card__mark',
+        changes: [{ prop: 'background', after: '#f0abfc' }],
+      },
+      {
+        kind: 'move',
+        selector: '[data-sw-id="card-structure"]',
+        fromParentSelector: '#grid',
+        parentSelector: '#grid',
+        index: 0,
+      },
+      // 网格本身：插一张新卡片（与上面的 move 共享父节点，会排队，这是对的）
       {
         kind: 'create',
         parentSelector: '#grid',
-        index: 0,
+        index: 3,
         selector: '[data-sw-id="card-agent-demo"]',
         html: buildCardHtml({
           id: 'card-agent-demo',
@@ -188,9 +224,108 @@ export function demoPayload(lang) {
           accent: '#f0abfc',
         }),
       },
-      { kind: 'style', selector: '#swatch', changes: [{ prop: 'background', after: '#f472b6' }] },
+      // 页脚
+      { kind: 'style', selector: 'footer', changes: [{ prop: 'color', after: '#94a3b8' }] },
     ],
   };
+}
+
+/**
+ * Waves 1..n of a looping demo. Every op that can carry a cursor is a *text*
+ * op, because typing is what keeps a cursor busy for a second or two; a batch
+ * of style tweens finishes in 300ms and then the pool has nothing left to do.
+ * The payload therefore touches eleven different text nodes (hero, code line,
+ * four cards × title + body) plus four `--accent` tweens, the eyebrow dot, the
+ * swatch and one structural ping-pong — 18 tasks on 18 distinct selectors, so a
+ * pool of 8–18 has work for everyone instead of the extra agents drifting.
+ * No `create`: wave 0 already added the fourth card and re-creating it throws.
+ */
+export function demoWavePayload(lang, index = 1) {
+  const zh = lang !== 'en';
+  const pick = (list, n) => list[n % list.length];
+  const n = Math.abs(Math.trunc(index));
+
+  const heroTitles = zh
+    ? ['八只光标，九层，同屏动手', '这一页没有一只光标是闲着的', '队列一空，下一波就接着上']
+    : ['Eight cursors, nine layers, one pass', 'Nothing on this page sits still', 'The next wave starts as the queue drains'];
+  const heroLedes = zh
+    ? [
+        '改写、补间、描边、移动，在同一条时间线上发生。',
+        '每层各有一只光标在动，谁也不等谁。',
+        '上一波刚落地，下一波已经起飞。',
+      ]
+    : [
+        'Rewrite, tween, outline and move share one timeline.',
+        'One cursor per layer, none of them waiting.',
+        'The next wave takes off before the last one lands.',
+      ];
+  const codeLines = zh
+    ? ['cursor-swarm demo --loop', 'wave 3 · 9 text nodes', 'batch-4 · broadcast:true']
+    : ['cursor-swarm demo --loop', 'wave 3 · 9 text nodes', 'batch-4 · broadcast:true'];
+  const cardTitles = zh ? ['text · 逐字', 'style · 补间', 'structure · 结构'] : ['text · typed', 'style · tweened', 'structure · moved'];
+  const cardBodies = zh
+    ? [
+        '同一批任务里，三张卡片各自有一只光标。',
+        'FLIP 补位把邻居稳住，不会跳格。',
+        '三张卡片的分工，每一波轮着换。',
+      ]
+    : ['Three cards, one cursor each, same batch.', 'FLIP keeps the neighbours from jumping.', 'The three cards take turns, wave after wave.'];
+  const bodyShort = zh ? ['仍在打字…', '正在补间…', '邻居已被稳住'] : ['still typing…', 'tweening…', 'neighbours held'];
+
+  const accent = pick(['#f472b6', '#7dd3fc', '#86efac', '#f0abfc', '#fbbf24'], n);
+  const accentAlt = pick(['#7dd3fc', '#86efac', '#f0abfc', '#f472b6', '#a78bfa'], n);
+  const moveTo = n % 2 === 1 ? 0 : 4;
+
+  const text = (selector, value) => ({ kind: 'text', selector, text: value, afterText: value });
+
+  return {
+    ops: [
+      text('#hero-title', pick(heroTitles, n)),
+      text('#hero-lede', pick(heroLedes, n)),
+      text('.bar code', pick(codeLines, n)),
+      text('[data-sw-id="card-text"] .card__title', pick(cardTitles, 0 + n)),
+      text('[data-sw-id="card-text"] .card__body', pick(cardBodies, 0 + n)),
+      text('[data-sw-id="card-style"] .card__title', pick(cardTitles, 1 + n)),
+      text('[data-sw-id="card-style"] .card__body', pick(bodyShort, 1 + n)),
+      text('[data-sw-id="card-structure"] .card__title', pick(cardTitles, 2 + n)),
+      text('[data-sw-id="card-structure"] .card__body', pick(cardBodies, 2 + n)),
+      text('[data-sw-id="card-agent-demo"] .card__title', pick(cardTitles, 3 + n)),
+      text('[data-sw-id="card-agent-demo"] .card__body', pick(bodyShort, 0 + n)),
+      { kind: 'style', selector: '.eyebrow .dot', changes: [{ prop: 'background', after: accent }] },
+      { kind: 'style', selector: '#swatch', changes: [{ prop: 'background', after: accentAlt }] },
+      { kind: 'style', selector: '[data-sw-id="card-text"] .card__mark', changes: [{ prop: 'background', after: accent }] },
+      { kind: 'style', selector: '[data-sw-id="card-style"] .card__mark', changes: [{ prop: 'background', after: accentAlt }] },
+      {
+        kind: 'style',
+        selector: '[data-sw-id="card-structure"] .card__mark',
+        changes: [{ prop: 'background', after: accent }],
+      },
+      {
+        kind: 'style',
+        selector: '[data-sw-id="card-agent-demo"] .card__mark',
+        changes: [{ prop: 'background', after: accentAlt }],
+      },
+      {
+        kind: 'move',
+        selector: '[data-sw-id="card-agent-demo"]',
+        fromParentSelector: '#grid',
+        parentSelector: '#grid',
+        index: moveTo,
+      },
+    ],
+  };
+}
+
+/**
+ * How long to wait before sending the next wave: the tasks in a batch run in
+ * parallel in the page, so the wave is over when its *longest* typing op lands,
+ * not when the sum does. Both CLIs use this so `demo --loop` keeps the same
+ * cadence whatever the copy length.
+ */
+export function demoDelay(payload, gap = 1200) {
+  const texts = (payload?.ops ?? []).filter((op) => op.kind === 'text').map((op) => String(op.text ?? '').length);
+  const longest = texts.length ? Math.max(...texts) : 0;
+  return Math.max(600, Number(gap) + longest * 55);
 }
 
 /**

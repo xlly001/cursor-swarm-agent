@@ -24,7 +24,9 @@ import {
   DEFAULT_SERVER,
   cardPayload,
   deletePayload,
+  demoDelay,
   demoPayload,
+  demoWavePayload,
   filePayload,
   getHealth,
   movePayload,
@@ -93,7 +95,8 @@ cursor-swarm-agent · 让 agent 在真实页面上"亲手"改 DOM
   move           跨父移     --selector "…" --from-parent "#grid" --to-parent "#panel"
   reorder        重排       --parent "#grid" --order "a,b,c"
   file           源码 diff  --file index.html --before-file old.html --after-file new.html
-  demo           投一组演示操作
+  demo           投一组演示操作  [--loop] [--waves n] [--gap ms] [--lang en]
+                 每一波都覆盖页面的全部层；--loop 会一直续波，直到 Ctrl+C
 
 通用
   --server <url> 服务地址，默认 $SWARM_SERVER 或 ${DEFAULT_SERVER}
@@ -359,7 +362,7 @@ async function runOps() {
       return postApply(server, payload);
     }
     case 'demo':
-      return postApply(server, demoPayload(f.lang === 'en' ? 'en' : 'zh'));
+      return runDemo(server, f);
     default:
       return fail(`未知命令：${command}\n${HELP}`);
   }
@@ -397,6 +400,7 @@ async function main() {
     case 'demo':
     case 'health': {
       const result = await runOps();
+      if (result === undefined) return;
       console.log(JSON.stringify(result, null, 2));
       if (result && result.broadcast === false) {
         console.log('\n  broadcast:false —— 没有页面连在服务上，先打开 playground 再投一次。');
@@ -406,6 +410,49 @@ async function main() {
     }
     default:
       return fail(`未知命令：${command}\n${HELP}`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+
+/**
+ * The demo loop. One wave touches every layer of the playground, then the next
+ * wave starts as the queue drains — a single wave is finished in ~3s, after
+ * which the pool can only drift, which is exactly the "some cursors are idle"
+ * look this command exists to avoid.
+ */
+async function runDemo(server, f) {
+  const lang = f.lang === 'en' ? 'en' : 'zh';
+  const waves = Number(f.waves) > 0 ? Number(f.waves) : f.loop ? 0 : 1;
+  const gap = Number(f.gap) >= 0 ? Number(f.gap) : 400;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  let stop = false;
+  const onSignal = () => {
+    stop = true;
+  };
+  process.on('SIGINT', onSignal);
+  try {
+    for (let i = 0; waves === 0 || i < waves; i++) {
+      if (stop) break;
+      const payload = i === 0 ? demoPayload(lang) : demoWavePayload(lang, i);
+      const result = await postApply(server, payload);
+      const chars = payload.ops
+        .filter((op) => op.kind === 'text')
+        .reduce((sum, n) => sum + String(n.text ?? '').length, 0);
+      console.log(
+        `  wave ${i + 1}${waves ? `/${waves}` : ''} · ${payload.ops.length} ops · ${chars} 字 · batch ${result?.batchId ?? '?'}`,
+      );
+      if (result && result.broadcast === false) {
+        console.log('\n  broadcast:false —— 没有页面连在服务上，先打开 playground 再投一次。');
+        process.exitCode = 1;
+        return;
+      }
+      if (waves !== 0 && i + 1 >= waves) break;
+      // 在上一波还没打完时就把下一波塞进队列，队列就不会空，光标也不会退回漂移。
+      await sleep(demoDelay(payload, gap));
+    }
+  } finally {
+    process.off('SIGINT', onSignal);
   }
 }
 

@@ -100,8 +100,8 @@ async function waitIdle(page) {
 const nav = `
 <nav class="sb-section sb-nav" data-code="sb-nav" data-sw-id="sb-nav">
   <a class="sb-logo"><span class="sb-logo__mark"></span>NOVA</a>
-  <div class="sb-links"><a>Product</a><a>Work</a><a>Pricing</a></div>
-  <a class="sb-nav-cta">Start free</a>
+  <div class="sb-links"><a id="sb-link-product">Product</a><a id="sb-link-work">Work</a><a id="sb-link-pricing">Pricing</a></div>
+  <a class="sb-nav-cta" id="sb-nav-cta">Start free</a>
 </nav>`;
 
 const hero = `
@@ -111,11 +111,11 @@ const hero = `
     <h1 id="sb-hero-title" data-sw-id="sb-hero-title">你的下一个网站</h1>
     <p id="sb-hero-sub" data-sw-id="sb-hero-sub">从一条指令开始，光标把它变成真实页面。</p>
     <div class="sb-actions">
-      <a class="sb-btn">看实时演示</a>
-      <a class="sb-btn sb-btn--ghost">读文档</a>
+      <a class="sb-btn" id="sb-btn-primary">看实时演示</a>
+      <a class="sb-btn sb-btn--ghost" id="sb-btn-ghost">读文档</a>
     </div>
   </div>
-  <div class="sb-visual">
+  <div class="sb-visual" id="sb-visual">
     <span class="sb-float sb-float--a">8-48 agents</span>
     <span class="sb-float sb-float--b">real DOM</span>
   </div>
@@ -128,20 +128,20 @@ const logos = `
 
 const features = `
 <section class="sb-section sb-features" data-code="sb-features" data-sw-id="sb-features">
-  <article class="sb-card"><span class="sb-card__icon">01</span><h3>实时编辑</h3><p>文字逐字键入，结构变化带描边和 FLIP 补位。</p></article>
-  <article class="sb-card"><span class="sb-card__icon">02</span><h3>群体光标</h3><p>8-48 个光标按积压和代码量自动伸缩。</p></article>
-  <article class="sb-card"><span class="sb-card__icon">03</span><h3>可验证</h3><p>25 套回归、真实 DOM 断言，不是 PPT。</p></article>
+  <article class="sb-card" id="sb-card-1"><span class="sb-card__icon">01</span><h3 id="sb-card-1-title">Feature 01</h3><p id="sb-card-1-body">Placeholder copy.</p></article>
+  <article class="sb-card" id="sb-card-2"><span class="sb-card__icon">02</span><h3 id="sb-card-2-title">Feature 02</h3><p id="sb-card-2-body">Placeholder copy.</p></article>
+  <article class="sb-card" id="sb-card-3"><span class="sb-card__icon">03</span><h3 id="sb-card-3-title">Feature 03</h3><p id="sb-card-3-body">Placeholder copy.</p></article>
 </section>`;
 
 const cta = `
-<section class="sb-section sb-cta" data-code="sb-cta" data-sw-id="sb-cta">
-  <div><h2>把“看起来改了”变成“真的改了”</h2><p>本地服务 + MCP + DSH 插件，接进你现有的 AI 工作流。</p></div>
+<section class="sb-section sb-cta" data-code="sb-cta" data-sw-id="sb-cta" id="sb-cta">
+  <div><h2 id="sb-cta-title">Ready to build?</h2><p id="sb-cta-body">Start with one command.</p></div>
   <a class="sb-btn">开始构建</a>
 </section>`;
 
 const footer = `
 <footer class="sb-section sb-footer" data-code="sb-footer" data-sw-id="sb-footer">
-  <span>NOVA / built live by cursor-swarm</span><span>25/25 tests green</span>
+  <span id="sb-footer-left">NOVA / built live</span><span id="sb-footer-right">tests green</span>
 </footer>`;
 
 async function create(page, html, selector, waitMs = 700) {
@@ -197,67 +197,68 @@ async function main() {
   await page.waitForFunction(() => Boolean(window.__siteBuilder), null, { timeout: 60_000 });
   await sleep(1600);
 
-  console.log('[site] nav');
-  await create(page, nav, '[data-sw-id="sb-nav"]', 600);
-
-  console.log('[site] hero');
-  await create(page, hero, '[data-sw-id="sb-hero"]', 600);
-
-  console.log('[site] hero headline');
-  await apply([
-    {
-      kind: 'text',
-      selector: '#sb-hero-title',
-      text: '让 AI 在你的网页上动手',
-      afterText: '让 AI 在你的网页上动手',
-      beforeText: '你的下一个网站',
-    },
-  ]);
-  await waitIdle(page);
-  await sleep(500);
-
-  console.log('[site] hero subline');
-  await apply([
-    {
-      kind: 'text',
-      selector: '#sb-hero-sub',
-      text: '光标在真实 DOM 上打字、画框、插入卡片；改完就是页面新的状态。',
-      afterText: '光标在真实 DOM 上打字、画框、插入卡片；改完就是页面新的状态。',
-      beforeText: '从一条指令开始，光标把它变成真实页面。',
-    },
-  ]);
-  await waitIdle(page);
-  await sleep(500);
-
-  console.log('[site] logos');
-  await create(page, logos, '[data-sw-id="sb-logos"]', 500);
-
-  console.log('[site] features');
-  await create(page, features, '[data-sw-id="sb-features"]', 600);
-
-  console.log('[site] accent color');
-  await apply([
-    { kind: 'style', selector: '#artboard', changes: [{ prop: '--accent', before: '#2563eb', after: '#7c3aed' }] },
-  ]);
+  console.log('[site] create all sections in one batch');
+  const creates = [
+    [nav, '#slot-nav', '[data-sw-id="sb-nav"]'],
+    [hero, '#slot-hero', '[data-sw-id="sb-hero"]'],
+    [logos, '#slot-logos', '[data-sw-id="sb-logos"]'],
+    [features, '#slot-features', '[data-sw-id="sb-features"]'],
+    [cta, '#slot-cta', '[data-sw-id="sb-cta"]'],
+    [footer, '#slot-footer', '[data-sw-id="sb-footer"]'],
+  ];
+  await apply(
+    creates.map(([html, parentSelector, selector]) => ({
+      kind: 'create',
+      parentSelector,
+      index: 0,
+      html,
+      selector,
+    })),
+  );
   await waitIdle(page);
   await sleep(900);
 
-  console.log('[site] cta');
-  await create(page, cta, '[data-sw-id="sb-cta"]', 600);
-
-  console.log('[site] footer');
-  await create(page, footer, '[data-sw-id="sb-footer"]', 600);
-
-  console.log('[site] caption');
-  await apply([
-    {
-      kind: 'text',
-      selector: '#builder-caption',
-      text: '代码量越大，参与建站的光标越多；每一段网站代码都由光标写入。',
-      afterText: '代码量越大，参与建站的光标越多；每一段网站代码都由光标写入。',
-      beforeText: '光标在真实 DOM 上建站；右侧是它正在写的代码。',
-    },
-  ]);
+  console.log('[site] 26 text/style ops in one batch: every cursor gets a job');
+  const textTargets = [
+    ['#sb-link-product', '产品'],
+    ['#sb-link-work', '案例'],
+    ['#sb-link-pricing', '定价'],
+    ['#sb-nav-cta', '免费开始'],
+    ['#sb-hero-title', '让 AI 在你的网页上动手'],
+    ['#sb-hero-sub', '光标在真实 DOM 上打字、画框、插入卡片；改完就是页面新的状态。'],
+    ['#sb-card-1-title', '实时编辑'],
+    ['#sb-card-1-body', '文字逐字键入，结构变化带描边和 FLIP 补位。'],
+    ['#sb-card-2-title', '群体光标'],
+    ['#sb-card-2-body', '8-48 个光标按积压和代码量自动伸缩。'],
+    ['#sb-card-3-title', '可验证'],
+    ['#sb-card-3-body', '25 套回归、真实 DOM 断言，不是 PPT。'],
+    ['#sb-cta-title', '把“看起来改了”变成“真的改了”'],
+    ['#sb-cta-body', '本地服务 + MCP + DSH 插件，接进你现有的 AI 工作流。'],
+    ['#sb-footer-left', 'NOVA / built live by cursor-swarm'],
+    ['#sb-footer-right', '25/25 tests green'],
+    ['#builder-caption', '每一段网站代码都由光标写入；代码量越大，参与的光标越多。'],
+  ];
+  const styleTargets = [
+    ['#artboard', '--accent', '#7c3aed'],
+    ['#sb-btn-primary', 'background', '#7c3aed'],
+    ['#sb-btn-ghost', 'border-color', '#c4b5fd'],
+    ['#sb-card-1', 'box-shadow', '0 10px 24px rgba(37,99,235,.14)'],
+    ['#sb-card-2', 'border-color', '#c4b5fd'],
+    ['#sb-card-3', 'box-shadow', '0 12px 28px rgba(124,58,237,.18)'],
+    ['#sb-visual', 'box-shadow', '0 18px 50px rgba(124,58,237,.35)'],
+    ['#sb-cta', 'background', 'linear-gradient(120deg,#1e1b4b,#4c1d95)'],
+    ['#sb-nav-cta', 'background', '#7c3aed'],
+    ['#sb-footer-left', 'color', '#4c1d95'],
+  ];
+  const ops = [
+    ...textTargets.map(([selector, text]) => ({ kind: 'text', selector, text, afterText: text })),
+    ...styleTargets.map(([selector, prop, after]) => ({
+      kind: 'style',
+      selector,
+      changes: [{ prop, before: '', after }],
+    })),
+  ];
+  await apply(ops);
   await waitIdle(page);
   await sleep(2200);
 

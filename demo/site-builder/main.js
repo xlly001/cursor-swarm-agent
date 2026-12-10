@@ -145,7 +145,7 @@ const observer = new MutationObserver((records) => {
   }
   updateStats();
 });
-observer.observe(artboard, { childList: true });
+observer.observe(artboard, { childList: true, subtree: true });
 updateStats();
 
 setInterval(() => {

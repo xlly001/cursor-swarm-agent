@@ -136,6 +136,50 @@ body {
   box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 
+#artboard::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(37, 99, 235, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
+  background-size: 34px 34px;
+  animation: grid-pan 18s linear infinite;
+}
+
+@keyframes grid-pan {
+  to {
+    transform: translate3d(34px, 34px, 0);
+  }
+}
+
+.sb-slot {
+  display: contents;
+}
+
+.sb-section {
+  position: relative;
+  z-index: 1;
+  animation: sb-in 0.55s ease both;
+}
+
+.builder-empty {
+  z-index: 2;
+}
+
+.builder-dot {
+  animation: dot-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes dot-pulse {
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
 .builder-empty {
   position: absolute;
   inset: 0;
@@ -514,4 +558,108 @@ body {
   color: #6f86a8;
   font-size: 10px;
   letter-spacing: 0.04em;
+}
+
+/* Every layer keeps moving: orb, chips, cards, buttons, CTA and code lines. */
+.sb-visual {
+  background-size: 180% 180%;
+  animation: orb-drift 7.5s ease-in-out infinite alternate;
+}
+
+@keyframes orb-drift {
+  from {
+    background-position: 0% 40%;
+  }
+  to {
+    background-position: 100% 60%;
+  }
+}
+
+.sb-float {
+  animation: float-y 4.2s ease-in-out infinite;
+}
+
+.sb-float--a {
+  animation-delay: 0.2s;
+}
+
+.sb-float--b {
+  animation-delay: 1.1s;
+}
+
+@keyframes float-y {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.sb-card {
+  animation: card-float 5.4s ease-in-out infinite;
+}
+
+.sb-card:nth-child(2) {
+  animation-delay: 0.7s;
+}
+
+.sb-card:nth-child(3) {
+  animation-delay: 1.4s;
+}
+
+@keyframes card-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.sb-logo__mark {
+  animation: mark-pulse 3.2s ease-in-out infinite;
+}
+
+@keyframes mark-pulse {
+  50% {
+    box-shadow: 0 6px 22px color-mix(in srgb, var(--accent) 60%, transparent);
+    transform: rotate(8deg) scale(1.08);
+  }
+}
+
+.sb-btn {
+  animation: btn-glow 3.6s ease-in-out infinite;
+}
+
+@keyframes btn-glow {
+  50% {
+    box-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 48%, transparent);
+  }
+}
+
+.sb-cta {
+  background-size: 180% 180%;
+  animation: cta-shift 8s ease-in-out infinite alternate;
+}
+
+@keyframes cta-shift {
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+.code-line {
+  animation: code-in 0.26s ease both;
+}
+
+@keyframes code-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+
+.code-stats b {
+  animation: stat-pulse 2.6s ease-in-out infinite;
+}
+
+@keyframes stat-pulse {
+  50% {
+    color: #60a5fa;
+  }
 }
