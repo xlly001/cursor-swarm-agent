@@ -26,8 +26,20 @@ DSH 是 Cordis 内核的"一切皆插件"运行时，插件就是 npm 包，导�
 卸载时关掉它。
 
 ```bash
+# 装：进 profile 的 node_modules
 dsh plugin --profile web add dsh-cursor-swarm
 ```
+
+```yaml
+# 挂：追加到 ~/.dsh/profiles/web/cordis.patch.yml，否则插件不会进插件树
+- insert:
+    - id: cursor-swarm
+      name: dsh-cursor-swarm
+```
+
+`dsh plugin` 只是把参数转发给 pnpm，不了解插件树——这是实测出来的坑：
+写成 `- id: cursor-swarm` 会被当成修改已有条目，启动报
+`patch: entry "cursor-swarm" not found`。
 
 注意与"只支持 MCP 的客户端"的区别：DSH 这里**不经过 MCP**，插件直接调 `cli/ops.mjs`
 发 HTTP，少一层 stdio 进程，工具描述也能写得更贴近模型。

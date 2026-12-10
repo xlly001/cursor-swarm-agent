@@ -132,6 +132,7 @@ FLIP 补位。自带 playground 页面，装上就能看到效果，不需要改
 
 卸载
 dsh plugin --profile web remove dsh-cursor-swarm
+# 同时删掉 cordis.patch.yml 里那条 insert / id: cursor-swarm
 ```
 
 ### 3.3 收录之后
@@ -150,7 +151,8 @@ dsh plugin --profile web remove dsh-cursor-swarm
 [ ] npm: dsh-cursor-swarm 已发布
 [ ] tag v0.1.0 存在，且指向发布时那次提交
 [ ] npx -y cursor-swarm-agent serve 在干净机器上能起页面
-[ ] dsh plugin --profile web add dsh-cursor-swarm 能装上、工具列表出现 9 个
+[ ] dsh plugin --profile web add dsh-cursor-swarm 能装上（这一步只装不挂）
+[ ] cordis.patch.yml 里加了 insert 条目，dsh --profile web --dump-config 能看到 cursor-swarm
 [ ] 提交素材（简介 / 权限 / 兼容范围 / 卸载方式）已填进表单
 [ ] README 有 doctor 排查一节
 ```

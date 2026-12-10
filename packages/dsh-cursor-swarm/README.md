@@ -23,23 +23,43 @@ DSH 里"一切皆插件"。这个插件只做两件事：
 服务自己托管一个 playground 页面（`http://127.0.0.1:4587/`），所以你不需要 Vite、
 也不需要改自己项目的任何代码。想在自己的页面上用，见下面的"接自己的页面"。
 
-## 安装
+## 安装（两步，缺一不可）
+
+`dsh plugin add` 只负责把包装进 profile 的 `node_modules`，**不会**把它挂载进插件树。
+所以：
+
+**第一步，装包：**
 
 ```bash
-# 推荐：装进 web profile
 dsh plugin --profile web add dsh-cursor-swarm
-
-# 桌面端：设置 → 插件 → 添加插件，粘贴包名 dsh-cursor-swarm
+# 桌面端也可以在 设置 → 插件 → 添加插件 里粘贴包名 dsh-cursor-swarm
 ```
 
-要求：Node.js `^22.19` 或 `>=24`（DSH 本身的要求）。插件会自己带上
+**第二步，挂载。** 打开 `~/.dsh/profiles/web/cordis.patch.yml`（Windows 是
+`C:\Users\<你>\.dsh\profiles\web\cordis.patch.yml`），把这两行加进那个 YAML 数组末尾：
+
+```yaml
+- insert:
+    - id: cursor-swarm
+      name: dsh-cursor-swarm
+```
+
+注意必须是 `insert` 形式。直接写成 `- id: cursor-swarm` 会被当成"修改已存在的条目"，
+启动时报 `patch: entry "cursor-swarm" not found`。
+
+**第三步，重启 DSH**，然后确认它真的进了插件树：
+
+```bash
+dsh --profile web --dump-config
+# 输出里应该出现：  - id: cursor-swarm / name: dsh-cursor-swarm
+```
+
+要求：Node.js `^22.19` 或 `>=24`（DSH 本身的要求）。插件依赖里已经带上
 `cursor-swarm-agent`，不需要你另外装核心包。
 
-装完确认：
-
-```bash
-dsh plugin --profile web list
-```
+> 如果 `dsh plugin add` 报 `EBADF: bad file descriptor, symlink ...`，是 Windows 上
+> pnpm 建符号链接失败（未开启开发者模式 / 非管理员）。开启"设置 → 系统 → 开发者选项"
+> 后再试，或在 profile 目录里手动 `npm install` 替代这一步。
 
 ## 9 个工具
 

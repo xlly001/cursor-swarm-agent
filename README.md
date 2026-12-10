@@ -20,6 +20,10 @@ npx -y cursor-swarm-agent init           # 自动写 .mcp.json / .cursor / .trae
 
 # 3) DSH 插件（DeepSeek Harness）
 dsh plugin --profile web add dsh-cursor-swarm
+# 再把下面这段加进 ~/.dsh/profiles/web/cordis.patch.yml，否则装上了也不会加载
+# - insert:
+#     - id: cursor-swarm
+#       name: dsh-cursor-swarm
 ```
 
 `serve` 会打印一个页面地址（默认 `http://127.0.0.1:4587/`）。**页面打开后光标才有地方落脚**——

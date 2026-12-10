@@ -4,7 +4,7 @@
 
 | 方式 | 适合谁 | 一条命令 |
 | --- | --- | --- |
-| DSH 插件 | DeepSeek Harness 用户 | `dsh plugin --profile web add dsh-cursor-swarm` |
+| DSH 插件 | DeepSeek Harness 用户 | `dsh plugin --profile web add dsh-cursor-swarm`（再挂载，见 §1） |
 | MCP | Claude Code / Cursor / TRAE / VS Code / Codex | `npx -y cursor-swarm-agent mcp`（写进配置） |
 | CLI | 任何能跑终端命令的 agent、脚本、CI | `npx -y cursor-swarm-agent text --selector … --text …` |
 
@@ -42,11 +42,26 @@ npx -y cursor-swarm-agent doctor
 
 ## 1. DSH（DeepSeek Harness）
 
+DSH 的插件分"装"和"挂"两步，`dsh plugin add` 只做第一步（转发给 pnpm），
+不写插件树。少做第二步，包装上了但启动时根本不会加载。
+
 ```bash
+# 第一步：装
 dsh plugin --profile web add dsh-cursor-swarm
 ```
 
-桌面端：**设置 → 插件 → 添加插件**，粘贴 `dsh-cursor-swarm`。
+桌面端也可以在 **设置 → 插件 → 添加插件** 里粘贴 `dsh-cursor-swarm`。
+
+```yaml
+# 第二步：挂。追加到 ~/.dsh/profiles/web/cordis.patch.yml 的数组末尾
+- insert:
+    - id: cursor-swarm
+      name: dsh-cursor-swarm
+```
+
+必须是 `insert` 形式——写成 `- id: swarm` 会被当成修改已有条目，
+启动时报 `patch: entry "cursor-swarm" not found`。改完重启 DSH，用
+`dsh --profile web --dump-config` 确认输出里有 `- id: cursor-swarm`。
 
 插件会自动拉起服务（不需要你先跑 `serve`），并注册 9 个 `swarm_*` 工具。细节、权限、
 环境变量见 [`packages/dsh-cursor-swarm/README.md`](../packages/dsh-cursor-swarm/README.md)。
