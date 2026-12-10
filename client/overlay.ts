@@ -11,6 +11,7 @@ import { Scheduler, UnsupportedTargetError } from './scheduler.ts';
 import { sfx } from './sfx.ts';
 import { animateCreate, animateDelete, animateMove, animateReorder } from './structure-animator.ts';
 import { animateStyle } from './style-animator.ts';
+import { animateBridge, installBridgeGlobal } from './bridge.ts';
 import { SwarmManager } from './swarm-manager.ts';
 import { animateText } from './text-animator.ts';
 import { viewport } from './viewport.ts';
@@ -22,6 +23,7 @@ declare global {
     __CURSOR_SWARM_PAGE__?: string;
     /** Real-time code volume (lines) exposed by a page; drives the pool size. */
     __CURSOR_SWARM_CODE_VOLUME__?: number;
+  __CURSOR_SWARM_AGENTS__?: number;
     __cursorSwarm?: unknown;
   }
 }
@@ -43,6 +45,13 @@ const workspace = mountWorkspace();
 // The pool starts at MIN (8) and grows / shrinks with the backlog and the
 // scroll speed; nothing below ever hard-codes a cursor count.
 const manager = new SwarmManager(cursorLayer);
+// The page-side half of the DOM → runtime bridge: after this, any host can call
+// `window.cursorSwarmBridge.register({...})` and receive `bridge` ops.
+installBridgeGlobal();
+// A host page can pin the crowd with `?agents=12` (or set the global before the
+// bundle boots). Without it the pool stays backlog-driven, exactly as before.
+const pinnedAgents = resolveAgentCap();
+if (pinnedAgents) manager.setAgentCap(pinnedAgents);
 
 // Bottom status bar + run controls (module 09). The HUD mounts itself and is
 // the only HUD: the old corner badge was removed with its styles.
@@ -53,6 +62,16 @@ const scheduler = new Scheduler(manager.cursors, async (task, cursor) => {
   // missing node keeps the old behaviour: the animator reports the error.
   const targetSelector =
     task.kind === 'reorder' || task.kind === 'create' ? task.parentSelector : task.selector;
+
+  // Bridge tasks write into a renderer the overlay cannot query (Three.js,
+  // canvas, WebGL), so the page's own `set` / `call` does the writing and the
+  // DOM anchor only tells the cursor where to stand. A missing anchor is not an
+  // error: the cursor works from the middle of the viewport instead.
+  if (task.kind === 'bridge') {
+    await animateBridge(task, cursor, fxLayer);
+    return;
+  }
+
   const target = resolveElement(targetSelector);
 
   // A selector can never reach another document (iframe / object / embed) and
@@ -432,6 +451,13 @@ function isBatch(value: unknown): value is BatchMessage {
 /** The node a batch op addresses, used by the runtime id fallback. */
 function selectorOf(op: SwarmOp): string {
   return op.kind === 'reorder' ? op.parentSelector : op.selector;
+}
+
+/** `?agents=12` pins the pool; absent or 0 leaves growth to the backlog. */
+function resolveAgentCap(): number {
+  const raw = new URLSearchParams(location.search).get('agents') ?? window.__CURSOR_SWARM_AGENTS__;
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
 function resolveWsUrl(): string {

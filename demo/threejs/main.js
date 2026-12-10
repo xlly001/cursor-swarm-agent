@@ -3,11 +3,15 @@ import * as THREE from 'three';
 /**
  * A real Three.js scene embedded in a page that cursor-swarm can edit.
  *
- * The important boundary: the swarm never touches WebGL. It edits DOM/CSS on
- * the page; this scene reads the `--accent` CSS variable every frame and eases
- * its material colour towards it. A cursor changing `--accent` therefore looks
- * like the cursor "paints" the 3D object, while the object keeps rotating on
- * its own rAF loop.
+ * Two ways in, and they are genuinely different:
+ *
+ * 1. **CSS** — the scene reads the `--accent` CSS variable every frame, so a
+ *    cursor that edits a stylesheet "paints" the 3D object.
+ * 2. **Bridge** — the scene registers targets on `window.cursorSwarmBridge`
+ *    (`orbit`, `knot-spin`, `knot-color`, `knot-reset`). A cursor then flies
+ *    onto the canvas, presses, and drags: the overlay tweens a number, this
+ *    file writes it into the camera / mesh. WebGL still never sees the cursor;
+ *    the page is the only code that touches the renderer.
  */
 
 const root = document.getElementById('three-root');
@@ -94,19 +98,31 @@ const clock = new THREE.Clock();
 let frames = 0;
 let lastFpsAt = performance.now();
 
+/* Bridge state: everything a cursor is allowed to drive. Degrees / hex only, so
+   the payloads stay readable in a log. */
+const runtime = { orbit: 0, spin: 0, spinX: 0.32, color: null };
+const deg = (value) => (value * Math.PI) / 180;
+
 function animate() {
   requestAnimationFrame(animate);
   const t = clock.getElapsedTime();
 
-  knot.rotation.y = t * 0.36;
+  knot.rotation.y = t * 0.36 + deg(runtime.spin);
   knot.rotation.z = t * 0.12;
+  knot.rotation.x = runtime.spinX;
   knot.position.y = Math.sin(t * 0.85) * 0.12;
 
   wire.rotation.y = -t * 0.075;
   wire.rotation.x = t * 0.05;
   stars.rotation.y = t * 0.018;
 
-  const next = readAccent();
+  const azimuth = deg(runtime.orbit);
+  camera.position.x = Math.sin(azimuth) * 7.4;
+  camera.position.z = Math.cos(azimuth) * 7.4;
+  camera.position.y = 1.15 + Math.sin(azimuth * 2) * 0.22;
+  camera.lookAt(0, 0, 0);
+
+  const next = runtime.color ? scratch.set(runtime.color) : readAccent();
   material.color.lerp(next, 0.08);
   material.emissive.lerp(next, 0.08);
   rim.color.lerp(next, 0.08);
@@ -134,3 +150,67 @@ window.addEventListener('resize', () => {
 });
 
 window.__threeDemo = { scene, renderer, knot, camera };
+
+/* -------------------------------------------------------------------------- */
+/* Bridge registration                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * These four targets are the whole contract with the overlay: an anchor element
+ * (`get`, an object with `getBoundingClientRect`) plus a `set`. The overlay has
+ * no idea what a torus knot is, and it never needs one — it interpolates a
+ * number and calls `set` sixty times a second.
+ */
+function registerBridge() {
+  const bridge = window.cursorSwarmBridge;
+  if (!bridge) return false;
+  bridge.register({
+    orbit: {
+      element: canvas,
+      description: 'Camera azimuth around the scene, in degrees',
+      get: () => runtime.orbit,
+      set: (prop, value) => {
+        if (prop === 'orbit' || prop === 'azimuth') runtime.orbit = Number(value);
+      },
+    },
+    'knot-spin': {
+      element: canvas,
+      description: 'Torus knot spin offset (spin, spinX in degrees or radians)',
+      get: (prop) => runtime[prop],
+      set: (prop, value) => {
+        if (prop === 'spin' || prop === 'spinX') runtime[prop] = Number(value);
+      },
+    },
+    'knot-color': {
+      element: canvas,
+      description: 'Material colour (#rrggbb) — overrides the --accent CSS feed',
+      get: () => runtime.color ?? `#${material.color.getHexString()}`,
+      set: (prop, value) => {
+        if (prop !== 'color') return;
+        runtime.color = String(value);
+      },
+    },
+    'knot-reset': {
+      element: canvas,
+      description: 'call reset(): hand the scene back to its --accent / idle motion',
+      call: (method) => {
+        if (method !== 'reset') return;
+        runtime.orbit = 0;
+        runtime.spin = 0;
+        runtime.spinX = 0.32;
+        runtime.color = null;
+      },
+    },
+  });
+  return true;
+}
+
+if (!registerBridge()) {
+  const timer = setInterval(() => {
+    if (registerBridge()) clearInterval(timer);
+  }, 50);
+  setTimeout(() => clearInterval(timer), 15000);
+}
+
+// Small helper for the recording script: it can wait until the scene is live.
+window.__threeReady = true;

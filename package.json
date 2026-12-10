@@ -92,7 +92,8 @@
     "fixture:vue": "vite --config test/fixtures/vue-app/vite.config.ts",
     "fixture:react": "vite --config test/fixtures/react-app/vite.config.ts",
     "test:vue": "node test/vue.e2e.mjs",
-    "test:react": "node test/react.e2e.mjs"
+    "test:react": "node test/react.e2e.mjs",
+    "demo:layers": "node demo/record-layers.mjs"
   },
   "dependencies": {
     "node-html-parser": "^9.0.17",

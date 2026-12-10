@@ -110,6 +110,13 @@ export class SwarmManager {
   private lastBacklog = 0;
   private lastCodeVolume = 0;
   private want = SWARM_MIN_AGENTS;
+  /** Optional hard cap on the pool, set by the host page (`?agents=`). 0 = off. */
+  private cap = 0;
+
+  /** Pin the pool size; 0 clears the cap and gives growth back to the backlog. */
+  setAgentCap(value: number): void {
+    this.cap = Number.isFinite(value) && value > 0 ? Math.min(SWARM_MAX_AGENTS, Math.floor(value)) : 0;
+  }
 
   constructor(layer: HTMLElement, initial = SWARM_MIN_AGENTS) {
     this.layer = layer;
@@ -172,6 +179,12 @@ export class SwarmManager {
       SWARM_MIN_AGENTS,
       SWARM_MAX_AGENTS,
     );
+    // A host can pin the crowd (playground `?agents=12`): the page is a fixed
+    // surface, so a pool larger than its parallel targets leaves cursors with
+    // nothing to do — they can only drift. Pinning keeps every agent working.
+    if (Number.isFinite(this.cap) && this.cap > 0) {
+      this.want = Math.min(this.want, Math.max(1, Math.floor(this.cap)));
+    }
 
     if (this.activeCount() < this.want && now - this.lastSpawnAt >= SWARM_SPAWN_COOLDOWN_MS) {
       const cursor = this.spawn();

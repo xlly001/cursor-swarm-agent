@@ -572,6 +572,9 @@ function typeBonus(task: Task, cursor: CursorAgent): number {
 }
 
 function lockKeys(op: SwarmOp): string[] {
+  // A bridge target is its own serial domain: two cursors may work on the same
+  // canvas as long as they drive different properties.
+  if (op.kind === 'bridge') return [`bridge:${op.target}`];
   if (op.kind === 'create') return [`node:${op.selector}`, `parent:${op.parentSelector}`];
   if (op.kind === 'delete') return [`node:${op.selector}`, `parent:${op.parentSelector}`];
   if (op.kind === 'move') {
@@ -605,6 +608,8 @@ function actionOf(kind: SwarmOp['kind']): CursorAction {
     case 'move':
     case 'reorder':
       return 'moving';
+    case 'bridge':
+      return 'driving';
     default:
       return 'styling';
   }

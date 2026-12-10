@@ -67,7 +67,8 @@ VS Code 的顶层键是 `servers` 而不是 `mcpServers`；Codex 写在 `~/.code
 - **群体光标**：光标池按积压与滚动速度在 8–48 之间伸缩；调度器按"最小评分 + 结构锁 + 依赖"派活，同一父节点的结构性编辑不会互相踩踏。每个光标有名字、颜色、七种形状和动作副标签。
 - **48 光标性能**：`test/polish.e2e.mjs` 实测峰值 64 光标 / 20 并发、160/160 任务完成；空闲帧均值约 15.95ms、末值 14.61ms（把亚像素落位改为整像素后 48 光标帧回到 ~11.5ms）。
 - **Vue + React**：`test/fixtures/vue-app`、`test/fixtures/react-app` 两套真实夹具；Vite 插件在 HMR 前等待光标播完同一批编辑（`batch:done` 门闩），避免"先闪一下，再重放"。
-- **多种接入**：HTTP `POST /apply`（最简）、CLI（`cursor-swarm …`）、stdio MCP（8 个工具）、流式 SDK（`sdk/stream-producer.ts`，manifest/block/commit + 背压）、Vite 插件。
+- **DOM → 运行时桥**：Three.js 相机、网格旋转、WebGL 材质、canvas 图表这些不在 DOM 里的东西也能被光标驱动。页面注册一次 `window.cursorSwarmBridge.register({ 目标: { element, set, get?, call? } })`，之后 `swarm_bridge` / `cursor-swarm bridge` 就让光标飞过去按住、数值逐帧补间；渲染器仍然只被页面代码触碰。契约见 [`docs/bridge.md`](docs/bridge.md)。
+- **多种接入**：HTTP `POST /apply`（最简）、CLI（`cursor-swarm …`）、stdio MCP（9 个工具）、流式 SDK（`sdk/stream-producer.ts`，manifest/block/commit + 背压）、Vite 插件。
 
 ## 30 秒快速开始
 
@@ -138,11 +139,11 @@ npm run demo:site
 
 ## 给别人用 / 接入其他 AI 工具
 
-- **MCP（通用）**：`node mcp/server.mjs`，8 个工具；Claude Code / Cursor / TRAE / Codex 的配置见 [`docs/distribution.md`](docs/distribution.md)。
+- **MCP（通用）**：`node mcp/server.mjs`，9 个工具；Claude Code / Cursor / TRAE / Codex 的配置见 [`docs/distribution.md`](docs/distribution.md)。
 - **没有 MCP**：CLI `npm run swarm -- ...`，或直接 `POST /apply`；函数调用 schema 在 [`examples/function-schema.json`](examples/function-schema.json)。
 - **有插件生态**：插件只做“启动服务 + 注册 MCP + 工具说明”的薄包装，不重写动画逻辑。
 - **让 agent 自动用**：把 [`AGENTS.md`](AGENTS.md) 和 [`docs/agent-onboarding-prompt.md`](docs/agent-onboarding-prompt.md) 给它；`cursor-swarm init` 写 TRAE / Cursor / Claude Code / VS Code 的 MCP 配置，`cursor-swarm serve` 起 playground，之后每次网页设计自动走光标层。
-- **分发**：源码 [`GitHub / xlly001`](https://github.com/xlly001/cursor-swarm-agent) 或 [`Gitee / xllyxx`](https://gitee.com/xllyxx/cursor-swarm-agent)（`git clone` + `npm install` + `npm run dev`）；npm 尚未发布，当前用源码或 Release tarball，源码命令 `node bin/cursor-swarm.mjs serve | mcp | init | doctor`。
+- **分发**：源码 [`GitHub / xlly001`](https://github.com/xlly001/cursor-swarm-agent) 或 [`Gitee / xllyxx`](https://gitee.com/xllyxx/cursor-swarm-publish)（`git clone` + `npm install` + `npm run dev`）；npm 尚未发布，当前用源码或 Release tarball，源码命令 `node bin/cursor-swarm.mjs serve | mcp | init | doctor`。
 
 社区投稿（TRAE 原帖 / 小红书 / 抖音）的规则、真实素材和草稿在 [`docs/community/`](docs/community/)。
 
@@ -211,7 +212,7 @@ npm run demo:site
 - **只编辑 DOM**：canvas、视频画面、图片像素内容不在能力范围内；跨域 iframe 同样不可达。
 - **监听范围有限**：Vite 插件只监听 `.html/.vue/.tsx/.jsx`；其他文件用 `file` 命令或 HTTP 投递。
 - **单机、无持久化**：服务只监听 127.0.0.1、批次在内存里，无鉴权、无历史存储、无多用户隔离；刷新页面即丢失回放状态。
-- **MCP / CLI 都只是投递层**：`cursor-swarm-mcp`（stdio，8 个工具）和 `cursor-swarm …`
+- **MCP / CLI 都只是投递层**：`cursor-swarm-mcp`（stdio，9 个工具）和 `cursor-swarm …`
   命令最终都走同一套 payload 投给本地服务；真正的动画仍在浏览器里。各客户端配置见
   `docs/install.md`。
 - **动画即状态**：暂停/隐藏只保证"整段动画"边界安全，不能在任意帧中断；极端拥挤时（>33 光标同屏）仍会有重叠。

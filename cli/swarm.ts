@@ -6,9 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import {
+  bridgePayload,
   cardPayload,
   deletePayload,
+  demoDelay,
   demoPayload,
+  demoWavePayload,
   filePayload,
   getHealth,
   movePayload,
@@ -39,6 +42,12 @@ const { values, positionals } = parseArgs({
     index: { type: 'string' },
     prop: { type: 'string' },
     value: { type: 'string', short: 'v' },
+    target: { type: 'string' },
+    from: { type: 'string' },
+    to: { type: 'string' },
+    duration: { type: 'string' },
+    action: { type: 'string' },
+    args: { type: 'string' },
     json: { type: 'string' },
     file: { type: 'string' },
     before: { type: 'string' },
@@ -46,6 +55,9 @@ const { values, positionals } = parseArgs({
     'before-file': { type: 'string' },
     'after-file': { type: 'string' },
     lang: { type: 'string' },
+    loop: { type: 'boolean' },
+    waves: { type: 'string' },
+    gap: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -65,6 +77,7 @@ try {
   else if (command === 'delete') await cmdDelete();
   else if (command === 'move') await cmdMove();
   else if (command === 'reorder') await cmdReorder();
+  else if (command === 'bridge') await cmdBridge();
   else if (command === 'demo') await cmdDemo();
   else if (command === 'file') await cmdFile();
   else if (command === 'apply') await cmdApply();
@@ -126,8 +139,63 @@ async function cmdReorder(): Promise<void> {
   );
 }
 
+async function cmdBridge(): Promise<void> {
+  const args = values.args === undefined ? undefined : parseArgsValue(values.args);
+  const action =
+    values.action === 'set' || values.action === 'call' || values.action === 'tween'
+      ? values.action
+      : undefined;
+  await send(
+    bridgePayload({
+      selector: values.selector,
+      target: String(values.target ?? ''),
+      prop: String(values.prop ?? ''),
+      from: values.from,
+      to: values.to,
+      duration: values.duration,
+      action,
+      args,
+    }),
+  );
+}
+
+/** --args '[1,"a"]' (JSON) or --args 1,a (comma separated). */
+function parseArgsValue(raw: string): unknown[] {
+  const text = raw.trim();
+  if (!text) return [];
+  if (text.startsWith('[')) {
+    const parsed = JSON.parse(text) as unknown;
+    return Array.isArray(parsed) ? parsed : [parsed];
+  }
+  return text.split(',').map((part) => {
+    const trimmed = part.trim();
+    const n = Number(trimmed);
+    return trimmed !== '' && Number.isFinite(n) ? n : trimmed;
+  });
+}
+
 async function cmdDemo(): Promise<void> {
-  await send(demoPayload(lang));
+  const requested = Number(values.waves);
+  const waves = requested > 0 ? requested : values.loop ? 0 : 1;
+  const gap = Number(values.gap) >= 0 ? Number(values.gap) : 1200;
+  let stop = false;
+  const onSignal = (): void => {
+    stop = true;
+  };
+  process.on('SIGINT', onSignal);
+  try {
+    for (let i = 0; waves === 0 || i < waves; i++) {
+      if (stop) break;
+      const payload = i === 0 ? demoPayload(lang) : demoWavePayload(lang, i);
+      await send(payload);
+      if (waves !== 0 && i + 1 >= waves) break;
+      // The next wave goes in before this one finishes typing, so the queue
+      // never empties and no cursor drops back into its idle orbit.
+      await new Promise((resolve) => setTimeout(resolve, demoDelay(payload, gap)));
+    }
+  } finally {
+    process.off('SIGINT', onSignal);
+  }
 }
 
 async function cmdFile(): Promise<void> {
@@ -211,7 +279,10 @@ cursor-swarm CLI
   npm run swarm -- delete --selector '[data-sw-id="card-text"]' --parent "#grid"
   npm run swarm -- move --selector '[data-sw-id="card-text"]' --from-parent "#grid" --to-parent "#panel" --to-index 0
   npm run swarm -- reorder --parent "#grid" --child '[data-sw-id="card-schedule"]' --child '[data-sw-id="card-structure"]' --child '[data-sw-id="card-text"]'
-  npm run swarm -- demo  [--lang en]
+  npm run swarm -- bridge --target orbit --prop azimuth --to 1.2 [--selector '#scene']
+                          [--from 0] [--duration 900] [--action tween|set|call] [--args '[1,2]']
+  npm run swarm -- demo  [--lang en] [--loop] [--waves 6] [--gap 1200]
+                         每一波都覆盖页面的全部层；--loop 一直续波（Ctrl+C 停）
   npm run swarm -- file  --file index.html --before-file old.html --after-file new.html
   npm run swarm -- apply --json '{"ops":[...]}'
   npm run swarm -- health

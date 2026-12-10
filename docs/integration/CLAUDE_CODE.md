@@ -74,7 +74,7 @@ claude mcp list
 
 ## 3. 工具参数示例
 
-共 8 个工具。除 `swarm_health` 外，每个工具都会返回：
+共 9 个工具。除 `swarm_health` 外，每个工具都会返回：
 
 ```json
 { "ok": true, "tool": "swarm_text", "server": "http://127.0.0.1:4587", "batchId": "batch-7", "ops": 1, "clients": 1, "broadcast": true }

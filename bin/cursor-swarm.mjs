@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   DEFAULT_SERVER,
+  bridgePayload,
   cardPayload,
   deletePayload,
   demoDelay,
@@ -55,6 +56,25 @@ const command = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'help';
 const rest = argv[0] && !argv[0].startsWith('-') ? argv.slice(1) : argv;
 
 /** `--port 4588` and `--port=4588` are the same thing. */
+/** `--args '[1,"a"]'` (JSON) or `--args 1,a` (comma separated). */
+function parseArgsValue(raw) {
+  const text = String(raw).trim();
+  if (!text) return [];
+  if (text.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(text);
+      return Array.isArray(parsed) ? parsed : [parsed];
+    } catch {
+      throw new Error(`--args is not valid JSON: ${text}`);
+    }
+  }
+  return text.split(',').map((part) => {
+    const trimmed = part.trim();
+    const n = Number(trimmed);
+    return trimmed !== '' && Number.isFinite(n) ? n : trimmed;
+  });
+}
+
 function flags(list = rest) {
   const out = {};
   for (let i = 0; i < list.length; i += 1) {
@@ -94,6 +114,8 @@ cursor-swarm-agent · 让 agent 在真实页面上"亲手"改 DOM
   delete         删节点     --selector "[data-sw-id=a]" --parent "#grid"
   move           跨父移     --selector "…" --from-parent "#grid" --to-parent "#panel"
   reorder        重排       --parent "#grid" --order "a,b,c"
+  bridge         驱动非 DOM 运行时  --target orbit --prop azimuth --to 1.2 [--selector '#scene']
+                 [--from 0] [--duration 900] [--action tween|set|call] [--args '[1,2]']
   file           源码 diff  --file index.html --before-file old.html --after-file new.html
   demo           投一组演示操作  [--loop] [--waves n] [--gap ms] [--lang en]
                  每一波都覆盖页面的全部层；--loop 会一直续波，直到 Ctrl+C
@@ -331,6 +353,19 @@ async function runOps() {
           value: f.value === undefined ? undefined : String(f.value),
         }),
       );
+    case 'bridge':
+      return deliver(
+        bridgePayload({
+          selector: f.selector === undefined ? undefined : String(f.selector),
+          target: String(f.target || ''),
+          prop: String(f.prop || ''),
+          from: f.from,
+          to: f.to,
+          duration: f.duration,
+          action: f.action === undefined ? undefined : String(f.action),
+          args: f.args === undefined ? undefined : parseArgsValue(f.args),
+        }),
+      );
     case 'card':
       return deliver(
         cardPayload({
@@ -401,6 +436,7 @@ async function main() {
     case 'move':
     case 'reorder':
     case 'file':
+    case 'bridge':
     case 'demo':
     case 'health': {
       const result = await runOps();

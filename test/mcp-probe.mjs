@@ -6,7 +6,7 @@
  *
  * It starts (or reuses) the local service on :4587, then verifies:
  *   1. `initialize` returns a serverInfo and a protocol version;
- *   2. `tools/list` returns exactly 8 tools with the documented names;
+ *   2. `tools/list` returns exactly 9 tools with the documented names;
  *   3. `swarm_health` reports ok:true;
  *   4. `swarm_text` returns a real batchId, and that batch is visible in
  *      /health · recentBatches (so the op went through POST /apply);
@@ -201,7 +201,7 @@ async function main() {
 
   const list = await client.request('tools/list', {});
   const names = (list?.tools || []).map((tool) => tool.name);
-  check('tools/list · exactly 8 tools', names.length === 8, names.length);
+  check('tools/list · exactly 9 tools', names.length === 9, names.length);
   check(
     'tools/list · documented names',
     EXPECTED_TOOLS.every((name) => names.includes(name)),

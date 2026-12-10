@@ -24,7 +24,7 @@
 ```bash
 git clone https://github.com/xlly001/cursor-swarm-agent.git
 # 或
-git clone https://gitee.com/xllyxx/cursor-swarm-agent.git
+git clone https://gitee.com/xllyxx/cursor-swarm-publish.git
 
 cd cursor-swarm-agent
 npm install
@@ -123,8 +123,12 @@ env = { SWARM_SERVER = "http://127.0.0.1:4587" }
 }
 ```
 
-八个工具：`swarm_text` / `swarm_style` / `swarm_create` / `swarm_delete` / `swarm_move` /
-`swarm_reorder` / `swarm_file` / `swarm_health`。
+九个工具：`swarm_text` / `swarm_style` / `swarm_create` / `swarm_delete` / `swarm_move` /
+`swarm_reorder` / `swarm_file` / `swarm_bridge` / `swarm_health`。
+
+`swarm_bridge` 走的是页面自己注册的 DOM → 运行时通道（Three.js 相机 / 网格旋转 / 材质颜色 /
+canvas 图表），页面侧只需调用一次 `window.cursorSwarmBridge.register({...})`，契约见
+[`bridge.md`](bridge.md)。纯 DOM 页面不用管它，其他八个工具照旧。
 
 接了 MCP 之后让 agent "改一下标题"，它应该先调 `swarm_health`，再调 `swarm_text`。
 

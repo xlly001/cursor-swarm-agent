@@ -63,7 +63,7 @@ Demo page      http://127.0.0.1:5187/?swarmWs=ws://127.0.0.1:4587/ws
 }
 ```
 
-保存后打开 **Cursor Settings → MCP**，`cursor-swarm` 右侧出现绿点、展开能看到 8 个工具即为成功。
+保存后打开 **Cursor Settings → MCP**，`cursor-swarm` 右侧出现绿点、展开能看到 9 个工具即为成功。
 改了 `mcp.json` 需要点一次刷新（或重启 Cursor）。
 
 ---

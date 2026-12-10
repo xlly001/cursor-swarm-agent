@@ -29,9 +29,9 @@ console.log('HEALTH\n' + (await run(['health'])));
 console.log('DEMO\n' + (await run(['demo'])));
 await page.waitForFunction(
   () =>
-    document.querySelector('#hero-title')?.textContent === '三个光标，正在同一块画布上协作' &&
+    document.querySelector('#hero-title')?.textContent === '这一页的每一层，都在被同时改写' &&
     document.querySelector('#hero-lede')?.textContent ===
-      '不是录屏，也不是回放。每个字都由浏览器里的虚拟光标敲进去。' &&
+      '不是录屏，也不是回放。每个字都由浏览器里的虚拟光标敲进去——八层，八只光标，一起动。' &&
     Boolean(document.querySelector('[data-sw-id="card-agent-demo"]')),
   null,
   { timeout: 30_000 },

@@ -8,6 +8,7 @@
  * Behaviour is intentionally unchanged from the original implementation.
  */
 import type {
+  BridgeOp,
   CreateOp,
   DeleteOp,
   MoveOp,
@@ -126,6 +127,29 @@ export function normalizeOps(raw: unknown, source: string, file?: string): Swarm
       const items = rawItems.filter((sel): sel is string => typeof sel === 'string' && sel.trim().length > 0);
       if (!items.length) return;
       const op: ReorderOp = { ...meta, kind: 'reorder', parentSelector, items };
+      ops.push(op);
+      return;
+    }
+
+    if (input.kind === 'bridge') {
+      // `target` and `prop` are the contract; `selector` is only where the
+      // cursor stands, so a page without a canvas still gets a valid op (the
+      // overlay falls back to the middle of the viewport).
+      const target = str(input.target);
+      const prop = str(input.prop);
+      const selector = str(input.selector) || 'body';
+      if (!target || !prop) return;
+      const action =
+        input.action === 'set' || input.action === 'call' || input.action === 'tween'
+          ? input.action
+          : 'tween';
+      const op: BridgeOp = { ...meta, kind: 'bridge', selector, target, prop, action };
+      if (input.from !== undefined) op.from = input.from as number | string;
+      if (input.to !== undefined) op.to = input.to as number | string;
+      if (typeof input.duration === 'number' && Number.isFinite(input.duration)) {
+        op.duration = Math.max(0, Math.trunc(input.duration));
+      }
+      if (Array.isArray(input.args)) op.args = input.args;
       ops.push(op);
     }
   });

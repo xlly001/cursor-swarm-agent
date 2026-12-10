@@ -15,7 +15,24 @@
 
 ## 生成 `docs/assets/demo.gif`
 
-成品：**420×747、10fps、24s、约 2.2MB（< 8MB 上限）**。
+### 现在的方式（推荐）：`npm run demo:layers`
+
+`demo/record-layers.mjs` 直接对页面截图、用 `gifenc` 编码，不经过 WebM，所以只要 `npm install` 装好依赖、机器上有 Edge 就能复现：
+
+```powershell
+npm run demo:layers                              # 默认 17s / 8fps / 380px / 12 只光标
+node demo/record-layers.mjs --seconds=22 --fps=10 --width=420 --agents=12
+```
+
+它会：起本地服务（4572）→ 用 `?agents=12` 打开 playground（把光标数钉死在这一页能并行的层数上，
+避免有多余光标闲着）→ 按 `demoPayload` / `demoWavePayload` 一波接一波投递（和 `demo --loop` 同一套
+payload）→ 截图序列直接量化为 GIF。
+
+当前成品：**380×676、8fps、17s、约 3.3MB**，12 只光标全程在改写页面的每一层。
+
+### 早期方式（保留）：WebM → 抽帧 → ffmpeg
+
+旧版 GIF 由 `_work/record-demo.mjs` 录成 WebM 再两步转码，规格 420×747、10fps、24s、约 2.2MB。
 
 Playwright 自带的 ffmpeg 编译时 `--disable-everything`，只开了 VP9 解码、PNG 编码和 `scale/crop/pad`，**没有 GIF 编码器**，所以分两步：
 
@@ -47,7 +64,7 @@ ffmpeg -y -framerate 10 -i demo/_work/gif-frames/f-%03d.png `
 
 ## 重新录制
 
-`_work/record-demo-v2.mjs`、`_work/record-demo.mjs` 用 Playwright 打开演示页并按脚本投递操作录制 WebM；`_work/frames.mjs` / `contact-sheet.mjs` 用来抽帧和拼联系表。录制需要先起服务与页面（见根 `README.md`），录制产物落在 `raw/`。
+`_work/record-demo-v2.mjs`、`_work/record-demo.mjs` 用 Playwright 打开演示页并按脚本投递操作录制 WebM；`_work/frames.mjs` / `contact-sheet.mjs` 用来抽帧和拼联系表。录制需要先起服务与页面（见根 `README.md`），录制产物落在 `raw/`。这两份是旧版（3 光标）的脚本，新录制请用上文的 `demo/record-layers.mjs`。
 
 ## 相关文档
 

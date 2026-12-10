@@ -15,6 +15,7 @@
  */
 import { createInterface } from 'node:readline';
 import {
+  bridgePayload,
   cardPayload,
   deletePayload,
   filePayload,
@@ -235,6 +236,46 @@ const TOOLS = [
         source: typeof args.source === 'string' && args.source ? args.source : 'mcp-file',
       });
       return postApply(SERVER, payload);
+    },
+  },
+  {
+    name: 'swarm_bridge',
+    title: 'Drive a non-DOM runtime (Three.js / canvas)',
+    description:
+      '驱动页面自己注册的非 DOM 属性（Three.js 相机 / 网格旋转 / 材质颜色 / canvas 图表等）：光标飞到画布上按住拖动，数值在页面里实时补间。页面需先调用 window.cursorSwarmBridge.register({ 目标名: { element, set, get?, call? } })。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: '页面注册的目标名，例如 "orbit" 或 "mesh-spin"。' },
+        prop: { type: 'string', description: '属性名；action=call 时是方法名。' },
+        selector: { type: 'string', description: '可选：光标站位的 DOM 锚点，通常是画布，例如 "#scene"。' },
+        from: { description: '可选：起始值（数字或 #rrggbb）；省略时用目标的 get() 读取。' },
+        to: { description: '结束值（数字或 #rrggbb）；action=call 时不需要。' },
+        duration: { type: 'number', description: '补间毫秒数，默认 900；0 表示瞬时写入。' },
+        action: {
+          type: 'string',
+          enum: ['tween', 'set', 'call'],
+          description: 'tween（默认）补间；set 直接写一次；call 调用页面方法。',
+        },
+        args: { type: 'array', description: 'action=call 时传给页面方法的参数。', items: {} },
+        page: { type: 'string', description: '可选：只发给该 page token 的页面（走 /vite-ops）。' },
+      },
+      required: ['target', 'prop'],
+    },
+    async run(args) {
+      return deliver(
+        bridgePayload({
+          selector: args.selector,
+          target: args.target,
+          prop: args.prop,
+          from: args.from,
+          to: args.to,
+          duration: args.duration,
+          action: args.action,
+          args: args.args,
+        }),
+        args,
+      );
     },
   },
   {

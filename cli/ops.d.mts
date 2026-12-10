@@ -95,7 +95,22 @@ export function buildCardHtml(input: {
   accent?: string;
 }): string;
 
+export function bridgePayload(input?: {
+  selector?: string;
+  target: string;
+  prop: string;
+  from?: number | string;
+  to?: number | string;
+  duration?: number | string;
+  action?: 'tween' | 'set' | 'call';
+  args?: unknown[] | string | number;
+}): { ops: unknown[] };
+
 export function demoPayload(lang?: Lang): Record<string, unknown>;
+
+export function demoWavePayload(lang?: Lang, index?: number): { ops: unknown[] };
+
+export function demoDelay(payload: { ops?: unknown[] }, gap?: number): number;
 
 export function filePayload(input: {
   file: string;

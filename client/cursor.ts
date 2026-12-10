@@ -12,7 +12,7 @@ export type CursorMode = 'idle' | 'flying' | 'working';
  * (module 13). It mirrors the task kind, never the painted shape: a `pen`
  * cursor can still be styling, and a `cross` cursor is drawing a frame.
  */
-export type CursorAction = 'typing' | 'drawing' | 'moving' | 'deleting' | 'styling';
+export type CursorAction = 'typing' | 'drawing' | 'moving' | 'deleting' | 'styling' | 'driving';
 
 /**
  * Cursors farther than this from the viewport (in any direction) skip the

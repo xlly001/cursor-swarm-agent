@@ -66,6 +66,35 @@
       @keyframes card-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
       footer { margin-top: 44px; color: #64748b; font-size: 12.5px; }
       footer a { color: var(--muted); }
+      .runtime {
+        display: grid; grid-template-columns: 240px 1fr; gap: 28px; align-items: center;
+        margin-top: 44px; padding: 22px; border: 1px solid var(--line);
+        border-radius: 16px; background: var(--panel);
+      }
+      .runtime__stage { perspective: 720px; height: 200px; display: grid; place-items: center; }
+      .cube {
+        position: relative; width: 96px; height: 96px; transform-style: preserve-3d;
+        transform: rotateX(-18deg) rotateY(-24deg); --cube-accent: #7dd3fc;
+      }
+      .cube__face {
+        position: absolute; inset: 0; display: grid; place-items: center;
+        font-size: 11px; letter-spacing: .04em; color: #0b0e14; font-weight: 600;
+        background: var(--cube-accent); opacity: .92; border: 1px solid #0b0e14aa;
+        border-radius: 8px;
+      }
+      .cube__face--front { transform: translateZ(48px); }
+      .cube__face--back { transform: rotateY(180deg) translateZ(48px); }
+      .cube__face--right { transform: rotateY(90deg) translateZ(48px); }
+      .cube__face--left { transform: rotateY(-90deg) translateZ(48px); }
+      .cube__face--top { transform: rotateX(90deg) translateZ(48px); }
+      .cube__face--bottom { transform: rotateX(-90deg) translateZ(48px); }
+      .runtime__title { margin: 0 0 8px; font-size: 17px; }
+      .runtime__body { margin: 0 0 10px; color: var(--muted); font-size: 13.5px; }
+      .runtime__api { font-size: 12.5px; color: #7dd3fc; }
+      @media (max-width: 720px) {
+        .runtime { grid-template-columns: 1fr; }
+        .runtime__stage { height: 168px; }
+      }
     </style>
     <script>
       // Served by the service itself, so same-origin is the correct socket.
@@ -103,6 +132,26 @@
           <p class="card__body">结构改动配 FLIP 补位，邻居不会跳。</p>
         </article>
       </section>
+      <section id="runtime" class="runtime">
+        <div class="runtime__stage" id="scene" aria-label="CSS 3D 立方体">
+          <div class="cube" id="cube">
+            <span class="cube__face cube__face--front">DOM</span>
+            <span class="cube__face cube__face--back">WebGL</span>
+            <span class="cube__face cube__face--right">canvas</span>
+            <span class="cube__face cube__face--left">Three.js</span>
+            <span class="cube__face cube__face--top">bridge</span>
+            <span class="cube__face cube__face--bottom">set()</span>
+          </div>
+        </div>
+        <div class="runtime__copy">
+          <h2 class="runtime__title">画布/WebGL 里的东西，光标也能操作</h2>
+          <p class="runtime__body">
+            这块立方体不是可编辑的文本节点：光标按住它拖动，页面注册的 <code>set()</code> 每帧把
+            <code>rotateY</code> 写进 CSS 3D。Three.js 相机、网格旋转、材质颜色走的是同一条通道。
+          </p>
+          <code class="runtime__api">cursor-swarm bridge --target cube-spin --prop rotateY --to 180</code>
+        </div>
+      </section>
       <footer>
         服务地址 <code id="svc-hint">—</code> · 文档见仓库 README · MIT
       </footer>
@@ -110,6 +159,71 @@
     <script>
       const hint = document.getElementById('svc-hint');
       if (hint) hint.textContent = location.origin;
+
+      /* ----------------------------------------------------------------
+         cursorSwarmBridge: the page half of the DOM → runtime bridge.
+         The overlay only edits the DOM, so a canvas / WebGL / CSS-3D scene
+         has to hand it a tiny contract: where the cursor stands (`element`)
+         and how a property is written (`set`). Nothing else is required —
+         the overlay flies a cursor over, presses, and tweens the value on
+         its own clock; this page just applies whatever it is handed.
+         ---------------------------------------------------------------- */
+      const stage = document.getElementById('scene');
+      const cube = document.getElementById('cube');
+      const runtime = { rotateX: -18, rotateY: -24, color: '#7dd3fc' };
+
+      const paintCube = () => {
+        cube.style.transform = `rotateX(${runtime.rotateX}deg) rotateY(${runtime.rotateY}deg)`;
+        cube.style.setProperty('--cube-accent', runtime.color);
+      };
+
+      const registerRuntime = () => {
+        const bridge = window.cursorSwarmBridge;
+        if (!bridge) return false;
+        bridge.register({
+          'cube-spin': {
+            element: stage,
+            description: 'CSS 3D cube rotation (rotateX / rotateY, degrees)',
+            get: (prop) => runtime[prop],
+            set: (prop, value) => {
+              if (prop !== 'rotateX' && prop !== 'rotateY') return;
+              runtime[prop] = Number(value);
+              paintCube();
+            },
+          },
+          'cube-color': {
+            element: stage,
+            description: 'Cube face colour (#rrggbb)',
+            get: () => runtime.color,
+            set: (prop, value) => {
+              if (prop !== 'color') return;
+              runtime.color = String(value);
+              paintCube();
+            },
+          },
+          'cube-reset': {
+            element: stage,
+            description: 'call: snap the cube back to its resting pose',
+            call: (method) => {
+              if (method !== 'reset') return;
+              runtime.rotateX = -18;
+              runtime.rotateY = -24;
+              runtime.color = '#7dd3fc';
+              paintCube();
+            },
+          },
+        });
+        return true;
+      };
+
+      // The overlay boots after this page's markup, so retry until it is there.
+      paintCube();
+      if (!registerRuntime()) {
+        const timer = setInterval(() => {
+          if (registerRuntime()) clearInterval(timer);
+        }, 50);
+        setTimeout(() => clearInterval(timer), 10000);
+      }
     </script>
   </body>
 </html>

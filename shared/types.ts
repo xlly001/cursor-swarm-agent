@@ -96,7 +96,38 @@ export interface ReorderOp extends OpMeta {
   items: string[];
 }
 
-export type SwarmOp = TextOp | CreateOp | StyleOp | DeleteOp | MoveOp | ReorderOp;
+/**
+ * A property on a non-DOM runtime (Three.js, canvas, WebGL, a chart instance)
+ * that the page registered through `window.cursorSwarmBridge`.
+ *
+ * The cursor still has a real DOM anchor (`selector`, usually the canvas or its
+ * wrapper) so it can fly there, press, drag and release like everywhere else;
+ * the *writes* are handed to the page's own `set` / `call`, which is the only
+ * place that knows how to talk to the renderer. Numbers and hex colours are
+ * interpolated on the overlay's clock, so a bridge tween looks exactly like a
+ * CSS tween next to it.
+ */
+export interface BridgeOp extends OpMeta {
+  kind: 'bridge';
+  /** DOM anchor the cursor travels to (canvas / wrapper). */
+  selector: string;
+  /** Key the page registered, e.g. `orbit`, `mesh-spin`, `sky-color`. */
+  target: string;
+  /** Property name, or method name when `action` is `call`. */
+  prop: string;
+  /** Explicit start value; omitted = read through the target's `get`. */
+  from?: number | string;
+  /** End value. Required unless `action` is `call`. */
+  to?: number | string;
+  /** Tween length in ms (default 900). Ignored by `call`. */
+  duration?: number;
+  /** `tween` (default) interpolates, `set` writes once, `call` invokes. */
+  action?: 'tween' | 'set' | 'call';
+  /** Arguments for `action: 'call'`. */
+  args?: unknown[];
+}
+
+export type SwarmOp = TextOp | CreateOp | StyleOp | DeleteOp | MoveOp | ReorderOp | BridgeOp;
 
 export interface BatchMessage {
   type: 'batch';

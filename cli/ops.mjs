@@ -271,6 +271,19 @@ export function demoWavePayload(lang, index = 1) {
       ]
     : ['Three cards, one cursor each, same batch.', 'FLIP keeps the neighbours from jumping.', 'The three cards take turns, wave after wave.'];
   const bodyShort = zh ? ['仍在打字…', '正在补间…', '邻居已被稳住'] : ['still typing…', 'tweening…', 'neighbours held'];
+  // 长短混排：几个字的一条几百毫秒就落地，四十几字的一条要打两三秒，这样同一波里
+  // 光标是错开收工的，池子里不会出现"整批同时完工、全体空转"的空档。
+  const bodyLong = zh
+    ? [
+        '这条任务由 CLI 投递，光标先描边、再淡入，邻居用 FLIP 补位，不会跳格。',
+        '同一批里三张卡片各有一只光标在打，谁也不用等谁，队列一直是满的。',
+        '一整页的每一层都在被同时改写：标题、副标题、色块、代码行、卡片内外。',
+      ]
+    : [
+        'The CLI posted this one: outline, fade in, FLIP holds the neighbours still.',
+        'Three cards, three cursors, one batch — nobody waits for anybody.',
+        'Every layer of the page is edited at once: heading, lede, swatch, code, cards.',
+      ];
 
   const accent = pick(['#f472b6', '#7dd3fc', '#86efac', '#f0abfc', '#fbbf24'], n);
   const accentAlt = pick(['#7dd3fc', '#86efac', '#f0abfc', '#f472b6', '#a78bfa'], n);
@@ -284,13 +297,13 @@ export function demoWavePayload(lang, index = 1) {
       text('#hero-lede', pick(heroLedes, n)),
       text('.bar code', pick(codeLines, n)),
       text('[data-sw-id="card-text"] .card__title', pick(cardTitles, 0 + n)),
-      text('[data-sw-id="card-text"] .card__body', pick(cardBodies, 0 + n)),
+      text('[data-sw-id="card-text"] .card__body', pick(bodyLong, 0 + n)),
       text('[data-sw-id="card-style"] .card__title', pick(cardTitles, 1 + n)),
       text('[data-sw-id="card-style"] .card__body', pick(bodyShort, 1 + n)),
       text('[data-sw-id="card-structure"] .card__title', pick(cardTitles, 2 + n)),
       text('[data-sw-id="card-structure"] .card__body', pick(cardBodies, 2 + n)),
       text('[data-sw-id="card-agent-demo"] .card__title', pick(cardTitles, 3 + n)),
-      text('[data-sw-id="card-agent-demo"] .card__body', pick(bodyShort, 0 + n)),
+      text('[data-sw-id="card-agent-demo"] .card__body', pick(bodyLong, 2 + n)),
       { kind: 'style', selector: '.eyebrow .dot', changes: [{ prop: 'background', after: accent }] },
       { kind: 'style', selector: '#swatch', changes: [{ prop: 'background', after: accentAlt }] },
       { kind: 'style', selector: '[data-sw-id="card-text"] .card__mark', changes: [{ prop: 'background', after: accent }] },
@@ -314,6 +327,57 @@ export function demoWavePayload(lang, index = 1) {
       },
     ],
   };
+}
+
+/**
+ * A write into a non-DOM runtime the page registered with
+ * `window.cursorSwarmBridge.register(...)` — a Three.js camera, a mesh
+ * rotation, a canvas chart axis, anything.
+ *
+ *   bridgePayload({ selector:'#scene', target:'orbit', prop:'azimuth', to: 1.2 })
+ *   bridgePayload({ target:'mesh', prop:'spin', from: 0, to: Math.PI })
+ *   bridgePayload({ target:'lights', prop:'toggle', action:'call', args:['key'] })
+ */
+export function bridgePayload({
+  selector,
+  target,
+  prop,
+  from,
+  to,
+  duration,
+  action,
+  args,
+} = {}) {
+  if (!target) throw new Error('bridge needs --target <registered key>');
+  if (!prop) throw new Error('bridge needs --prop <name>');
+  const kind = action === 'set' || action === 'call' ? action : 'tween';
+  const op = {
+    kind: 'bridge',
+    selector: selector || 'body',
+    target,
+    prop,
+    action: kind,
+  };
+  const number = (value) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : String(value);
+  };
+  const start = number(from);
+  const end = number(to);
+  if (start !== undefined) op.from = start;
+  if (end !== undefined) op.to = end;
+  if (duration !== undefined && duration !== '') {
+    const ms = Number(duration);
+    if (!Number.isFinite(ms) || ms < 0) throw new Error('bridge --duration must be a number of ms');
+    op.duration = Math.trunc(ms);
+  }
+  if (kind === 'call') {
+    op.args = Array.isArray(args) ? args : args === undefined ? [] : [args];
+  } else if (end === undefined) {
+    throw new Error('bridge needs --to <value> unless --action call');
+  }
+  return { ops: [op] };
 }
 
 /**

@@ -6,7 +6,7 @@
 仓库地址：
 
 - GitHub：`https://github.com/xlly001/cursor-swarm-agent`
-- Gitee：`https://gitee.com/xllyxx/cursor-swarm-agent`
+- Gitee：`https://gitee.com/xllyxx/cursor-swarm-publish`
 
 ## 短版（直接复制给 agent）
 
@@ -15,7 +15,7 @@
 
 初始化：
 1. `git clone https://github.com/xlly001/cursor-swarm-agent.git`
-   或 `git clone https://gitee.com/xllyxx/cursor-swarm-agent.git`
+   或 `git clone https://gitee.com/xllyxx/cursor-swarm-publish.git`
 2. `cd cursor-swarm-agent && npm install && npm run build:pkg`
 3. `node bin/cursor-swarm.mjs init`
 4. `node bin/cursor-swarm.mjs serve --port 4587`
@@ -38,7 +38,7 @@
 ```bash
 git clone https://github.com/xlly001/cursor-swarm-agent.git
 # 或
-git clone https://gitee.com/xllyxx/cursor-swarm-agent.git
+git clone https://gitee.com/xllyxx/cursor-swarm-publish.git
 
 cd cursor-swarm-agent
 npm install
