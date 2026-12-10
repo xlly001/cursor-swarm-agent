@@ -1,8 +1,9 @@
+
 # cursor-swarm-agent
 
 **让 AI 在网页上"亲手"打字、画框、改样式。** 本地优先的原型：外部脚本 / CLI / AI 代理把一组编辑操作投递给本地服务，页面里的一群虚拟光标在**真实 DOM** 上逐字重放——不是录屏，也不是视频回放。
 
-![demo](docs/assets/demo.gif)
+![demo](docs/assets/demo.gif)<img width="380" height="676" alt="demo" src="https://github.com/user-attachments/assets/5700f202-c0a7-45b1-a9df-28e82ec43247" />
 
 > 演示：14 只光标**同时**改写页面的每一层——大标题、副标题、工具条、四张卡片的内外节点，连 3D 立方体也由一只光标按住旋转、改色——没有一只空转（17s，4.9MB）。录制命令：`npm run demo:layers`。
 
