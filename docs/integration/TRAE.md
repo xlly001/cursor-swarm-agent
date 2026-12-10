@@ -46,21 +46,13 @@ Demo page      http://127.0.0.1:5187/?swarmWs=ws://127.0.0.1:4587/ws
 }
 ```
 
-如果不想依赖仓库路径，发布后改成可移植的 npx 形式（不含本机路径）：
+如果不想依赖仓库路径，在仓库根目录运行：
 
-```json
-{
-  "mcpServers": {
-    "cursor-swarm": {
-      "command": "npx",
-      "args": ["-y", "cursor-swarm-agent", "mcp"],
-      "env": {
-        "SWARM_SERVER": "http://127.0.0.1:4587"
-      }
-    }
-  }
-}
+```bash
+node bin/cursor-swarm.mjs init
 ```
+
+它会写你这台机器的绝对路径，是正常的；不要把别人的 `.trae/mcp.json` 复制过来。
 
 ### 方式 B：界面里手动添加
 

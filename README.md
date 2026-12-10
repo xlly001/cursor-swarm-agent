@@ -4,7 +4,7 @@
 
 ![demo](docs/assets/demo.gif)
 
-> 演示：三个光标在同一页面上分别改写标题、改徽章样式、在网格里插入新卡片（24s，2.2MB）。
+> 演示：12 只光标**同时**改写页面的每一层——大标题、副标题、工具条、四张卡片的内外节点——没有一只空转（17s，3.3MB）。录制命令：`npm run demo:layers`。
 
 ## 给其他人用
 
@@ -142,7 +142,7 @@ npm run demo:site
 - **没有 MCP**：CLI `npm run swarm -- ...`，或直接 `POST /apply`；函数调用 schema 在 [`examples/function-schema.json`](examples/function-schema.json)。
 - **有插件生态**：插件只做“启动服务 + 注册 MCP + 工具说明”的薄包装，不重写动画逻辑。
 - **让 agent 自动用**：把 [`AGENTS.md`](AGENTS.md) 和 [`docs/agent-onboarding-prompt.md`](docs/agent-onboarding-prompt.md) 给它；`cursor-swarm init` 写 TRAE / Cursor / Claude Code / VS Code 的 MCP 配置，`cursor-swarm serve` 起 playground，之后每次网页设计自动走光标层。
-- **分发**：源码 [`GitHub / xlly001`](https://github.com/xlly001/cursor-swarm-agent) 或 [`Gitee / xllyxx`](https://gitee.com/xllyxx/cursor-swarm-agent)（`git clone` + `npm install` + `npm run dev`）；npm 包 `npm i -g cursor-swarm-agent`，`cursor-swarm serve` 自带 playground（:4587），`cursor-swarm mcp` 给任意 MCP 客户端，`cursor-swarm init` 自动写配置，`cursor-swarm doctor` 自检。
+- **分发**：源码 [`GitHub / xlly001`](https://github.com/xlly001/cursor-swarm-agent) 或 [`Gitee / xllyxx`](https://gitee.com/xllyxx/cursor-swarm-agent)（`git clone` + `npm install` + `npm run dev`）；npm 尚未发布，当前用源码或 Release tarball，源码命令 `node bin/cursor-swarm.mjs serve | mcp | init | doctor`。
 
 社区投稿（TRAE 原帖 / 小红书 / 抖音）的规则、真实素材和草稿在 [`docs/community/`](docs/community/)。
 
@@ -215,7 +215,10 @@ npm run demo:site
   命令最终都走同一套 payload 投给本地服务；真正的动画仍在浏览器里。各客户端配置见
   `docs/install.md`。
 - **动画即状态**：暂停/隐藏只保证"整段动画"边界安全，不能在任意帧中断；极端拥挤时（>33 光标同屏）仍会有重叠。
-- **演示 GIF**：420×747、10fps、24s，为控制体积做过缩放，细节以实际运行为准。
+- **演示 GIF**：380×676、8fps、17s，为控制体积做过缩放，细节以实际运行为准。
+- **演示循环**：`cursor-swarm demo --loop` 会一波接一波地投递任务（每波覆盖页面的全部层），
+  队列空了就补下一波；页面加 `?agents=12` 可把光标数量钉死在这一页能并行的层数上，
+  这样不会有光标闲着。
 
 ## 目录结构
 

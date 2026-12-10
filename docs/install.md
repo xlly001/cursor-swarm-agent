@@ -4,21 +4,37 @@
 
 | 方式 | 适合谁 | 入口 |
 | --- | --- | --- |
-| MCP（stdio） | Claude Code / Cursor / TRAE / VS Code / Codex，以及任何能起子进程的 agent | `cursor-swarm-mcp` |
-| CLI | 任何能跑终端命令的 agent、脚本、CI | `cursor-swarm text --selector … --text …` |
+| MCP（stdio） | Claude Code / Cursor / TRAE / VS Code / Codex，以及任何能起子进程的 agent | `node mcp/server.mjs`（源码）/ `cursor-swarm-mcp`（tarball 安装后） |
+| CLI | 任何能跑终端命令的 agent、脚本、CI | `node bin/cursor-swarm.mjs text --selector … --text …`（源码）/ `cursor-swarm`（tarball 安装后） |
 | HTTP | 连 Node 都不想要的调用方 | `POST /apply`、`GET /health` |
 
 顺序很重要：**CLI 是底座，MCP 是适配器，插件只是分发壳**。三种入口都走同一套 payload
 （`cli/ops.mjs`），同一个 op 不论从哪进来，落到页面上的 batch 完全一致。
 
-> 本项目**没有发布到 npm registry**（发布要求 2FA，本账号满足不了）。所以下面所有命令都来自
-> Release 里的 tarball，或者一个本地 clone，不会出现 `npx cursor-swarm-agent` 这种写法。
+> 本项目**没有发布到 npm registry**。当前最稳的是从 GitHub / Gitee clone 源码；
+> `npx cursor-swarm-agent` 和 `npm i -g cursor-swarm-agent` 都**不可用**。
+> 如果 Release 里附了 `cursor-swarm-agent-0.1.0.tgz`，也可以用 tarball 本地安装。
 
 ---
 
 ## 0. 装（二选一）
 
-**A. 用 Release 里的 tarball（推荐，不用 clone，不用编译）**
+**A. 用源码（当前推荐，GitHub / Gitee 直接拉）**
+
+```bash
+git clone https://github.com/xlly001/cursor-swarm-agent.git
+# 或
+git clone https://gitee.com/xllyxx/cursor-swarm-agent.git
+
+cd cursor-swarm-agent
+npm install
+npm run build:pkg        # 产出 dist/server.mjs、dist/overlay.js、dist/vite-plugin.mjs
+```
+
+之后把下文的 `cursor-swarm` 换成 `node bin/cursor-swarm.mjs`，MCP 入口换成
+`node mcp/server.mjs`。
+
+**B. 用 Release 里的 tarball（如果 Release 有附件）**
 
 从 GitHub 或 Gitee 的 Releases 页下载 `cursor-swarm-agent-0.1.0.tgz`：
 
@@ -28,18 +44,6 @@ npm i -g ./cursor-swarm-agent-0.1.0.tgz
 
 装上后有两个命令：`cursor-swarm`（服务 / CLI / init / doctor）和 `cursor-swarm-mcp`（stdio MCP
 入口）。tarball 里已经带了构建产物 `dist/`，不需要再 `npm run build`。
-
-**B. 用源码（要改代码、或想跑测试时）**
-
-```bash
-git clone https://github.com/xlly001/cursor-swarm-agent.git
-cd cursor-swarm-agent
-npm ci
-npm run build:pkg        # 产出 dist/server.mjs、dist/overlay.js、dist/vite-plugin.mjs
-```
-
-之后把下文的 `cursor-swarm` 换成 `node bin/cursor-swarm.mjs` 即可，MCP 入口换成
-`node mcp/server.mjs`。
 
 ---
 
