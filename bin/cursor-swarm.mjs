@@ -117,8 +117,9 @@ cursor-swarm-agent · 让 agent 在真实页面上"亲手"改 DOM
   bridge         驱动非 DOM 运行时  --target orbit --prop azimuth --to 1.2 [--selector '#scene']
                  [--from 0] [--duration 900] [--action tween|set|call] [--args '[1,2]']
   file           源码 diff  --file index.html --before-file old.html --after-file new.html
-  demo           投一组演示操作  [--loop] [--waves n] [--gap ms] [--lang en]
-                 每一波都覆盖页面的全部层；--loop 会一直续波，直到 Ctrl+C
+  demo           投一组演示操作  [--loop] [--waves n] [--gap ms] [--lang en] [--bridge]
+                 每一波都覆盖页面的全部层；--bridge 把 3D / canvas 层也一起驱动
+                 --loop 会一直续波，直到 Ctrl+C
 
 通用
   --server <url> 服务地址，默认 $SWARM_SERVER 或 ${DEFAULT_SERVER}
@@ -474,7 +475,8 @@ async function runDemo(server, f) {
   try {
     for (let i = 0; waves === 0 || i < waves; i++) {
       if (stop) break;
-      const payload = i === 0 ? demoPayload(lang) : demoWavePayload(lang, i);
+      const payload =
+        i === 0 ? demoPayload(lang) : demoWavePayload(lang, i, { bridge: f.bridge === true || f.bridge === 'true' });
       const result = await postApply(server, payload);
       const chars = payload.ops
         .filter((op) => op.kind === 'text')

@@ -104,7 +104,8 @@ let waveIndex = 0;
 let stopped = false;
 const waveTimer = (async () => {
   while (!stopped) {
-    const payload = waveIndex === 0 ? demoPayload('zh') : demoWavePayload('zh', waveIndex);
+    const payload =
+      waveIndex === 0 ? demoPayload('zh') : demoWavePayload('zh', waveIndex, { bridge: true });
     await apply(payload);
     console.log(`[wave ${waveIndex}] ${payload.ops.length} ops`);
     waveIndex += 1;

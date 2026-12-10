@@ -20,7 +20,7 @@
 `demo/record-layers.mjs` 直接对页面截图、用 `gifenc` 编码，不经过 WebM，所以只要 `npm install` 装好依赖、机器上有 Edge 就能复现：
 
 ```powershell
-npm run demo:layers                              # 默认 17s / 8fps / 380px / 12 只光标
+npm run demo:layers                              # 默认 17s / 8fps / 380px / 14 只光标
 node demo/record-layers.mjs --seconds=22 --fps=10 --width=420 --agents=12
 ```
 
@@ -28,7 +28,7 @@ node demo/record-layers.mjs --seconds=22 --fps=10 --width=420 --agents=12
 避免有多余光标闲着）→ 按 `demoPayload` / `demoWavePayload` 一波接一波投递（和 `demo --loop` 同一套
 payload）→ 截图序列直接量化为 GIF。
 
-当前成品：**380×676、8fps、17s、约 3.3MB**，12 只光标全程在改写页面的每一层。
+当前成品：**380×676、8fps、17s、约 4.9MB**，14 只光标全程在改写页面的每一层；录制脚本按 `{ bridge: true }` 投递波形，所以 `#scene` 的 CSS 3D 立方体也会被一只光标按住旋转、改色（20 个层，`14 agent · 0 / 20 层`）。
 
 ### 早期方式（保留）：WebM → 抽帧 → ffmpeg
 

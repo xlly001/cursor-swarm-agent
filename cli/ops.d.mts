@@ -108,7 +108,11 @@ export function bridgePayload(input?: {
 
 export function demoPayload(lang?: Lang): Record<string, unknown>;
 
-export function demoWavePayload(lang?: Lang, index?: number): { ops: unknown[] };
+export function demoWavePayload(
+  lang?: Lang,
+  index?: number,
+  options?: { bridge?: boolean },
+): { ops: unknown[] };
 
 export function demoDelay(payload: { ops?: unknown[] }, gap?: number): number;
 

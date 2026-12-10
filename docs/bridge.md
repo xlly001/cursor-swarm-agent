@@ -121,9 +121,10 @@ op 形态：
 
 ## 现成例子
 
+- `cursor-swarm demo --bridge`（或 `npm run swarm -- demo --bridge`）：在 playground 的循环演示里，每一波除 18 个 DOM 层之外，还会派一只光标去按住立方体旋转、改色。
 - `static/playground.html` 的 `#runtime` 区块：CSS 3D 立方体，注册 `cube-spin` /
   `cube-color` / `cube-reset`，不用装 Three.js 就能看桥的效果。
 - `demo/threejs/main.js`：真 Three.js（环形结），注册 `orbit` / `knot-spin` /
   `knot-color` / `knot-reset`。
-- `test/bridge.e2e.mjs`：真浏览器 + 真服务的验收，14 项断言（注册、投递、working 态、
+- `test/bridge.e2e.mjs`：真浏览器 + 真服务的验收，12 项断言（注册、投递、working 态、
   中间帧插值、终值、颜色、`call()`、未注册目标不卡队列、无页面/控制台错误）。

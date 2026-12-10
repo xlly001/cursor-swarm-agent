@@ -58,6 +58,7 @@ const { values, positionals } = parseArgs({
     loop: { type: 'boolean' },
     waves: { type: 'string' },
     gap: { type: 'string' },
+    bridge: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -186,7 +187,7 @@ async function cmdDemo(): Promise<void> {
   try {
     for (let i = 0; waves === 0 || i < waves; i++) {
       if (stop) break;
-      const payload = i === 0 ? demoPayload(lang) : demoWavePayload(lang, i);
+      const payload = i === 0 ? demoPayload(lang) : demoWavePayload(lang, i, { bridge: values.bridge });
       await send(payload);
       if (waves !== 0 && i + 1 >= waves) break;
       // The next wave goes in before this one finishes typing, so the queue
@@ -281,8 +282,9 @@ cursor-swarm CLI
   npm run swarm -- reorder --parent "#grid" --child '[data-sw-id="card-schedule"]' --child '[data-sw-id="card-structure"]' --child '[data-sw-id="card-text"]'
   npm run swarm -- bridge --target orbit --prop azimuth --to 1.2 [--selector '#scene']
                           [--from 0] [--duration 900] [--action tween|set|call] [--args '[1,2]']
-  npm run swarm -- demo  [--lang en] [--loop] [--waves 6] [--gap 1200]
-                         每一波都覆盖页面的全部层；--loop 一直续波（Ctrl+C 停）
+  npm run swarm -- demo  [--lang en] [--loop] [--waves 6] [--gap 1200] [--bridge]
+                         每一波都覆盖页面的全部层；--bridge 连 3D / canvas 层一起驱动；
+                         --loop 一直续波（Ctrl+C 停）
   npm run swarm -- file  --file index.html --before-file old.html --after-file new.html
   npm run swarm -- apply --json '{"ops":[...]}'
   npm run swarm -- health

@@ -240,7 +240,7 @@ export function demoPayload(lang) {
  * pool of 8–18 has work for everyone instead of the extra agents drifting.
  * No `create`: wave 0 already added the fourth card and re-creating it throws.
  */
-export function demoWavePayload(lang, index = 1) {
+export function demoWavePayload(lang, index = 1, options = {}) {
   const zh = lang !== 'en';
   const pick = (list, n) => list[n % list.length];
   const n = Math.abs(Math.trunc(index));
@@ -291,42 +291,67 @@ export function demoWavePayload(lang, index = 1) {
 
   const text = (selector, value) => ({ kind: 'text', selector, text: value, afterText: value });
 
-  return {
-    ops: [
-      text('#hero-title', pick(heroTitles, n)),
-      text('#hero-lede', pick(heroLedes, n)),
-      text('.bar code', pick(codeLines, n)),
-      text('[data-sw-id="card-text"] .card__title', pick(cardTitles, 0 + n)),
-      text('[data-sw-id="card-text"] .card__body', pick(bodyLong, 0 + n)),
-      text('[data-sw-id="card-style"] .card__title', pick(cardTitles, 1 + n)),
-      text('[data-sw-id="card-style"] .card__body', pick(bodyShort, 1 + n)),
-      text('[data-sw-id="card-structure"] .card__title', pick(cardTitles, 2 + n)),
-      text('[data-sw-id="card-structure"] .card__body', pick(cardBodies, 2 + n)),
-      text('[data-sw-id="card-agent-demo"] .card__title', pick(cardTitles, 3 + n)),
-      text('[data-sw-id="card-agent-demo"] .card__body', pick(bodyLong, 2 + n)),
-      { kind: 'style', selector: '.eyebrow .dot', changes: [{ prop: 'background', after: accent }] },
-      { kind: 'style', selector: '#swatch', changes: [{ prop: 'background', after: accentAlt }] },
-      { kind: 'style', selector: '[data-sw-id="card-text"] .card__mark', changes: [{ prop: 'background', after: accent }] },
-      { kind: 'style', selector: '[data-sw-id="card-style"] .card__mark', changes: [{ prop: 'background', after: accentAlt }] },
+  const ops = [
+    text('#hero-title', pick(heroTitles, n)),
+    text('#hero-lede', pick(heroLedes, n)),
+    text('.bar code', pick(codeLines, n)),
+    text('[data-sw-id="card-text"] .card__title', pick(cardTitles, 0 + n)),
+    text('[data-sw-id="card-text"] .card__body', pick(bodyLong, 0 + n)),
+    text('[data-sw-id="card-style"] .card__title', pick(cardTitles, 1 + n)),
+    text('[data-sw-id="card-style"] .card__body', pick(bodyShort, 1 + n)),
+    text('[data-sw-id="card-structure"] .card__title', pick(cardTitles, 2 + n)),
+    text('[data-sw-id="card-structure"] .card__body', pick(cardBodies, 2 + n)),
+    text('[data-sw-id="card-agent-demo"] .card__title', pick(cardTitles, 3 + n)),
+    text('[data-sw-id="card-agent-demo"] .card__body', pick(bodyLong, 2 + n)),
+    { kind: 'style', selector: '.eyebrow .dot', changes: [{ prop: 'background', after: accent }] },
+    { kind: 'style', selector: '#swatch', changes: [{ prop: 'background', after: accentAlt }] },
+    { kind: 'style', selector: '[data-sw-id="card-text"] .card__mark', changes: [{ prop: 'background', after: accent }] },
+    { kind: 'style', selector: '[data-sw-id="card-style"] .card__mark', changes: [{ prop: 'background', after: accentAlt }] },
+    {
+      kind: 'style',
+      selector: '[data-sw-id="card-structure"] .card__mark',
+      changes: [{ prop: 'background', after: accent }],
+    },
+    {
+      kind: 'style',
+      selector: '[data-sw-id="card-agent-demo"] .card__mark',
+      changes: [{ prop: 'background', after: accentAlt }],
+    },
+    {
+      kind: 'move',
+      selector: '[data-sw-id="card-agent-demo"]',
+      fromParentSelector: '#grid',
+      parentSelector: '#grid',
+      index: moveTo,
+    },
+  ];
+
+  // The runtime block is a layer too. With `--bridge` the demo also drives the
+  // CSS 3D cube through the registered bridge targets, so the 3D section is not
+  // a static screenshot while the rest of the page is being rewritten.
+  if (options.bridge) {
+    ops.push(
       {
-        kind: 'style',
-        selector: '[data-sw-id="card-structure"] .card__mark',
-        changes: [{ prop: 'background', after: accent }],
+        kind: 'bridge',
+        selector: '#scene',
+        target: 'cube-spin',
+        prop: 'rotateY',
+        from: n % 2 === 1 ? -24 : 180,
+        to: n % 2 === 1 ? 180 : 360,
+        duration: 2200,
       },
       {
-        kind: 'style',
-        selector: '[data-sw-id="card-agent-demo"] .card__mark',
-        changes: [{ prop: 'background', after: accentAlt }],
+        kind: 'bridge',
+        selector: '#scene',
+        target: 'cube-color',
+        prop: 'color',
+        to: accent,
+        duration: 1200,
       },
-      {
-        kind: 'move',
-        selector: '[data-sw-id="card-agent-demo"]',
-        fromParentSelector: '#grid',
-        parentSelector: '#grid',
-        index: moveTo,
-      },
-    ],
-  };
+    );
+  }
+
+  return { ops };
 }
 
 /**
