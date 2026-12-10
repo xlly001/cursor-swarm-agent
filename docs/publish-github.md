@@ -62,15 +62,31 @@ npx -y cursor-swarm-agent@latest doctor
 npm view dsh-cursor-swarm version
 ```
 
-之后走 CI 自动发布：在仓库 Secrets 里加 `NPM_TOKEN`（npm → Access Tokens →
-**Automation** 类型，绕开 2FA），然后
+npm 现在强制 2FA 才能发布，`npm login` 拿到的登录态**不能直接发**，会报：
+
+```
+E403 403 Forbidden - Two-factor authentication or granular access token with
+bypass 2fa enabled is required to publish packages.
+```
+
+所以首次发布要带上验证器里的六位码：
 
 ```bash
-git tag v0.1.1 && git push --tags
+npm publish --access public --otp=123456
+```
+
+之后走 CI 自动发布，用 **trusted publishing（OIDC）**，不再需要任何 token：
+在 npmjs.com 上给两个包各配一次 *Settings → Trusted Publishing*
+（repository `xlly001/cursor-swarm-agent`，workflow `release.yml`），然后
+
+```bash
+git tag v0.1.1 && git push origin v0.1.1
 ```
 
 `.github/workflows/release.yml` 会跑类型检查、构建、两套冒烟测试、发两个包、
-再切一个 GitHub Release。
+再切一个 GitHub Release。注意：trusted publishing 只能在**已存在**的包上配置，
+所以首次必须手动发；也正因如此，那个 `NPM_TOKEN` 里的 Automation token 路线
+（npm 正在逐步限制它绕过 2FA 的发布权限）已经删掉了。
 
 > **包名被占用的备选**：换成 scope，例如 `@xlly/cursor-swarm-agent`。这时要同步改三处：
 > `package.json` 的 `name`、`bin/cursor-swarm.mjs` 里的 `PKG_NAME`、以及

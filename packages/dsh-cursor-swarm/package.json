@@ -4,6 +4,15 @@
   "type": "module",
   "description": "DeepSeek Harness plugin: let the agent type, restyle and restructure a real page through animated swarm cursors.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xlly001/cursor-swarm-agent.git",
+    "directory": "packages/dsh-cursor-swarm"
+  },
+  "homepage": "https://github.com/xlly001/cursor-swarm-agent/tree/main/packages/dsh-cursor-swarm#readme",
+  "bugs": {
+    "url": "https://github.com/xlly001/cursor-swarm-agent/issues"
+  },
   "keywords": [
     "dsh-plugin",
     "deepseek-harness",

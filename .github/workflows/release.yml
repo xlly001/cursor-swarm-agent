@@ -4,8 +4,15 @@ name: Release
 #   cursor-swarm-agent   the service / CLI / MCP / Vite plugin
 #   dsh-cursor-swarm     the DeepSeek Harness plugin
 #
-# Required secret: NPM_TOKEN (an npm "Automation" or "Granular" token with
-# publish rights on both packages). Tag with: git tag v0.1.0 && git push --tags
+# Auth: npm trusted publishing (OIDC) — no NPM_TOKEN secret. npm now rejects
+# publishes from a session that is not 2FA-verified ("Two-factor authentication
+# or granular access token with bypass 2fa enabled is required"), so the OIDC
+# route is the one that keeps working.
+#
+# One-time setup per package on npmjs.com → package → Settings → Trusted
+# Publishing: repository `xlly001/cursor-swarm-agent`, workflow `release.yml`.
+# The FIRST publish of each package has to be manual (`npm publish --otp=…`),
+# because trusted publishing can only be configured on a package that exists.
 
 on:
   push:
@@ -19,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write   # npm trusted publishing (OIDC)
 
 jobs:
   publish:
@@ -50,16 +58,12 @@ jobs:
 
       - name: Publish core
         if: ${{ !inputs.dry_run || github.event_name == 'push' }}
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance
 
       - name: Publish DSH plugin
         if: ${{ !inputs.dry_run || github.event_name == 'push' }}
         working-directory: packages/dsh-cursor-swarm
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance
 
       - name: GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
