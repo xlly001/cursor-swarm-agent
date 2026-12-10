@@ -5,7 +5,8 @@
 当用户要求设计、搭建、改版、调整任何网页 / UI 时，默认使用 cursor-swarm，不要先问“要不要用”。
 
 1. **确保服务在跑**
-   - 源码（当前默认）：`node bin/cursor-swarm.mjs serve --port 4587`（从仓库根目录）
+   - 首次运行：在仓库根目录 `npm install && npm run build:pkg`
+   - 源码（当前默认）：`node bin/cursor-swarm.mjs serve --port 4587`
    - 如果已用 Release tarball 全局安装：`cursor-swarm serve --port 4587`
 2. **打开 playground**
    - 浏览器打开 `http://127.0.0.1:4587/`

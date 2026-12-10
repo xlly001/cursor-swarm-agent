@@ -16,7 +16,7 @@
 初始化：
 1. `git clone https://github.com/xlly001/cursor-swarm-agent.git`
    或 `git clone https://gitee.com/xllyxx/cursor-swarm-agent.git`
-2. `cd cursor-swarm-agent && npm install`
+2. `cd cursor-swarm-agent && npm install && npm run build:pkg`
 3. `node bin/cursor-swarm.mjs init`
 4. `node bin/cursor-swarm.mjs serve --port 4587`
 5. `node bin/cursor-swarm.mjs doctor`
@@ -42,6 +42,7 @@ git clone https://gitee.com/xllyxx/cursor-swarm-agent.git
 
 cd cursor-swarm-agent
 npm install
+npm run build:pkg        # serve 需要 dist/server.mjs
 ```
 
 ### 2. 注册 MCP
