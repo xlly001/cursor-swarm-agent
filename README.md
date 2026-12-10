@@ -8,18 +8,19 @@
 
 ## 给其他人用
 
-**没有发到 npm registry**（发布要求 2FA，本账号满足不了），所以分发走 Release 里的 tarball。
-下载 `cursor-swarm-agent-0.1.0.tgz` 之后：
+**没有发到 npm registry**（发布要求 2FA，本账号满足不了），所以分发走 Release 里的 tarball：
+[**Releases → v0.1.0 → cursor-swarm-agent-0.1.0.tgz**](https://github.com/xlly001/cursor-swarm-agent/releases/latest)。
+下载后：
 
 ```bash
 npm i -g ./cursor-swarm-agent-0.1.0.tgz    # 装上得到 cursor-swarm / cursor-swarm-mcp 两个命令
 cursor-swarm serve                          # 起服务 + 自带 playground，打印页面地址
 ```
 
-不想装全局，从源码目录直接跑也行：
+不想装全局，从源码目录直接跑也行（GitHub 和 Gitee 两份镜像都可以）：
 
 ```bash
-git clone https://github.com/xlly001/cursor-swarm-agent.git
+git clone https://github.com/xlly001/cursor-swarm-agent.git   # 或 https://gitee.com/xllyxx/cursor-swarm-publish.git
 cd cursor-swarm-agent && npm ci && npm run build:pkg
 node bin/cursor-swarm.mjs serve
 ```

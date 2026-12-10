@@ -62,8 +62,18 @@ git push origin v0.1.0
 git push gitee v0.1.0
 ```
 
-Gitee 不会跑 GitHub Actions，所以它的 Release 要手工建：进仓库「发行版 → 新建发行版」，
-把 CI 产出的 `cursor-swarm-agent-0.1.0.tgz` 拖进附件区，tag 选同一个 `v0.1.0`。
+**Gitee 打标签要用轻量标签**，别用 `git tag -a`：annotated tag 会带 tagger 邮箱，Gitee 的
+隐藏邮箱 hook 同样会拒掉（`Push will publish a hidden email`）。所以：
+
+```bash
+git tag v0.1.0            # 轻量，无 tagger，能过 hook
+git push gitee v0.1.0
+```
+
+Gitee 不跑 GitHub Actions，也没有能用的 CI 构建，所以它的定位是**源码镜像**：用户 clone
+下来 `npm ci && npm run build:pkg` 一样能跑。要在 Gitee 上下载装好的 tarball，得进
+「发行版 → 新建发行版」手工把 GitHub Release 里那个 `.tgz` 拖进附件区（也可以给一个
+私人令牌，用 `POST /repos/{owner}/{repo}/releases` 带 `attach_files` 自动建）。
 
 验证 tarball 是真的能装（干净目录，别在你自己的项目里试）：
 
