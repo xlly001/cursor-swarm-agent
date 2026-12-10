@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aurora · build stage</title>
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        background: #fff;
+      }
+
+      .stage-wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage-wrap" id="stage-board"></div>
+    <script type="module">
+      // 池子交给 backlog 驱动：有活才长，闲下来按 2.5s 退役。
+      window.__CURSOR_SWARM_CODE_VOLUME__ = 0;
+    </script>
+  </body>
+</html>

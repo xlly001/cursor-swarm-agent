@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aurora Cloud · 为规模化团队而生的云平台</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-head">
+      <div class="container head-inner">
+        <a class="logo" href="#top">
+          <span class="logo-mark"></span>
+          <span class="logo-text">Aurora</span>
+        </a>
+        <nav class="head-nav" id="head-nav">
+          <a href="#features" data-i18n="nav.product">产品</a>
+          <a href="#steps" data-i18n="nav.solutions">解决方案</a>
+          <a href="#pricing" data-i18n="nav.pricing">定价</a>
+          <a href="#docs" data-i18n="nav.docs">文档</a>
+        </nav>
+        <div class="head-actions">
+          <button class="btn btn-ghost" type="button" data-i18n="nav.login">登录</button>
+          <button class="btn btn-primary" type="button" data-i18n="nav.cta">开始使用</button>
+          <button class="nav-toggle" type="button" id="nav-toggle" aria-label="Menu">
+            <span></span><span></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="container hero-inner">
+          <div class="hero-copy">
+            <span class="eyebrow" data-i18n="hero.eyebrow">企业级云原生平台</span>
+            <h1 data-i18n="hero.title">让每一次发布，都可观测、可回滚、可规模化</h1>
+            <p class="hero-sub" data-i18n="hero.sub">
+              统一管理计算、存储与访问策略。Aurora 把复杂的多云运维收敛成一套清晰的界面与 API。
+            </p>
+            <div class="hero-actions">
+              <button class="btn btn-primary btn-lg" type="button" data-i18n="hero.primary">
+                免费开始
+              </button>
+              <button class="btn btn-secondary btn-lg" type="button" data-i18n="hero.secondary">
+                预约演示
+              </button>
+            </div>
+            <p class="hero-note" data-i18n="hero.note">
+              无需信用卡 · 5 分钟接入 · 支持私有化部署
+            </p>
+          </div>
+
+          <div class="hero-shot" aria-hidden="true">
+            <div class="shot-window">
+              <div class="shot-bar">
+                <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+                <span class="shot-title">aurora.console</span>
+              </div>
+              <div class="shot-body">
+                <aside class="shot-nav">
+                  <span class="shot-nav-item is-on"></span>
+                  <span class="shot-nav-item"></span>
+                  <span class="shot-nav-item"></span>
+                  <span class="shot-nav-item"></span>
+                </aside>
+                <div class="shot-main">
+                  <div class="shot-kpis">
+                    <div class="shot-kpi"><i></i><b>128</b><small data-i18n="mock.kpi1">运行中</small></div>
+                    <div class="shot-kpi"><i></i><b>99.98%</b><small data-i18n="mock.kpi2">可用性</small></div>
+                    <div class="shot-kpi"><i></i><b>182ms</b><small data-i18n="mock.kpi3">P95 延迟</small></div>
+                  </div>
+                  <div class="shot-chart">
+                    <span style="height: 34%"></span>
+                    <span style="height: 52%"></span>
+                    <span style="height: 44%"></span>
+                    <span style="height: 68%"></span>
+                    <span style="height: 58%"></span>
+                    <span style="height: 79%"></span>
+                    <span style="height: 66%"></span>
+                    <span style="height: 88%"></span>
+                    <span style="height: 74%"></span>
+                    <span style="height: 95%"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="logos">
+        <div class="container">
+          <p class="logos-title" data-i18n="logos.title">已有 4,000+ 团队在 Aurora 上运行生产负载</p>
+          <div class="logo-row">
+            <span>Northwind</span>
+            <span>Helix</span>
+            <span>Quantum</span>
+            <span>Lumen</span>
+            <span>Vertex</span>
+            <span>Beacon</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="metrics">
+        <div class="container metric-row">
+          <div class="metric">
+            <b>99.99%</b>
+            <span data-i18n="metrics.m1">多区域 SLA</span>
+          </div>
+          <div class="metric">
+            <b>12ms</b>
+            <span data-i18n="metrics.m2">边缘调度延迟</span>
+          </div>
+          <div class="metric">
+            <b>4,000+</b>
+            <span data-i18n="metrics.m3">企业客户</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="feat.title">一套平台，覆盖完整的云上生命周期</h2>
+            <p data-i18n="feat.sub">从资源编排到安全审计，每个环节都有明确的边界与可追溯的记录。</p>
+          </div>
+          <div class="feature-grid">
+            <article class="card feature">
+              <span class="feature-ico"></span>
+              <h3 data-i18n="feat.1.t">统一编排</h3>
+              <p data-i18n="feat.1.d">声明式描述资源，变更自动生成差异预览与回滚计划。</p>
+            </article>
+            <article class="card feature">
+              <span class="feature-ico"></span>
+              <h3 data-i18n="feat.2.t">可观测性</h3>
+              <p data-i18n="feat.2.d">指标、日志与链路追踪共用一套标签体系，告警直达负责人。</p>
+            </article>
+            <article class="card feature">
+              <span class="feature-ico"></span>
+              <h3 data-i18n="feat.3.t">最小权限</h3>
+              <p data-i18n="feat.3.d">RBAC 与策略即代码，所有高危操作强制留痕并可回放。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-alt" id="steps">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="steps.title">三步接入，不改现有架构</h2>
+            <p data-i18n="steps.sub">保持你已有的 CI/CD 与技术栈，Aurora 只负责收敛运维复杂度。</p>
+          </div>
+          <ol class="steps">
+            <li>
+              <span class="step-num">01</span>
+              <b data-i18n="steps.1.t">连接云账号</b>
+              <p data-i18n="steps.1.d">只读授权即可完成资源清点，10 分钟内生成现状基线。</p>
+            </li>
+            <li>
+              <span class="step-num">02</span>
+              <b data-i18n="steps.2.t">导入编排文件</b>
+              <p data-i18n="steps.2.d">把现有 Terraform 或 Helm 纳入版本管理，变更走同一套审批。</p>
+            </li>
+            <li>
+              <span class="step-num">03</span>
+              <b data-i18n="steps.3.t">灰度放量</b>
+              <p data-i18n="steps.3.d">按团队与命名空间逐步接管，随时可一键退回原有流程。</p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="pricing">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="price.title">按团队规模计费，不按席位绑架</h2>
+            <p data-i18n="price.sub">所有版本都包含审计日志与最小权限模型。</p>
+          </div>
+          <div class="price-grid">
+            <article class="card price">
+              <h3 data-i18n="price.s1.name">标准版</h3>
+              <p class="price-amount"><b>¥0</b><span data-i18n="price.per">/ 月起</span></p>
+              <p class="muted" data-i18n="price.s1.desc">适合验证与小型团队</p>
+              <ul class="price-list">
+                <li data-i18n="price.s1.f1">最多 10 个实例</li>
+                <li data-i18n="price.s1.f2">7 天审计留存</li>
+                <li data-i18n="price.s1.f3">社区支持</li>
+              </ul>
+              <button class="btn btn-secondary" type="button" data-i18n="price.cta1">免费开始</button>
+            </article>
+            <article class="card price is-featured">
+              <span class="price-badge" data-i18n="price.popular">最受欢迎</span>
+              <h3 data-i18n="price.s2.name">团队版</h3>
+              <p class="price-amount"><b>¥2,400</b><span data-i18n="price.per">/ 月起</span></p>
+              <p class="muted" data-i18n="price.s2.desc">适合成长期业务团队</p>
+              <ul class="price-list">
+                <li data-i18n="price.s2.f1">不限实例数量</li>
+                <li data-i18n="price.s2.f2">90 天审计留存</li>
+                <li data-i18n="price.s2.f3">工作日 4 小时响应</li>
+              </ul>
+              <button class="btn btn-primary" type="button" data-i18n="price.cta2">立即开通</button>
+            </article>
+            <article class="card price">
+              <h3 data-i18n="price.s3.name">企业版</h3>
+              <p class="price-amount"><b data-i18n="price.custom">按需</b></p>
+              <p class="muted" data-i18n="price.s3.desc">适合大型组织与私有化部署</p>
+              <ul class="price-list">
+                <li data-i18n="price.s3.f1">专属集群与网络隔离</li>
+                <li data-i18n="price.s3.f2">审计永久留存</li>
+                <li data-i18n="price.s3.f3">7×24 专属支持</li>
+              </ul>
+              <button class="btn btn-secondary" type="button" data-i18n="price.cta3">联系销售</button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="voice" id="voice">
+        <div class="container">
+          <div class="section-head">
+            <h2 data-i18n="voice.title">他们如何把复杂度收敛</h2>
+            <p data-i18n="voice.sub">来自 12 个团队的现场反馈</p>
+          </div>
+          <div class="quote-grid">
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q1.t">接入两周，回滚次数从每周 3 次降到 0。</p>
+              <span class="quote-name" data-i18n="voice.q1.n">周哲 · 平台工程负责人</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q2.t">审计日志终于能直接交给合规团队。</p>
+              <span class="quote-name" data-i18n="voice.q2.n">林岚 · 安全总监</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q3.t">灰度放量不用再开会对齐。</p>
+              <span class="quote-name" data-i18n="voice.q3.n">陈默 · SRE</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q4.t">成本看板把多云账单拉平了。</p>
+              <span class="quote-name" data-i18n="voice.q4.n">赵敏 · 财务 BP</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q5.t">权限模型上线后，误操作几乎消失。</p>
+              <span class="quote-name" data-i18n="voice.q5.n">王越 · 运维经理</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q6.t">API 和界面一致，脚本能复用。</p>
+              <span class="quote-name" data-i18n="voice.q6.n">孙可 · 后端架构师</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q7.t">边缘调度延迟稳定在 12ms 左右。</p>
+              <span class="quote-name" data-i18n="voice.q7.n">李想 · 基础架构</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q8.t">新同学一天就能上手控制台。</p>
+              <span class="quote-name" data-i18n="voice.q8.n">何雨 · 研发主管</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q9.t">策略即代码，评审流程缩短一半。</p>
+              <span class="quote-name" data-i18n="voice.q9.n">吴桐 · 技术 VP</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q10.t">状态页和告警打通，夜班轻松很多。</p>
+              <span class="quote-name" data-i18n="voice.q10.n">郑楠 · 值班负责人</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q11.t">私有化部署两周完成，超出预期。</p>
+              <span class="quote-name" data-i18n="voice.q11.n">冯睿 · IT 负责人</span>
+            </article>
+            <article class="card quote">
+              <p class="quote-text" data-i18n="voice.q12.t">迁移过程中零停机。</p>
+              <span class="quote-name" data-i18n="voice.q12.n">许然 · 交付经理</span>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta">
+        <div class="container cta-inner">
+          <div>
+            <h2 data-i18n="cta.title">把运维复杂度，交给一套清晰的系统</h2>
+            <p data-i18n="cta.sub">今天创建项目，明天就能在生产环境灰度。</p>
+          </div>
+          <button class="btn btn-primary btn-lg" type="button" data-i18n="cta.btn">免费开始</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-foot" id="docs">
+      <div class="container foot-grid">
+        <div class="foot-brand">
+          <a class="logo" href="#top">
+            <span class="logo-mark"></span>
+            <span class="logo-text">Aurora</span>
+          </a>
+          <p class="muted" data-i18n="foot.desc">为规模化团队而生的云原生平台。</p>
+        </div>
+        <div class="foot-col">
+          <b data-i18n="foot.product">产品</b>
+          <a href="#features" data-i18n="foot.product.1">编排</a>
+          <a href="#features" data-i18n="foot.product.2">可观测性</a>
+          <a href="#pricing" data-i18n="foot.product.3">定价</a>
+        </div>
+        <div class="foot-col">
+          <b data-i18n="foot.resources">资源</b>
+          <a href="#docs" data-i18n="foot.resources.1">文档</a>
+          <a href="#docs" data-i18n="foot.resources.2">API 参考</a>
+          <a href="#docs" data-i18n="foot.resources.3">状态页</a>
+        </div>
+        <div class="foot-col">
+          <b data-i18n="foot.company">公司</b>
+          <a href="#top" data-i18n="foot.company.1">关于我们</a>
+          <a href="#top" data-i18n="foot.company.2">安全</a>
+          <a href="#top" data-i18n="foot.company.3">联系</a>
+        </div>
+      </div>
+      <div class="container foot-bottom">
+        <span data-i18n="foot.copy">© 2026 Aurora Cloud. 保留所有权利。</span>
+        <span class="muted" data-i18n="foot.legal">隐私政策 · 服务条款</span>
+      </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

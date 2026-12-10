@@ -208,6 +208,75 @@ function collectText(el: HTMLElement): string {
   return out;
 }
 
+/** 跨 create 共享的序号，保证生成的 `data-sw-id` 不重复。 */
+let createTextSeq = 0;
+
+/**
+ * 把一次新增元素的 HTML 拆成「空结构 + 逐文本节点」。
+ *
+ * 旧行为把整段 outerHTML 塞进一个 create，文字会跟着盒子一起弹出来，没有任何
+ * 光标动作。这里把每个「纯文本叶子元素」的文字抽成独立 text op，create 只留
+ * 空盒子，于是每个字都由某只光标逐字键入。
+ *
+ * 选择器带上 create 的根基选择器（`#hero #title`），服务端 normalize 的依赖
+ * 补全会据此让 text op 等到盒子插入之后再执行。
+ */
+function splitCreateText(
+  html: string,
+  baseSelector: string,
+): { html: string; texts: Array<{ selector: string; text: string }> } {
+  const texts: Array<{ selector: string; text: string }> = [];
+  let root: HTMLElement;
+  try {
+    root = parse(html, { comment: false });
+  } catch {
+    return { html, texts };
+  }
+  const first = root.childNodes.find((node) => node.nodeType === NodeType.ELEMENT_NODE) as
+    | HTMLElement
+    | undefined;
+  if (!first) return { html, texts };
+
+  const walk = (el: HTMLElement): void => {
+    const tag = (el.rawTagName || '').toLowerCase();
+    if (SKIP_TAGS.has(tag)) return;
+    const hasElementChild = el.childNodes.some((node) => node.nodeType === NodeType.ELEMENT_NODE);
+    const ownText = el.childNodes
+      .filter((node) => node.nodeType === NodeType.TEXT_NODE)
+      .map((node) => node.text)
+      .join('')
+      .trim();
+
+    // 只拆「没有元素子节点」的纯文本元素；混合内容保持原样，避免破坏行内标签。
+    if (!hasElementChild && ownText) {
+      const existing = el.getAttribute('data-sw-id');
+      const domId = el.getAttribute('id');
+      let leaf: string;
+      if (existing) {
+        leaf = `[data-sw-id="${existing}"]`;
+      } else if (domId) {
+        leaf = `#${domId}`;
+      } else {
+        createTextSeq += 1;
+        const generated = `sw-t${createTextSeq}`;
+        el.setAttribute('data-sw-id', generated);
+        leaf = `[data-sw-id="${generated}"]`;
+      }
+      const selector = baseSelector && baseSelector !== leaf ? `${baseSelector} ${leaf}` : leaf;
+      texts.push({ selector, text: ownText });
+      el.set_content('');
+      return;
+    }
+
+    for (const child of el.childNodes) {
+      if (child.nodeType === NodeType.ELEMENT_NODE) walk(child as HTMLElement);
+    }
+  };
+
+  walk(first);
+  return { html: first.outerHTML, texts };
+}
+
 function diffLists(
   beforeList: SElement[],
   afterList: SElement[],
@@ -239,15 +308,26 @@ function diffLists(
   for (const [key, afterEl] of afterMap) {
     const beforeEl = beforeMap.get(key) ?? renames.get(afterEl);
     if (!beforeEl) {
+      // 新增节点：结构先落位，文字再逐节点键入（不再整块弹出来）。
+      const split = splitCreateText(afterEl.outerHTML, afterEl.selector);
       const create: CreateOp = {
         id: '',
         kind: 'create',
         parentSelector,
         index: afterEl.index,
-        html: afterEl.outerHTML,
+        html: split.html,
         selector: afterEl.selector,
       };
       ops.push(create);
+      for (const item of split.texts) {
+        ops.push({
+          id: '',
+          kind: 'text',
+          selector: item.selector,
+          beforeText: '',
+          afterText: item.text,
+        });
+      }
       continue;
     }
 
