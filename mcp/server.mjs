@@ -2,7 +2,7 @@
 /**
  * cursor-swarm MCP server — stdio transport, hand-written JSON-RPC 2.0.
  *
- *   node mcp/server.mjs                 # SWARM_SERVER=http://127.0.0.1:4571
+ *   node mcp/server.mjs                 # SWARM_SERVER=http://127.0.0.1:4587
  *   node mcp/server.mjs --server http://127.0.0.1:4587
  *
  * Zero dependencies on purpose: `node:readline` + `fetch`, no SDK. Every tool
@@ -35,7 +35,7 @@ const DEFAULT_PROTOCOL = '2024-11-05';
 
 const argv = process.argv.slice(2);
 if (argv.includes('--help') || argv.includes('-h')) {
-  process.stderr.write(`cursor-swarm MCP server (stdio)\n\n  node mcp/server.mjs [--server <url>]\n\n  SWARM_SERVER  default http://127.0.0.1:4571\n`);
+  process.stderr.write(`cursor-swarm MCP server (stdio)\n\n  node mcp/server.mjs [--server <url>]\n\n  SWARM_SERVER  default http://127.0.0.1:4587\n`);
   process.exit(0);
 }
 const serverFlagIndex = argv.indexOf('--server');

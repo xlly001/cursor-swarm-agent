@@ -80,5 +80,8 @@ vite.on('exit', (code) => {
 
 console.log('');
 console.log('  Open http://127.0.0.1:5173');
-console.log('  Then, in another terminal: npm run swarm -- demo');
+console.log('  Then, in another terminal (this runner owns 4571, not the default 4587):');
+console.log('    SWARM_SERVER=http://127.0.0.1:4571 npm run swarm -- demo');
+console.log('  PowerShell:');
+console.log('    $env:SWARM_SERVER="http://127.0.0.1:4571"; npm run swarm -- demo');
 console.log('');

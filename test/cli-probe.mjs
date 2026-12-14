@@ -8,6 +8,9 @@ function run(args) {
     const child = spawn(process.execPath, ['--import', 'tsx', 'cli/swarm.ts', ...args], {
       shell: false,
       cwd: process.cwd(),
+      // The CLI now defaults to 4587 (the `serve` port). This probe drives the
+      // dev server, which owns 4571/5173, so the target has to be explicit.
+      env: { ...process.env, SWARM_SERVER: process.env.SWARM_SERVER || 'http://127.0.0.1:4571' },
     });
     let output = '';
     child.stdout.on('data', (chunk) => (output += chunk.toString()));

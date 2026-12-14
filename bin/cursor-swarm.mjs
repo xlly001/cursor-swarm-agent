@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   DEFAULT_SERVER,
+  DEFAULT_PORT as OPS_DEFAULT_PORT,
   bridgePayload,
   cardPayload,
   deletePayload,
@@ -45,7 +46,10 @@ const SERVER_ENTRY = path.resolve(ROOT, 'dist/server.mjs');
 const MCP_ENTRY = path.resolve(ROOT, 'mcp/server.mjs');
 
 const PKG_NAME = 'cursor-swarm-agent';
-const DEFAULT_PORT = Number(process.env.CURSOR_SWARM_PORT || 4587);
+// One source of truth: `serve` binds the same port the CLI and MCP default to,
+// otherwise `cursor-swarm serve` followed by `cursor-swarm text …` talks to a
+// port nothing is listening on.
+const DEFAULT_PORT = Number(process.env.CURSOR_SWARM_PORT || OPS_DEFAULT_PORT);
 const DEFAULT_HOST = process.env.CURSOR_SWARM_HOST || '127.0.0.1';
 
 /* ------------------------------------------------------------------ */

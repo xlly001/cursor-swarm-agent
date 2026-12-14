@@ -14,7 +14,23 @@
  */
 import { readFile } from 'node:fs/promises';
 
-export const DEFAULT_SERVER = 'http://127.0.0.1:4571';
+/** The one port the product listens on. `cursor-swarm serve` reads it too, so
+ * the CLI, the MCP server and the daemon cannot drift apart again. */
+export const DEFAULT_PORT = 4587;
+
+/**
+ * Base URL of the local service.
+ *
+ * It is built from `DEFAULT_PORT` — the port `cursor-swarm serve`
+ * (bin/cursor-swarm.mjs) binds and every document names — so the documented
+ * flow works with no configuration: `cursor-swarm serve`, then
+ * `cursor-swarm text …` or the MCP server. `npm run dev` is the one exception:
+ * it owns 4571/5173 on purpose and prints the
+ * `SWARM_SERVER=http://127.0.0.1:4571` form to use.
+ *
+ * `SWARM_SERVER` (or an explicit `--server`) overrides it.
+ */
+export const DEFAULT_SERVER = `http://127.0.0.1:${DEFAULT_PORT}`;
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 /** Base URL of the local service; `SWARM_SERVER` overrides the default. */

@@ -94,7 +94,7 @@ export class StreamProducer {
 
   constructor(options: StreamProducerOptions = {}) {
     this.options = options;
-    this.url = options.url ?? 'ws://127.0.0.1:4571/stream';
+    this.url = options.url ?? 'ws://127.0.0.1:4587/stream';
     this.ackTimeoutMs = options.ackTimeoutMs ?? 5000;
     this.endTimeoutMs = options.endTimeoutMs ?? 30000;
     this.maxUnacked = options.maxUnacked ?? 4;

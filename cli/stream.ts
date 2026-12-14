@@ -35,7 +35,7 @@ const totalBlocks = Math.max(1, Number(values.blocks ?? 12));
 const delayMs = Math.max(0, Number(values.delay ?? 80));
 const selector = values.selector ?? '#hero-title';
 const prefix = values.prefix ?? (lang === 'en' ? 'stream block' : '流式块');
-const url = values.url ?? 'ws://127.0.0.1:4571/stream';
+const url = values.url ?? 'ws://127.0.0.1:4587/stream';
 
 const producer = new StreamProducer({
   url,
@@ -107,7 +107,7 @@ Options:
   --delay     pause between commit batches in ms (default 80)
   --selector  target node selector (default #hero-title)
   --prefix    text prefix typed per block (default 流式块 / "stream block")
-  --url       stream endpoint (default ws://127.0.0.1:4571/stream)
+  --url       stream endpoint (default ws://127.0.0.1:4587/stream)
   --lang      zh | en, only affects the default text prefix
 `);
 }

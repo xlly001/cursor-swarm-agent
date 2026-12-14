@@ -288,9 +288,9 @@ cursor-swarm CLI
   npm run swarm -- file  --file index.html --before-file old.html --after-file new.html
   npm run swarm -- apply --json '{"ops":[...]}'
   npm run swarm -- health
-  npm run swarm -- serve        # 发布包：起服务 + 自带 playground（:4571）
+  npm run swarm -- serve        # 发布包：起服务 + 自带 playground（:4587）
 
 Environment:
-  SWARM_SERVER   default http://127.0.0.1:4571
+  SWARM_SERVER   default http://127.0.0.1:4587
 `);
 }
