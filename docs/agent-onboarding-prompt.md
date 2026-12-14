@@ -1,5 +1,8 @@
 # 一条龙提示词：别人从 GitHub / Gitee 拉源码，注册本地 MCP
 
+> 如果你要的是“让 agent 从远程仓库直接部署到当前 AI 工具的 MCP”，看
+> [`deploy-to-mcp-prompt.md`](deploy-to-mcp-prompt.md)。
+
 > 项目现在在 GitHub 和 Gitee；**npm 还没发布**，所以不要用 `npx` / `npm i -g cursor-swarm-agent`。
 > 下面所有命令都来自 clone 后的源码。
 
@@ -24,7 +27,7 @@
 打开 http://127.0.0.1:4587/，确认页面已连接。
 
 之后每次网页设计：
-1. 先调 `swarm_page`，再按 `swarm_create`（建区块/卡片）→ `swarm_text`（逐字改文案）→ `swarm_style`（改 CSS 变量/颜色/间距）→ `swarm_move`/`swarm_delete` 的顺序完成页面。
+1. 先调 `swarm_health`，再按 `swarm_create`（建区块/卡片）→ `swarm_text`（逐字改文案）→ `swarm_style`（改 CSS 变量/颜色/间距）→ `swarm_move`/`swarm_delete` 的顺序完成页面。
 2. 每批操作后检查 `broadcast` 和 `clients`；`broadcast:false` 时先打开页面再重试，不要假装成功。
 3. MCP 不可用时才用 CLI 或改源码，并说明原因。
 
@@ -108,7 +111,7 @@ page      ok · 1 个页面已连接
 
 ### 5. 之后每次网页设计
 
-1. `swarm_page`：拿页面地址和 `clients`
+1. `swarm_health`：确认服务就绪，拿端口和 `clients`（页面地址固定是 http://127.0.0.1:4587/，`cursor-swarm serve` 启动时会打印）
 2. `swarm_create`：建区块 / 卡片
 3. `swarm_text`：逐字改文案
 4. `swarm_style`：改 CSS 变量 / 颜色 / 间距
@@ -137,7 +140,7 @@ cursor-swarm doctor
 当用户要求网页设计/改版时，默认使用 cursor-swarm：
 1. 在仓库根目录运行 `node bin/cursor-swarm.mjs serve --port 4587`；
 2. 打开 http://127.0.0.1:4587/；
-3. 先 swarm_page，再 swarm_create / swarm_text / swarm_style；
+3. 先 swarm_health，再 swarm_create / swarm_text / swarm_style；
 4. broadcast:false 时先修页面连接，不要假装成功；
 5. 只有 MCP 不可用时才用 CLI 或改源码，并说明原因。
 ```

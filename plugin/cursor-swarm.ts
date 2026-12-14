@@ -27,6 +27,13 @@ export interface CursorSwarmOptions {
   injectSwId?: boolean;
   /** How long a hot update may wait for the browser to replay its ops. */
   hmrWaitMs?: number;
+  /**
+   * Extra directory names to keep out of the diff cache and the watcher, on top
+   * of `DEFAULT_IGNORE_DIRS`. Projects usually point this at build output,
+   * packaged artifacts or recording folders sitting inside the repo — crawling
+   * those is what makes `primeCache()` read megabytes it can never diff.
+   */
+  ignoreDirs?: string[];
   debounceMs?: number;
 }
 
@@ -38,7 +45,7 @@ const CLIENT_VIRTUAL_ID = '\0cursor-swarm-client';
  * rules touch instead of repainting the page.
  */
 const WATCH_EXT = /\.(html?|vue|tsx|jsx|css)$/i;
-const IGNORE_DIRS = new Set([
+const DEFAULT_IGNORE_DIRS = new Set([
   'node_modules',
   '.git',
   'dist',
@@ -62,6 +69,7 @@ export default function cursorSwarm(options: CursorSwarmOptions = {}): Plugin {
   const freezeHmr = options.freezeHmr === true;
   const injectSwId = options.injectSwId !== false;
   const hmrWaitMs = options.hmrWaitMs ?? 12_000;
+  const ignoreDirs = new Set([...DEFAULT_IGNORE_DIRS, ...(options.ignoreDirs ?? [])]);
 
   let root = process.cwd();
   let viteServer: ViteDevServer | null = null;
@@ -106,7 +114,7 @@ export default function cursorSwarm(options: CursorSwarmOptions = {}): Plugin {
     async handleHotUpdate(ctx) {
       if (freezeHmr) return [];
       const rel = toRel(ctx.file, root);
-      if (!rel || isIgnored(rel) || !WATCH_EXT.test(rel)) return;
+      if (!rel || isIgnored(rel, ignoreDirs) || !WATCH_EXT.test(rel)) return;
       const job = (hotChains.get(rel) ?? Promise.resolve())
         .then(() => hotUpdateFlow(rel, ctx.file))
         .catch((error: unknown) => {
@@ -131,7 +139,7 @@ export default function cursorSwarm(options: CursorSwarmOptions = {}): Plugin {
       server.watcher.on('all', (event, file) => {
         if (event === 'addDir' || event === 'unlinkDir') return;
         const rel = toRel(file, root);
-        if (!rel || isIgnored(rel)) return;
+        if (!rel || isIgnored(rel, ignoreDirs)) return;
         if (!WATCH_EXT.test(rel)) return;
         // Files inside the module graph are owned by handleHotUpdate: letting
         // the watcher also diff them would send the same ops twice.
@@ -196,7 +204,7 @@ export default function cursorSwarm(options: CursorSwarmOptions = {}): Plugin {
   };
 
   async function primeCache(): Promise<void> {
-    const files = await walk(root);
+    const files = await walk(root, ignoreDirs);
     await Promise.all(
       files.map(async (abs) => {
         const rel = toRel(abs, root);
@@ -419,7 +427,7 @@ export default function cursorSwarm(options: CursorSwarmOptions = {}): Plugin {
   }
 }
 
-async function walk(dir: string, depth = 0): Promise<string[]> {
+async function walk(dir: string, ignoreDirs: Set<string>, depth = 0): Promise<string[]> {
   if (depth > 6) return [];
   let entries;
   try {
@@ -431,8 +439,8 @@ async function walk(dir: string, depth = 0): Promise<string[]> {
   for (const entry of entries) {
     if (entry.name.startsWith('.') && entry.name !== '.') continue;
     if (entry.isDirectory()) {
-      if (IGNORE_DIRS.has(entry.name)) continue;
-      files.push(...(await walk(path.join(dir, entry.name), depth + 1)));
+      if (ignoreDirs.has(entry.name)) continue;
+      files.push(...(await walk(path.join(dir, entry.name), ignoreDirs, depth + 1)));
     } else if (WATCH_EXT.test(entry.name)) {
       files.push(path.join(dir, entry.name));
     }
@@ -444,8 +452,8 @@ function toRel(file: string, root: string): string {
   return path.relative(root, file).replaceAll('\\', '/');
 }
 
-function isIgnored(rel: string): boolean {
+function isIgnored(rel: string, ignoreDirs: Set<string>): boolean {
   if (!rel || rel.startsWith('..')) return true;
   const parts = rel.split('/');
-  return parts.some((part) => IGNORE_DIRS.has(part));
+  return parts.some((part) => ignoreDirs.has(part));
 }

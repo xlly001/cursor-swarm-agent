@@ -70,7 +70,7 @@ Demo page      http://127.0.0.1:5187/?swarmWs=ws://127.0.0.1:4587/ws
 
 ## 3. 工具参数示例
 
-工具列表：`swarm_text`、`swarm_style`、`swarm_create`、`swarm_delete`、`swarm_move`、`swarm_reorder`、`swarm_file`、`swarm_health`。
+工具列表：`swarm_text`、`swarm_style`、`swarm_create`、`swarm_delete`、`swarm_move`、`swarm_reorder`、`swarm_file`、`swarm_bridge`、`swarm_health`。
 
 在 Cursor 里直接用自然语言让它调用即可，例如：
 
