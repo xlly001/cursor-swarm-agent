@@ -188,6 +188,7 @@ npm run demo:site
 | `npm run test:pkg` | 发布产物冒烟（无 Vite，真实浏览器）；`CURSOR_SWARM_SKIP_BROWSER=1` 只跑 HTTP 半边 |
 | `npm run test:dsh` | 打包核心包 → 装进 DSH 插件 → 真实 Cordis 内核跑 16 项断言 |
 | `npm run test:source` | 源码 diff / 操作生成单测（无需服务） |
+| `npm run test:mcp` | MCP 契约探针：真实 stdio 服务，校验 9 个工具与四个布尔注解、`swarm_text` 的批次进了 `/health`（端口 4587，不需要浏览器） |
 | `npm run test:e2e` | 浏览器端到端（需服务 + 页面已启动） |
 | `npm run test:swarm` | 48 光标规模与调度 |
 | `npm run test:vue` / `npm run test:react` | 两套框架夹具的端到端 |

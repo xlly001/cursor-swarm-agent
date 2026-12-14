@@ -85,6 +85,7 @@
     "test:inner-scroll": "node test/inner-scroll.e2e.mjs",
     "test:polish": "node test/polish.e2e.mjs",
     "test:cli": "node test/cli-probe.mjs",
+    "test:mcp": "node scripts/with-lock.mjs test -- node test/mcp-probe.mjs",
     "test:pkg": "node test/package-smoke.mjs",
     "test:dsh": "node scripts/test-dsh-plugin.mjs",
     "stream:demo": "tsx cli/stream.ts",

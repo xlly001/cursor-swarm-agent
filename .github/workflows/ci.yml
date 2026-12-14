@@ -30,6 +30,12 @@ jobs:
       - name: Build the publishable bundle
         run: npm run build:pkg
 
+      # Spawns the real stdio MCP server and checks the contract the directory
+      # review reads: 9 tools, all four annotation hints explicit, a real batch
+      # landing in /health. Own port (4587), no browser needed.
+      - name: MCP contract probe (stdio · 9 tools · annotations)
+        run: npm run test:mcp
+
       - name: Source diff / op generation
         run: npm run test:source
 
