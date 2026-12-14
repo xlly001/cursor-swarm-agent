@@ -71,7 +71,7 @@ VS Code 的顶层键是 `servers` 而不是 `mcpServers`；Codex 写在 `~/.code
 - **48 光标性能**：`test/polish.e2e.mjs` 实测峰值 64 光标 / 20 并发、160/160 任务完成；空闲帧均值约 15.95ms、末值 14.61ms（把亚像素落位改为整像素后 48 光标帧回到 ~11.5ms）。
 - **Vue + React**：`test/fixtures/vue-app`、`test/fixtures/react-app` 两套真实夹具；Vite 插件在 HMR 前等待光标播完同一批编辑（`batch:done` 门闩），避免"先闪一下，再重放"。
 - **DOM → 运行时桥**：Three.js 相机、网格旋转、WebGL 材质、canvas 图表这些不在 DOM 里的东西也能被光标驱动。页面注册一次 `window.cursorSwarmBridge.register({ 目标: { element, set, get?, call? } })`，之后 `swarm_bridge` / `cursor-swarm bridge` 就让光标飞过去按住、数值逐帧补间；渲染器仍然只被页面代码触碰。契约见 [`docs/bridge.md`](docs/bridge.md)。
-- **多种接入**：HTTP `POST /apply`（最简）、CLI（`cursor-swarm …`）、stdio MCP（9 个工具）、流式 SDK（`sdk/stream-producer.ts`，manifest/block/commit + 背压）、Vite 插件。
+- **多种接入**：HTTP `POST /apply`（最简）、CLI（`cursor-swarm …`）、stdio MCP（9 个工具，每个都带 `readOnly` / `destructive` / `idempotent` / `openWorld` 四个注解，宿主可在调用前据此提示）、流式 SDK（`sdk/stream-producer.ts`，manifest/block/commit + 背压）、Vite 插件。
 
 ## 30 秒快速开始
 

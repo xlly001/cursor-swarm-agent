@@ -6,7 +6,8 @@
  *
  * It starts (or reuses) the local service on :4587, then verifies:
  *   1. `initialize` returns a serverInfo and a protocol version;
- *   2. `tools/list` returns exactly 9 tools with the documented names;
+ *   2. `tools/list` returns exactly 9 tools with the documented names, each
+ *      carrying all four MCP annotations as explicit booleans;
  *   3. `swarm_health` reports ok:true;
  *   4. `swarm_text` returns a real batchId, and that batch is visible in
  *      /health · recentBatches (so the op went through POST /apply);
@@ -30,8 +31,28 @@ const EXPECTED_TOOLS = [
   'swarm_move',
   'swarm_reorder',
   'swarm_file',
+  'swarm_bridge',
   'swarm_health',
 ];
+
+/**
+ * The annotation contract. Hosts read these before calling, so every tool must
+ * carry all four hints as explicit booleans — a missing hint means the host
+ * cannot warn the user. Values mirror `mcp/server.mjs`; a mismatch here fails
+ * the probe on purpose.
+ */
+const HINTS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'];
+const EXPECTED_ANNOTATIONS = {
+  swarm_text: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  swarm_style: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  swarm_create: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  swarm_delete: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  swarm_move: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  swarm_reorder: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  swarm_file: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  swarm_bridge: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  swarm_health: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+};
 
 const serviceLog = [];
 const mcpLog = [];
@@ -213,6 +234,33 @@ async function main() {
     }
   }
   console.log(`PASS tools/list · schemas present`);
+
+  // Every tool carries all four hints as explicit booleans (no `undefined`,
+  // no "true" strings) — that is what the directory review checks.
+  for (const tool of list?.tools || []) {
+    const annotations = tool.annotations;
+    if (!annotations || typeof annotations !== 'object' || Array.isArray(annotations)) {
+      throw new Error(`FAIL tools/list · ${tool.name} has no annotations block`);
+    }
+    for (const hint of HINTS) {
+      if (typeof annotations[hint] !== 'boolean') {
+        throw new Error(
+          `FAIL tools/list · ${tool.name}.annotations.${hint} is ${JSON.stringify(annotations[hint])}, expected a boolean`,
+        );
+      }
+    }
+    const expected = EXPECTED_ANNOTATIONS[tool.name];
+    if (!expected) throw new Error(`FAIL tools/list · no expected annotations for ${tool.name}`);
+    for (const hint of HINTS) {
+      if (annotations[hint] !== expected[hint]) {
+        throw new Error(
+          `FAIL tools/list · ${tool.name}.${hint} is ${annotations[hint]}, documented ${expected[hint]}`,
+        );
+      }
+    }
+  }
+  check('tools/list · 4 boolean hints on all 9 tools', (list?.tools || []).length === 9, (list?.tools || []).length);
+  check('tools/list · hints match documented behaviour', Object.keys(EXPECTED_ANNOTATIONS).length === 9, Object.keys(EXPECTED_ANNOTATIONS).length);
 
   const healthResult = toolPayload(await client.request('tools/call', { name: 'swarm_health', arguments: {} }));
   check('swarm_health · ok:true', healthResult?.ok === true, healthResult?.ok);

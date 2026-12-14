@@ -82,6 +82,26 @@ claude mcp list
 
 `clients: 0` 表示没有页面连着——先打开 Demo page 再重试。
 
+### 工具注解（tool.annotations）
+
+`tools/list` 给每个工具都带上了 MCP 的四个提示，都是显式布尔值（不是缺失、也不是字符串）。
+宿主据此决定要不要先问用户、失败能不能重试、是否越出本机会话。
+
+| 工具 | readOnly | destructive | idempotent | openWorld | 依据 |
+| --- | --- | --- | --- | --- | --- |
+| `swarm_health` | true | false | true | false | 只发 `GET /health`，不投递批次 |
+| `swarm_text` | false | true | true | false | 覆盖元素原有文字，页面没有撤销 |
+| `swarm_style` | false | true | true | false | 覆盖原有样式值 |
+| `swarm_create` | false | false | false | false | 纯增量；重复调用会再插一张卡片 |
+| `swarm_delete` | false | true | true | false | 移除节点，节点本身回不来 |
+| `swarm_move` | false | true | true | false | 改变节点所在容器与次序 |
+| `swarm_reorder` | false | true | true | false | 重排会改写兄弟节点次序 |
+| `swarm_file` | false | true | true | false | 整份源码 diff 回放，可能删行删结构 |
+| `swarm_bridge` | false | true | false | false | 可写页面任意属性；`action:"call"` 能跑任意页面方法（含 reset） |
+
+`openWorldHint` 全为 false：所有工具只跟 `127.0.0.1` 上的本地服务和它连着的那个页面打交道。
+新增工具时 `mcp/server.mjs` 的 `defineTool()` 会强制要求这四个字段，缺一个就直接启动报错。
+
 ### swarm_text — 逐字改写文字
 
 ```json

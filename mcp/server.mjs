@@ -66,10 +66,51 @@ async function deliver(payload, args = {}) {
   return postApply(SERVER, payload);
 }
 
+/**
+ * Tool annotations — the MCP `tool.annotations` block.
+ *
+ * Hosts read these *before* calling: they decide whether to ask the user first,
+ * whether a call is safe to retry, and whether the tool reaches outside the
+ * session. All four hints are mandatory and must be explicit booleans, so
+ * `defineTool` refuses a tool that fills in only some of them.
+ *
+ * The rule the table follows:
+ *   readOnlyHint     true only for `swarm_health`, which issues `GET /health`
+ *                    and never posts a batch.
+ *   destructiveHint  true when a call replaces or removes page content the page
+ *                    cannot bring back on its own — rewritten text, overwritten
+ *                    CSS values, deleted / moved / reordered nodes, a replayed
+ *                    file diff, and bridge writes (`action: "call"` can run any
+ *                    page method, reset included). false only for
+ *                    `swarm_create`, which is purely additive.
+ *   idempotentHint   false when repeating the call changes the outcome:
+ *                    `swarm_create` inserts another card every time, and
+ *                    `swarm_bridge` may invoke a non-idempotent page method.
+ *                    The rest converge on the same final state.
+ *   openWorldHint    false everywhere: every tool talks to the local service on
+ *                    127.0.0.1 and the page attached to it, nothing else.
+ */
+const HINTS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'];
+
+function defineTool(tool) {
+  for (const hint of HINTS) {
+    if (typeof tool.annotations?.[hint] !== 'boolean') {
+      throw new Error(`tool "${tool.name}" must declare a boolean annotations.${hint}`);
+    }
+  }
+  return tool;
+}
+
 const TOOLS = [
-  {
+  defineTool({
     name: 'swarm_text',
     title: 'Type text into an element',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description:
       '逐字改写一个元素的文字（typewriter text edit）。返回 batchId；文字由浏览器里的虚拟光标敲入。',
     inputSchema: {
@@ -94,10 +135,16 @@ const TOOLS = [
         args,
       );
     },
-  },
-  {
+  }),
+  defineTool({
     name: 'swarm_style',
     title: 'Animate a CSS property',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description: '用光标改一处样式（style tween），例如把色块背景从蓝改成粉。',
     inputSchema: {
       type: 'object',
@@ -112,10 +159,16 @@ const TOOLS = [
     async run(args) {
       return deliver(stylePayload({ selector: args.selector, prop: args.prop, value: args.value }), args);
     },
-  },
-  {
+  }),
+  defineTool({
     name: 'swarm_create',
     title: 'Insert a card',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
     description: '在某个父容器里插入一张新卡片（描边 → 淡入，邻居 FLIP 补位）。',
     inputSchema: {
       type: 'object',
@@ -145,10 +198,16 @@ const TOOLS = [
         args,
       );
     },
-  },
-  {
+  }),
+  defineTool({
     name: 'swarm_delete',
     title: 'Remove a node',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description: '删除一个节点（先红色选中再退场，兄弟节点 FLIP 补位）。父容器必须给出。',
     inputSchema: {
       type: 'object',
@@ -162,10 +221,16 @@ const TOOLS = [
     async run(args) {
       return deliver(deletePayload({ selector: args.selector, parent: args.parent }), args);
     },
-  },
-  {
+  }),
+  defineTool({
     name: 'swarm_move',
     title: 'Move a node across parents',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description: '把节点移动到另一个父容器（同一个 DOM 元素保留，两个父节点一起 FLIP 补位）。',
     inputSchema: {
       type: 'object',
@@ -189,10 +254,16 @@ const TOOLS = [
         args,
       );
     },
-  },
-  {
+  }),
+  defineTool({
     name: 'swarm_reorder',
     title: 'Reorder children',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description: '按给定顺序重排某个父容器的子节点；必须列出该父容器的全部子节点选择器。',
     inputSchema: {
       type: 'object',
@@ -212,10 +283,16 @@ const TOOLS = [
     async run(args) {
       return deliver(reorderPayload({ parent: args.parent, order: args.order }), args);
     },
-  },
-  {
+  }),
+  defineTool({
     name: 'swarm_file',
     title: 'Replay a source-file diff',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description:
       '把一次源码改动（before/after 文本）交给服务，由服务自己 diff 成文本/结构 op 再回放。',
     inputSchema: {
@@ -237,10 +314,16 @@ const TOOLS = [
       });
       return postApply(SERVER, payload);
     },
-  },
-  {
+  }),
+  defineTool({
     name: 'swarm_bridge',
     title: 'Drive a non-DOM runtime (Three.js / canvas)',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
     description:
       '驱动页面自己注册的非 DOM 属性（Three.js 相机 / 网格旋转 / 材质颜色 / canvas 图表等）：光标飞到画布上按住拖动，数值在页面里实时补间。页面需先调用 window.cursorSwarmBridge.register({ 目标名: { element, set, get?, call? } })。',
     inputSchema: {
@@ -277,16 +360,22 @@ const TOOLS = [
         args,
       );
     },
-  },
-  {
+  }),
+  defineTool({
     name: 'swarm_health',
     title: 'Service health',
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     description: '读取本地服务状态（ok / 端口 / 已连接页面数 / 最近的 batch 记录），用它确认服务是否就绪。',
     inputSchema: { type: 'object', properties: {} },
     async run() {
       return getHealth(SERVER);
     },
-  },
+  }),
 ];
 
 const TOOL_INDEX = new Map(TOOLS.map((tool) => [tool.name, tool]));
@@ -388,11 +477,12 @@ async function dispatch(message) {
     }
     if (method === 'tools/list') {
       ok(id, {
-        tools: TOOLS.map((tool) => ({
-          name: tool.name,
-          title: tool.title,
-          description: tool.description,
-          inputSchema: tool.inputSchema,
+        tools: TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({
+          name,
+          title,
+          description,
+          inputSchema,
+          annotations,
         })),
       });
       return;
