@@ -1,33 +1,13 @@
 import { defineConfig } from 'vite';
 import cursorSwarm from './plugin/cursor-swarm.ts';
+import { APP_ENTRIES, NOT_APP_DIRS, notAppIgnored } from './shared/project-dirs.ts';
 
 /**
- * Directories that live inside the repo but are not part of the demo app:
- * build output, packaged artifacts, recordings, screenshots, and the separate
- * app under `apps/` (it has its own Vite config).
- *
- * They have to be excluded explicitly. Vite's dependency scanner treats every
- * `.html` in the project as an entry, so a stray `build-tmp/` sitting in the
- * repo root — 36k files, 1.6 GB of uv/gradio cache in this checkout — got
- * crawled on every start, failed to resolve `virtual:cc-init`, and made Vite
- * skip pre-bundling altogether: the page still loaded but every module request
- * was transformed on the fly, and the dev server never reached idle.
+ * The demo page lives in the repo root, next to artifacts that are not the app
+ * (`build-tmp/`, `deliverables/`, recordings, screenshots, and the separate
+ * Vite app under `apps/`). They have to be excluded explicitly — see
+ * `shared/project-dirs.ts` for what goes wrong when they are not.
  */
-const NOT_APP_DIRS = [
-  'build-tmp',
-  'deliverables',
-  'media',
-  'video-remotion',
-  'apps',
-  '.screenshots',
-  '.trae-html-share-packages',
-] as const;
-
-const NOT_APP_RE = new RegExp(
-  `[\\\\/](${['node_modules', '\\.git', 'dist', ...NOT_APP_DIRS].join('|')})[\\\\/]`,
-  'i',
-);
-
 export default defineConfig({
   plugins: [
     cursorSwarm({
@@ -42,20 +22,15 @@ export default defineConfig({
       ignoreDirs: [...NOT_APP_DIRS],
     }),
   ],
-  // Only the demo page is an entry. Without this Vite also scans the `.html`
-  // files under `deliverables/` and `build-tmp/`, and one unresolvable import
-  // there is enough to abort pre-bundling for the whole server.
   optimizeDeps: {
-    entries: ['index.html'],
+    entries: [...APP_ENTRIES],
   },
   server: {
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
     watch: {
-      // A function, not globs: chokidar 4 (bundled with Vite 8) dropped glob
-      // patterns, so `**/build-tmp/**` silently matches nothing.
-      ignored: (file: string) => NOT_APP_RE.test(file),
+      ignored: notAppIgnored,
     },
   },
 });
