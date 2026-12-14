@@ -183,8 +183,8 @@ npm run demo:site
 | `npm run swarm -- delete / move / reorder ...` | 删除 / 移动 / 重排 |
 | `npm run swarm -- demo` | 投递一组演示操作 |
 | `npm run swarm -- file --file index.html --before-file old.html --after-file new.html` | 用源码 diff 生成 ops |
-| `npm run build` | `tsc --noEmit` + 演示页构建 |
-| `npm run build:pkg` | 构建发布产物（`dist/server.mjs`、`dist/overlay.js`、`dist/vite-plugin.mjs`） |
+| `npm run build` | `tsc --noEmit` + 演示页构建 + 发布产物（`vite build` 会清空 `dist/`，所以收尾必须再跑一次 `build:pkg`，否则打出来的包里没有 `dist/server.mjs`） |
+| `npm run build:pkg` | 只构建发布产物（`dist/server.mjs`、`dist/overlay.js`、`dist/vite-plugin.mjs`） |
 | `npm run test:pkg` | 发布产物冒烟（无 Vite，真实浏览器）；`CURSOR_SWARM_SKIP_BROWSER=1` 只跑 HTTP 半边 |
 | `npm run test:dsh` | 打包核心包 → 装进 DSH 插件 → 真实 Cordis 内核跑 16 项断言 |
 | `npm run test:source` | 源码 diff / 操作生成单测（无需服务） |
