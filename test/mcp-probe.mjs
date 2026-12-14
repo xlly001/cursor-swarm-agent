@@ -16,6 +16,7 @@
  * Ports: 4587 only. Never 4571/5173/5174/5175 — other agents share that.
  */
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -261,6 +262,24 @@ async function main() {
   }
   check('tools/list · 4 boolean hints on all 9 tools', (list?.tools || []).length === 9, (list?.tools || []).length);
   check('tools/list · hints match documented behaviour', Object.keys(EXPECTED_ANNOTATIONS).length === 9, Object.keys(EXPECTED_ANNOTATIONS).length);
+
+  // Docs drift guard: the "九个工具" paragraph in docs/install.md must name
+  // exactly the tools `mcp/server.mjs` defines. Both sides are parsed from
+  // source, so renaming a tool in one place only fails here instead of in a
+  // directory review. Deliberately strict: no subset matching.
+  const serverSource = readFileSync('mcp/server.mjs', 'utf8');
+  const codeNames = [...serverSource.matchAll(/^\s*name: '([^']+)'/gm)].map((m) => m[1]).sort();
+  const docSource = readFileSync('docs/install.md', 'utf8');
+  const marker = '九个工具：';
+  const markerAt = docSource.indexOf(marker);
+  if (markerAt < 0) throw new Error(`FAIL docs · docs/install.md has no “${marker}” paragraph`);
+  const paragraph = docSource.slice(markerAt, docSource.indexOf('\n\n', markerAt));
+  const docNames = [...new Set([...paragraph.matchAll(/`(swarm_[a-z_]+)`/g)].map((m) => m[1]))].sort();
+  check(
+    'docs/install.md · 九个工具 names match mcp/server.mjs',
+    codeNames.length === 9 && docNames.join(',') === codeNames.join(','),
+    { code: codeNames, docs: docNames },
+  );
 
   const healthResult = toolPayload(await client.request('tools/call', { name: 'swarm_health', arguments: {} }));
   check('swarm_health · ok:true', healthResult?.ok === true, healthResult?.ok);
