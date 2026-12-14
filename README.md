@@ -1,6 +1,8 @@
 
 # cursor-swarm-agent
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/xlly001-cursor-swarm-agent-u3gfuy?v=70b393c5656cf8927734c2b2fd65d5b5)](https://m8ven.ai/mcp/xlly001-cursor-swarm-agent-u3gfuy?s=readme)
+
 **让 AI 在网页上"亲手"打字、画框、改样式。** 本地优先的原型：外部脚本 / CLI / AI 代理把一组编辑操作投递给本地服务，页面里的一群虚拟光标在**真实 DOM** 上逐字重放——不是录屏，也不是视频回放。
 
 ![demo](docs/assets/demo.gif)<img width="380" height="676" alt="demo" src="https://github.com/user-attachments/assets/5700f202-c0a7-45b1-a9df-28e82ec43247" />
