@@ -159,7 +159,19 @@ try {
   );
 
   await page.evaluate(() => window.scrollTo(0, 200));
-  await page.waitForTimeout(250);
+  // The left ruler relabels in its own render pass after the scroll event, so
+  // poll for the new origin instead of trusting a fixed 250ms sleep: that was
+  // enough on an idle machine and not enough under load, which made the check
+  // below fail about one run in two and pass on retry.
+  await page
+    .waitForFunction(
+      () => document.querySelector('.cs-ruler-left svg text')?.textContent === '200',
+      null,
+      { timeout: 3000 },
+    )
+    .catch(() => {
+      /* fall through: the assertion below reports the labels it actually saw */
+    });
 
   const scrolled = await page.evaluate(() => ({
     scrollY: window.scrollY,
