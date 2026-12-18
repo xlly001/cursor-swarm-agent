@@ -1,0 +1,487 @@
+From cd16b61a0b4dbb5e9b2f6f0f4fa0ae4f7b2196aa Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Fri, 18 Dec 2026 21:11:47 +0800
+Subject: [PATCH 2/2] fix(platform): verify Win32 ABI and pre-injection state
+
+Use fixed-width Win32 LONG fields, recheck fresh actions, preserve multi-process UIA roots, freeze click rectangles and report submit allowlist errors separately. Tests: Python 238 passed, 1 skipped; Node 172 passed.
+---
+ node/src/platform-service.mjs                 |   2 +-
+ node/src/platform.mjs                         |   6 +-
+ platform/tests/test_win32_native.py           |  44 ++--
+ platform/wordspirit_platform/errors.py        |   3 +-
+ platform/wordspirit_platform/execution.py     |   3 +-
+ .../wordspirit_platform/platforms/win32.py    |  11 +-
+ .../platforms/win32_native.py                 | 196 ++++++++++--------
+ 7 files changed, 152 insertions(+), 113 deletions(-)
+
+diff --git a/node/src/platform-service.mjs b/node/src/platform-service.mjs
+index 8e415fc..6e18497 100644
+--- a/node/src/platform-service.mjs
++++ b/node/src/platform-service.mjs
+@@ -45,7 +45,7 @@ const POLICY_ERROR_CODES = Object.freeze({
+   'policy.text_contains_newline': 'TEXT_CONTAINS_NEWLINE',
+   'policy.text_control_character': 'TEXT_CONTROL_CHARACTER',
+   'policy.submit_disabled': 'SUBMIT_DISABLED',
+-  'policy.submit_app_not_allowed': 'SUBMIT_DISABLED',
++  'policy.submit_app_not_allowed': 'SUBMIT_APP_NOT_ALLOWED',
+   'policy.submit_too_short': 'SUBMIT_TOO_SHORT',
+   'policy.press_key_invalid': 'INVALID_HOTKEY',
+   'policy.press_key_system': 'HOTKEY_NOT_ALLOWED',
+diff --git a/node/src/platform.mjs b/node/src/platform.mjs
+index 8887857..6ed03de 100644
+--- a/node/src/platform.mjs
++++ b/node/src/platform.mjs
+@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
+ import { fileURLToPath } from 'node:url';
+ import { envValue } from './compat.mjs';
+ import { existsSync } from 'node:fs';
+-import { join } from 'node:path';
++import { delimiter, join } from 'node:path';
+ 
+ const DEFAULT_PLATFORM_DIR = fileURLToPath(new URL('../../platform/', import.meta.url));
+ const MAX_STDERR = 8192;
+@@ -41,7 +41,7 @@ export class PlatformRpcError extends Error {
+ export class PlatformBridge {
+   constructor(options = {}) {
+     this.platformDir = options.platformDir ?? envValue('PLATFORM_DIR') ?? DEFAULT_PLATFORM_DIR;
+-    this.python = options.python ?? envValue('PLATFORM_PYTHON') ?? 'python3';
++    this.python = options.python ?? envValue('PLATFORM_PYTHON') ?? (process.platform === 'win32' ? 'python' : 'python3');
+     this.mode = options.mode ?? envValue('PLATFORM_MODE') ?? 'auto';
+     this.locale = options.locale ?? envValue('PLATFORM_LOCALE') ?? '';
+     this.submitAllowlist =
+@@ -176,7 +176,7 @@ export class PlatformBridge {
+     if (this.running) return;
+     const env = {
+       ...process.env,
+-      PYTHONPATH: [this.platformDir, process.env.PYTHONPATH].filter(Boolean).join(':'),
++      PYTHONPATH: [this.platformDir, process.env.PYTHONPATH].filter(Boolean).join(delimiter),
+       PYTHONIOENCODING: 'utf-8',
+       PYTHONUNBUFFERED: '1',
+       WORDSPIRIT_PLATFORM_MODE: this.mode,
+diff --git a/platform/tests/test_win32_native.py b/platform/tests/test_win32_native.py
+index 43e0258..9a76540 100644
+--- a/platform/tests/test_win32_native.py
++++ b/platform/tests/test_win32_native.py
+@@ -101,18 +101,18 @@ class FakeNative:
+     def cursor_pos(self):
+         return self.cursor
+ 
+-    def click(self, point, hwnd):
+-        self.calls.append(("click", point, hwnd))
+-        if self.fail_send:
+-            raise self.fail_send
+-        self.sent.append(("click", point, hwnd))
+-
+     def unicode_text(self, text, hwnd):
+         self.calls.append(("unicode", text, hwnd))
+         if self.fail_send:
+             raise self.fail_send
+         self.sent.append(("unicode", text, hwnd))
+ 
++    def click(self, point, hwnd, target_rect=None):
++        self.calls.append(("click", point, hwnd, target_rect))
++        if self.fail_send:
++            raise self.fail_send
++        self.sent.append(("click", point, hwnd))
++
+     def hotkey(self, modifiers, key, extended, hwnd):
+         self.calls.append(("hotkey", modifiers, key, extended, hwnd))
+         if self.fail_send:
+@@ -160,6 +160,22 @@ def make_context(native=None, **identity_changes):
+     )
+ 
+ 
++class AbiLayoutTests(unittest.TestCase):
++    def test_x64_input_layout_and_offsets(self):
++        import ctypes
++        from skydive_platform.platforms.win32_native import define_structures
++
++        structures = define_structures(ctypes)
++        self.assertEqual(ctypes.sizeof(structures["MOUSEINPUT"]), 32)
++        self.assertEqual(ctypes.sizeof(structures["KEYBDINPUT"]), 24)
++        self.assertEqual(ctypes.sizeof(structures["INPUT"]), 40)
++        self.assertEqual(ctypes.sizeof(structures["POINT"]), 8)
++        self.assertEqual(ctypes.sizeof(structures["RECT"]), 16)
++        self.assertEqual(structures["INPUT"].u.offset, 8)
++        self.assertEqual(structures["MOUSEINPUT"].dwExtraInfo.offset, 24)
++        self.assertEqual(structures["KEYBDINPUT"].dwExtraInfo.offset, 16)
++
++
+ class ErrorCodeParityTests(unittest.TestCase):
+     def test_policy_reason_mapping_has_no_empty_codes_and_covers_new_rules(self):
+         from skydive_platform.errors import POLICY_REASON_CODES, policy_error_code
+@@ -380,20 +396,24 @@ class InputSequenceTests(unittest.TestCase):
+         self.assertEqual(ups[0], 0x53)
+         self.assertEqual(ups[1:], [0x10, 0x11])
+ 
+-    def test_hotkey_allows_only_modifiers_in_the_requested_chord(self):
++    def test_hotkey_refuses_any_physical_modifier_before_keydown(self):
+         system = FakeInputSystem()
+         system.modifiers = frozenset({VK_CONTROL})
+         modifiers, key, extended = hotkey_to_vks("ctrl+s")
+-        system.hotkey(modifiers, key, extended, 1001)
+-        self.assertTrue(system.events)
+-
+-        system = FakeInputSystem()
+-        system.modifiers = frozenset({VK_CONTROL, 0x12})
+         with self.assertRaises(ExecutionError) as raised:
+             system.hotkey(modifiers, key, extended, 1001)
+         self.assertEqual(raised.exception.code, E_USER_INPUT_INTERFERENCE)
+         self.assertEqual(system.events, [])
+ 
++    def test_click_cursor_outside_frozen_rect_emits_no_button_events(self):
++        system = FakeInputSystem()
++        # 光标在目标矩形外，但距请求点仍在 ±2px 到达容差内，才能进入归属检查。
++        system.cursor = Point(201, 201)
++        with self.assertRaises(ExecutionError) as raised:
++            system.click(Point(200, 200), 1001, Rect(0, 0, 200, 200))
++        self.assertEqual(raised.exception.code, "CLICK_POINT_MISMATCH")
++        self.assertEqual(len(system.events), 1)
++
+     def test_partial_send_is_marked_possibly_performed(self):
+         system = FakeInputSystem()
+         system.fail_after = 1
+diff --git a/platform/wordspirit_platform/errors.py b/platform/wordspirit_platform/errors.py
+index fd2fb1a..9baf0e7 100644
+--- a/platform/wordspirit_platform/errors.py
++++ b/platform/wordspirit_platform/errors.py
+@@ -44,6 +44,7 @@ E_HOTKEY_NOT_ALLOWED = "HOTKEY_NOT_ALLOWED"
+ E_TEXT_CONTROL_CHARACTER = "TEXT_CONTROL_CHARACTER"
+ E_SUBMIT_TOO_SHORT = "SUBMIT_TOO_SHORT"
+ E_SUBMIT_DISABLED = "SUBMIT_DISABLED"
++E_SUBMIT_APP_NOT_ALLOWED = "SUBMIT_APP_NOT_ALLOWED"
+ E_TEXT_TOO_LONG = "TEXT_TOO_LONG"
+ E_EMPTY_TEXT = "EMPTY_TEXT"
+ E_TEXT_CONTAINS_NEWLINE = "TEXT_CONTAINS_NEWLINE"
+@@ -130,7 +131,7 @@ POLICY_REASON_CODES = {
+     "policy.text_contains_newline": E_TEXT_CONTAINS_NEWLINE,
+     "policy.text_control_character": E_TEXT_CONTROL_CHARACTER,
+     "policy.submit_disabled": E_SUBMIT_DISABLED,
+-    "policy.submit_app_not_allowed": E_SUBMIT_DISABLED,
++    "policy.submit_app_not_allowed": E_SUBMIT_APP_NOT_ALLOWED,
+     "policy.submit_too_short": E_SUBMIT_TOO_SHORT,
+     "policy.press_key_invalid": E_INVALID_HOTKEY,
+     "policy.press_key_system": E_HOTKEY_NOT_ALLOWED,
+diff --git a/platform/wordspirit_platform/execution.py b/platform/wordspirit_platform/execution.py
+index 1f2f6d9..4ecdbea 100644
+--- a/platform/wordspirit_platform/execution.py
++++ b/platform/wordspirit_platform/execution.py
+@@ -223,7 +223,8 @@ class BaseActionExecutor:
+             before = self._read_focused_value(context) or ""
+ 
+         try:
+-            perform = self._perform(action, context)
++            # 使用刚复核过的新动作（含重新冻结的坐标/目标），不能退回旧副本。
++            perform = self._perform(fresh_action, context)
+         except UnsupportedError as exc:
+             return ActionResult(
+                 action=action,
+diff --git a/platform/wordspirit_platform/platforms/win32.py b/platform/wordspirit_platform/platforms/win32.py
+index 1e7e568..c03c6c5 100644
+--- a/platform/wordspirit_platform/platforms/win32.py
++++ b/platform/wordspirit_platform/platforms/win32.py
+@@ -104,8 +104,8 @@ if ($null -eq $focused) { '{"ok":false,"code":"NO_ACTIVE_WINDOW"}'; exit 0 }
+ $fpid = $focused.Current.ProcessId
+ $proc = Get-Process -Id $fpid -ErrorAction SilentlyContinue
+ if ($null -eq $proc) { '{"ok":false,"code":"NO_ACTIVE_WINDOW"}'; exit 0 }
+-$expectedPid = __EXPECTED_PID__
+-if ($fpid -ne $expectedPid) { '{"ok":false,"code":"WINDOW_FOREGROUND_CHANGED"}'; exit 0 }
++# 浏览器等多进程应用的焦点元素可能属于渲染进程，不能要求等于顶层窗口 PID；
++# 顶层 hwnd 已由 Python 锁定，这里只拒绝完全无法取得进程信息的情况。
+ $hwnd = [IntPtr]__EXPECTED_HWND__
+ $winRoot = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+ if ($null -eq $winRoot) { '{"ok":false,"code":"TARGET_UNKNOWN"}'; exit 0 }
+@@ -381,13 +381,16 @@ class Win32Provider:
+             MAX_DEPTH=str(max(1, opts.max_depth)),
+             MAX_NODES=str(max(50, opts.max_nodes)),
+             EXPECTED_HWND=str(foreground.hwnd),
+-            EXPECTED_PID=str(foreground.pid),
+         )
+         result = self.runner.run(self._encoded(script), timeout_s=20.0)
+         if not result.ok:
+             raise UnsupportedError("UIA capture failed: " + (result.stderr or "")[-200:])
+         payload = self._parse_json(result.last_json_line())
+         context = parse_capture_payload(payload, opts)
++        # UIA 的焦点 PID/进程名可能属于渲染进程；当前应用与标题以锁定的
++        # 顶层 hwnd 为准，才能与审批和窗口绑定保持一致。
++        context.app = foreground.app or context.app
++        context.window_title = foreground.title or context.window_title
+         context.window_rect = foreground.rect
+         context.window_identity = foreground.identity(snapshot.virtual_screen)
+         context.windows = tuple(window.to_dict() for window in snapshot.windows[:100])
+@@ -580,7 +583,7 @@ class Win32Executor(BaseActionExecutor):
+             point = action.point or target.rect.center
+             # 坐标点击只走经过 WindowFromPoint 验证的物理坐标路径。
+             # 元素点击也使用冻结矩形中心，避免 InvokePattern 绕过空白/遮挡检查。
+-            self.win_provider.native.click(point, hwnd)
++            self.win_provider.native.click(point, hwnd, target.rect)
+             return PerformResult(performed=True, verification=Verification.UNAVAILABLE)
+ 
+         raise ExecutionError("unsupported action", code=E_UNSUPPORTED_ACTION)
+diff --git a/platform/wordspirit_platform/platforms/win32_native.py b/platform/wordspirit_platform/platforms/win32_native.py
+index 5dc9a05..a785a52 100644
+--- a/platform/wordspirit_platform/platforms/win32_native.py
++++ b/platform/wordspirit_platform/platforms/win32_native.py
+@@ -29,6 +29,7 @@ from ..errors import (
+     E_POINT_OUTSIDE_VIRTUAL_DESKTOP,
+     E_USER_INPUT_INTERFERENCE,
+     E_CLICK_OUTSIDE_WINDOW,
++    E_CLICK_POINT_MISMATCH,
+     E_CONTEXT_UNAVAILABLE,
+     E_WINDOW_FOREGROUND_CHANGED,
+     E_WINDOW_MINIMIZED,
+@@ -217,6 +218,75 @@ def _rect_from_win32(left: int, top: int, right: int, bottom: int) -> Rect:
+     return Rect(left, top, right - left, bottom - top)
+ 
+ 
++def define_structures(ctypes: Any) -> Dict[str, Any]:
++    """构造 Win32 ABI 结构体；独立出来便于在非 Windows 上核对布局。"""
++
++    class RECT(ctypes.Structure):
++        _fields_ = [
++            # Win32 LONG 固定 32 位；不能用 ctypes.c_long（Linux x64 为 64 位）。
++            ("left", ctypes.c_int32),
++            ("top", ctypes.c_int32),
++            ("right", ctypes.c_int32),
++            ("bottom", ctypes.c_int32),
++        ]
++
++    class POINT(ctypes.Structure):
++        _fields_ = [("x", ctypes.c_int32), ("y", ctypes.c_int32)]
++
++    class MONITORINFO(ctypes.Structure):
++        _fields_ = [
++            ("cbSize", ctypes.c_uint32),
++            ("rcMonitor", RECT),
++            ("rcWork", RECT),
++            ("dwFlags", ctypes.c_uint32),
++        ]
++
++    class MOUSEINPUT(ctypes.Structure):
++        _fields_ = [
++            ("dx", ctypes.c_int32),
++            ("dy", ctypes.c_int32),
++            ("mouseData", ctypes.c_uint32),
++            ("dwFlags", ctypes.c_uint32),
++            ("time", ctypes.c_uint32),
++            ("dwExtraInfo", ctypes.c_size_t),
++        ]
++
++    class KEYBDINPUT(ctypes.Structure):
++        _fields_ = [
++            ("wVk", ctypes.c_uint16),
++            ("wScan", ctypes.c_uint16),
++            ("dwFlags", ctypes.c_uint32),
++            ("time", ctypes.c_uint32),
++            ("dwExtraInfo", ctypes.c_size_t),
++        ]
++
++    class HARDWAREINPUT(ctypes.Structure):
++        _fields_ = [
++            ("uMsg", ctypes.c_uint32),
++            ("wParamL", ctypes.c_uint16),
++            ("wParamH", ctypes.c_uint16),
++        ]
++
++    class INPUTUNION(ctypes.Union):
++        _fields_ = [
++            ("mi", MOUSEINPUT),
++            ("ki", KEYBDINPUT),
++            ("hi", HARDWAREINPUT),
++        ]
++
++    class INPUT(ctypes.Structure):
++        _fields_ = [("type", ctypes.c_uint32), ("u", INPUTUNION)]
++
++    return {
++        "RECT": RECT,
++        "POINT": POINT,
++        "MONITORINFO": MONITORINFO,
++        "INPUT": INPUT,
++        "MOUSEINPUT": MOUSEINPUT,
++        "KEYBDINPUT": KEYBDINPUT,
++    }
++
++
+ class Win32System:
+     """真实 ctypes 实现。每次调用保持无状态，便于 mock 替换。"""
+ 
+@@ -237,60 +307,10 @@ class Win32System:
+         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+         gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+ 
+-        class RECT(ctypes.Structure):
+-            _fields_ = [
+-                ("left", ctypes.c_long),
+-                ("top", ctypes.c_long),
+-                ("right", ctypes.c_long),
+-                ("bottom", ctypes.c_long),
+-            ]
+-
+-        class POINT(ctypes.Structure):
+-            _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+-
+-        class MONITORINFO(ctypes.Structure):
+-            _fields_ = [
+-                ("cbSize", wintypes.DWORD),
+-                ("rcMonitor", RECT),
+-                ("rcWork", RECT),
+-                ("dwFlags", wintypes.DWORD),
+-            ]
+-
+-        class MOUSEINPUT(ctypes.Structure):
+-            _fields_ = [
+-                ("dx", ctypes.c_long),
+-                ("dy", ctypes.c_long),
+-                ("mouseData", wintypes.DWORD),
+-                ("dwFlags", wintypes.DWORD),
+-                ("time", wintypes.DWORD),
+-                ("dwExtraInfo", ctypes.c_size_t),
+-            ]
+-
+-        class KEYBDINPUT(ctypes.Structure):
+-            _fields_ = [
+-                ("wVk", wintypes.WORD),
+-                ("wScan", wintypes.WORD),
+-                ("dwFlags", wintypes.DWORD),
+-                ("time", wintypes.DWORD),
+-                ("dwExtraInfo", ctypes.c_size_t),
+-            ]
+-
+-        class HARDWAREINPUT(ctypes.Structure):
+-            _fields_ = [
+-                ("uMsg", wintypes.DWORD),
+-                ("wParamL", wintypes.WORD),
+-                ("wParamH", wintypes.WORD),
+-            ]
+-
+-        class INPUTUNION(ctypes.Union):
+-            _fields_ = [
+-                ("mi", MOUSEINPUT),
+-                ("ki", KEYBDINPUT),
+-                ("hi", HARDWAREINPUT),
+-            ]
+-
+-        class INPUT(ctypes.Structure):
+-            _fields_ = [("type", wintypes.DWORD), ("u", INPUTUNION)]
++        structures = define_structures(ctypes)
++        RECT = structures["RECT"]
++        MONITORINFO = structures["MONITORINFO"]
++        INPUT = structures["INPUT"]
+ 
+         user32.GetForegroundWindow.argtypes = []
+         user32.GetForegroundWindow.restype = wintypes.HWND
+@@ -356,14 +376,7 @@ class Win32System:
+         self._user32 = user32
+         self._kernel32 = kernel32
+         self._gdi32 = gdi32
+-        self._structures = {
+-            "RECT": RECT,
+-            "POINT": POINT,
+-            "MONITORINFO": MONITORINFO,
+-            "INPUT": INPUT,
+-            "MOUSEINPUT": MOUSEINPUT,
+-            "KEYBDINPUT": KEYBDINPUT,
+-        }
++        self._structures = structures
+ 
+     def prepare_dpi(self) -> None:
+         self._load()
+@@ -561,7 +574,7 @@ class Win32System:
+                 code=E_WINDOW_FOREGROUND_CHANGED,
+             )
+ 
+-    def click(self, point: Point, expected_hwnd: int) -> None:
++    def click(self, point: Point, expected_hwnd: int, target_rect: Optional[Rect] = None) -> None:
+         self._load()
+         self._assert_foreground(expected_hwnd)
+         if self.pressed_modifiers():
+@@ -590,6 +603,10 @@ class Win32System:
+             raise ExecutionError(
+                 "cursor did not reach target point", code=E_INPUT_INJECTION_FAILED
+             )
++        if target_rect is not None and not point_in_rect(cursor, target_rect):
++            raise ExecutionError(
++                "cursor left frozen target rect", code=E_CLICK_POINT_MISMATCH
++            )
+         self._assert_foreground(expected_hwnd)
+         if self.root_at_point(point) != expected_hwnd:
+             raise ExecutionError(
+@@ -623,31 +640,28 @@ class Win32System:
+         raw = text.encode("utf-16-le")
+         units = [raw[index] | (raw[index + 1] << 8) for index in range(0, len(raw), 2)]
+         sent_any = False
+-        for start in range(0, len(units), 16):
++        for unit in units:
++            # 每个 code unit 前都检查前台；非 BMP 代理对之间若焦点变化，
++            # 最多只留下半个字符且不会继续向新窗口输入。
+             self._assert_foreground(expected_hwnd)
+-            chunk = units[start : start + 16]
+-            events = []
+-            for unit in chunk:
+-                events.append(
+-                    self._input(
+-                        1,
+-                        wVk=0,
+-                        wScan=unit,
+-                        dwFlags=KEYEVENTF_UNICODE,
+-                        time=0,
+-                        dwExtraInfo=0,
+-                    )
+-                )
+-                events.append(
+-                    self._input(
+-                        1,
+-                        wVk=0,
+-                        wScan=unit,
+-                        dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+-                        time=0,
+-                        dwExtraInfo=0,
+-                    )
+-                )
++            events = [
++                self._input(
++                    1,
++                    wVk=0,
++                    wScan=unit,
++                    dwFlags=KEYEVENTF_UNICODE,
++                    time=0,
++                    dwExtraInfo=0,
++                ),
++                self._input(
++                    1,
++                    wVk=0,
++                    wScan=unit,
++                    dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
++                    time=0,
++                    dwExtraInfo=0,
++                ),
++            ]
+             try:
+                 self.send_inputs(events, already_sent=sent_any)
+             except ExecutionError as exc:
+@@ -659,10 +673,9 @@ class Win32System:
+         self._load()
+         self._assert_foreground(expected_hwnd)
+         pressed = self.pressed_modifiers()
+-        intended = set(keys)
+-        # 允许用户已经按住本次组合要用的修饰键；额外的 Ctrl/Alt/Shift/Win
+-        # 会改变组合语义，必须在任何 keydown 前拒绝。
+-        if pressed - intended:
++        # 只要检测到物理修饰键就拒绝：避免 SendInput keyup 与用户仍按住的
++        # 同一修饰键相互干扰。
++        if pressed:
+             raise ExecutionError(
+                 "unexpected physical modifier keys are held",
+                 code=E_USER_INPUT_INTERFERENCE,
+@@ -727,6 +740,7 @@ class WindowsActionGuard:
+         if not isinstance(hwnd, int) or hwnd <= 0:
+             raise ExecutionError("context has no hwnd binding", code=E_CONTEXT_UNAVAILABLE)
+         if not identity.get("appVerified", True):
++            # 只读上下文允许降级展示；真正注入前无法核验进程映像则 fail-closed。
+             raise ExecutionError("target process identity unavailable", code=E_CONTEXT_UNAVAILABLE)
+         foreground_hwnd = self.system.foreground_hwnd()
+         if foreground_hwnd != hwnd:
+-- 
+2.47.3
+

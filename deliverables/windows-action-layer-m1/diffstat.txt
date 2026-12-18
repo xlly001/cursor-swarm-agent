@@ -1,0 +1,19 @@
+ node/src/platform-service.mjs                      |  88 ++-
+ node/src/platform.mjs                              |  10 +-
+ node/src/service.mjs                               |  10 +
+ node/src/tools.mjs                                 |  17 +
+ node/tests/platform.test.mjs                       |  27 +-
+ platform/docs/CAPABILITY-MATRIX.md                 |  21 +-
+ platform/docs/INTERFACES.md                        |  55 +-
+ platform/tests/test_win32.py                       |   3 +-
+ platform/tests/test_win32_native.py                | 651 +++++++++++++++++
+ platform/wordspirit_platform/bridge.py             |  44 +-
+ platform/wordspirit_platform/capabilities.py       |  16 +-
+ platform/wordspirit_platform/contracts.py          | 140 +++-
+ platform/wordspirit_platform/errors.py             |  79 +-
+ platform/wordspirit_platform/execution.py          |  51 +-
+ platform/wordspirit_platform/messages.py           |   4 +
+ platform/wordspirit_platform/platforms/win32.py    | 107 ++-
+ .../wordspirit_platform/platforms/win32_native.py  | 806 +++++++++++++++++++++
+ platform/wordspirit_platform/policy.py             |  71 +-
+ 18 files changed, 2077 insertions(+), 123 deletions(-)

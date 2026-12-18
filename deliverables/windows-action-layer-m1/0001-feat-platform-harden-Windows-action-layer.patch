@@ -1,0 +1,2874 @@
+From b0fcb03aed556484dd3ebf7c7afe8b690b078177 Mon Sep 17 00:00:00 2001
+From: "trae-solo-agent [origin=trae_team]" <solo-agent@trae.ai>
+Date: Fri, 18 Dec 2026 21:03:37 +0800
+Subject: [PATCH 1/2] feat(platform): harden Windows action layer
+
+Bind actions to hwnd/pid/DPI and monitor topology; add Unicode SendInput, coordinate clicks, hotkey whitelist, read-only window enumeration, stable policy error codes and execution rechecks. Tests: Python platform 236 passed, 1 skipped; Node 172 passed. Real Windows 10/11 remains unverified.
+---
+ node/src/platform-service.mjs                 |  88 +-
+ node/src/platform.mjs                         |   4 +
+ node/src/service.mjs                          |  10 +
+ node/src/tools.mjs                            |  17 +
+ node/tests/platform.test.mjs                  |  27 +-
+ platform/docs/CAPABILITY-MATRIX.md            |  21 +-
+ platform/docs/INTERFACES.md                   |  55 +-
+ platform/tests/test_win32.py                  |   3 +-
+ platform/tests/test_win32_native.py           | 631 ++++++++++++++
+ platform/wordspirit_platform/bridge.py        |  44 +-
+ platform/wordspirit_platform/capabilities.py  |  16 +-
+ platform/wordspirit_platform/contracts.py     | 140 +++-
+ platform/wordspirit_platform/errors.py        |  78 +-
+ platform/wordspirit_platform/execution.py     |  48 +-
+ platform/wordspirit_platform/messages.py      |   4 +
+ .../wordspirit_platform/platforms/win32.py    | 104 ++-
+ .../platforms/win32_native.py                 | 792 ++++++++++++++++++
+ platform/wordspirit_platform/policy.py        |  71 +-
+ 18 files changed, 2034 insertions(+), 119 deletions(-)
+ create mode 100644 platform/tests/test_win32_native.py
+ create mode 100644 platform/wordspirit_platform/platforms/win32_native.py
+
+diff --git a/node/src/platform-service.mjs b/node/src/platform-service.mjs
+index 653741b..8e415fc 100644
+--- a/node/src/platform-service.mjs
++++ b/node/src/platform-service.mjs
+@@ -24,6 +24,47 @@ const MAX_PENDING = 64;
+ 
+ const SUCCESS_STATUS = new Set(['succeeded', 'executed_unverified']);
+ 
++// 与 Python errors.POLICY_REASON_CODES 保持一致；只映射策略 key，不匹配自然语言。
++const POLICY_ERROR_CODES = Object.freeze({
++  'policy.context_unavailable': 'CONTEXT_UNAVAILABLE',
++  'policy.context_stale': 'CONTEXT_STALE',
++  'policy.app_denied': 'APP_DENIED',
++  'policy.app_not_allowed': 'APP_NOT_ALLOWED',
++  'policy.sensitive_app': 'SENSITIVE_APP',
++  'policy.target_unknown': 'TARGET_UNKNOWN',
++  'policy.target_changed': 'TARGET_CHANGED',
++  'policy.target_disabled': 'TARGET_DISABLED',
++  'policy.target_offscreen': 'TARGET_OFFSCREEN',
++  'policy.password_target': 'PASSWORD_TARGET',
++  'policy.blind_click': 'BLIND_CLICK',
++  'policy.click_outside_window': 'CLICK_OUTSIDE_WINDOW',
++  'policy.click_point_mismatch': 'CLICK_POINT_MISMATCH',
++  'policy.click_requires_fingerprint': 'CONTEXT_FINGERPRINT_REQUIRED',
++  'policy.empty_text': 'EMPTY_TEXT',
++  'policy.text_too_long': 'TEXT_TOO_LONG',
++  'policy.text_contains_newline': 'TEXT_CONTAINS_NEWLINE',
++  'policy.text_control_character': 'TEXT_CONTROL_CHARACTER',
++  'policy.submit_disabled': 'SUBMIT_DISABLED',
++  'policy.submit_app_not_allowed': 'SUBMIT_DISABLED',
++  'policy.submit_too_short': 'SUBMIT_TOO_SHORT',
++  'policy.press_key_invalid': 'INVALID_HOTKEY',
++  'policy.press_key_system': 'HOTKEY_NOT_ALLOWED',
++  'policy.press_key_close': 'HOTKEY_NOT_ALLOWED',
++  'policy.press_key_destructive': 'HOTKEY_NOT_ALLOWED',
++  'policy.press_key_terminal_paste': 'HOTKEY_NOT_ALLOWED',
++  'policy.backend_unavailable': 'BACKEND_MISSING'
++});
++
++function policyErrorCode(item) {
++  if (typeof item?.errorCode === 'string' && item.errorCode) return item.errorCode;
++  const reasons = Array.isArray(item?.reasons) ? item.reasons : [];
++  if (item?.ruleId === 'POL-020') return 'CONTEXT_FINGERPRINT_MISMATCH';
++  for (const reason of reasons) {
++    if (POLICY_ERROR_CODES[reason]) return POLICY_ERROR_CODES[reason];
++  }
++  return 'POLICY_DENIED';
++}
++
+ function refused(previewId, error, detail = '') {
+   return {
+     ok: false,
+@@ -33,6 +74,7 @@ function refused(previewId, error, detail = '') {
+     performed: false,
+     previewId: previewId ?? '',
+     error,
++    errorCode: error,
+     detail,
+     notes: []
+   };
+@@ -95,6 +137,26 @@ export class PlatformActionService {
+     return { ...result, sessionId };
+   }
+ 
++  async windows(params = {}, { sessionId = null } = {}) {
++    let result;
++    try {
++      result = await this.platform.windows({ sessionId: sessionId ?? undefined });
++    } catch (err) {
++      result = this.#platformFailure(err, 'screen.windows', { windows: [] });
++    }
++    this.audit.append(
++      result.ok ? 'screen.windows_enumerated' : 'screen.windows_failed',
++      {
++        ok: result.ok === true,
++        count: Array.isArray(result.windows) ? result.windows.length : 0,
++        errorCode: result.errorCode ?? result.error,
++        sessionId
++      },
++      { sessionId, level: result.ok ? 'info' : 'warn' }
++    );
++    return { ...result, sessionId };
++  }
++
+   async preview(params = {}, { sessionId = null } = {}) {
+     const action = params?.action;
+     if (!action || typeof action !== 'object' || Array.isArray(action)) {
+@@ -164,6 +226,7 @@ export class PlatformActionService {
+       risk: result.risk,
+       verdict: result.verdict,
+       ruleId: result.ruleId,
++      errorCode: result.errorCode ?? null,
+       reasons: result.reasons ?? [],
+       kind: result.action,
+       target: result.target,
+@@ -229,12 +292,15 @@ export class PlatformActionService {
+       throw new RpcError(ErrorCodes.INVALID_PARAMS, '预览已被叫停作废', { code: 'ABORTED' });
+     }
+     if (item.verdict === 'deny') {
++      const errorCode = policyErrorCode(item);
++      const reason = item.reasons?.[0] ?? 'policy.denied';
+       this.audit.append(
+         'action.confirm_rejected',
+         {
+           previewId,
+-          error: 'POLICY_DENIED',
+-          reason: item.reasons?.[0] ?? 'policy.denied',
++          error: errorCode,
++          errorCode,
++          reason,
+           risk: item.risk
+         },
+         { sessionId, level: 'warn' }
+@@ -243,8 +309,9 @@ export class PlatformActionService {
+         ok: false,
+         approved: false,
+         previewId,
+-        error: 'POLICY_DENIED',
+-        detail: item.reasons?.[0] ?? 'policy.denied',
++        error: errorCode,
++        errorCode,
++        detail: reason,
+         ticketId: null,
+         ticket: null
+       };
+@@ -418,7 +485,7 @@ export class PlatformActionService {
+     if (item.verdict === 'deny') {
+       this.pending.delete(previewId);
+       const reason = item.reasons?.[0] ?? 'policy.denied';
+-      return this.#refusedOut(sessionId, previewId, 'POLICY_DENIED', reason, item);
++      return this.#refusedOut(sessionId, previewId, policyErrorCode(item), reason, item);
+     }
+ 
+     let confirmationUsed = null;
+@@ -496,6 +563,8 @@ export class PlatformActionService {
+       actionDigest: item.actionDigest,
+       fingerprint: item.fingerprint,
+       error: result.error ?? undefined,
++      errorCode: result.error ?? (result.status === 'executed_unverified' ? 'VERIFY_UNAVAILABLE' : undefined),
++      possiblyPerformed: Array.isArray(result.notes) && result.notes.includes('execution.possibly_performed'),
+       notes: result.notes ?? [],
+       mode: result.mode ?? result.platformStatus?.mode ?? null,
+       ticketId: confirmationUsed?.ticketId ?? null
+@@ -505,14 +574,16 @@ export class PlatformActionService {
+     } else if (status === 'refused') {
+       this.audit.append('action.refused', data, { sessionId, level: 'warn' });
+     } else {
+-      this.audit.append('action.failed', data, { sessionId, level: 'error' });
++      this.audit.append('action.failed', data, { sessionId, level: data.possiblyPerformed ? 'warn' : 'error' });
+     }
+ 
+     return {
+       ...result,
+       ok: isSuccess,
+       previewId,
+-      confirmationUsed
++      confirmationUsed,
++      errorCode: result.errorCode ?? result.error,
++      possiblyPerformed: data.possiblyPerformed
+     };
+   }
+ 
+@@ -684,7 +755,10 @@ export class PlatformActionService {
+         chars: item?.chars ?? 0,
+         risk: item?.risk ?? null,
+         verdict: item?.verdict ?? null,
++        // error/errorCode 是稳定机器码；detail 只保留策略 key 或安全摘要。
+         error,
++        errorCode: error,
++        reason: typeof detail === 'string' && detail.startsWith('policy.') ? detail : null,
+         detail,
+         performed: false,
+         ...extra
+diff --git a/node/src/platform.mjs b/node/src/platform.mjs
+index d01660d..8887857 100644
+--- a/node/src/platform.mjs
++++ b/node/src/platform.mjs
+@@ -99,6 +99,10 @@ export class PlatformBridge {
+     );
+   }
+ 
++  windows({ sessionId = undefined } = {}) {
++    return this.request('screen.windows', { sessionId }, { timeoutMs: 12000 });
++  }
++
+   preview(action, { contextFingerprint = undefined, sessionId = undefined } = {}) {
+     return this.request(
+       'action.preview',
+diff --git a/node/src/service.mjs b/node/src/service.mjs
+index 5da5213..70510a2 100644
+--- a/node/src/service.mjs
++++ b/node/src/service.mjs
+@@ -53,6 +53,7 @@ const SESSION_SCOPED_METHODS = new Set([
+   'queue.cancel',
+   'confirm.pending',
+   'screen.context',
++  'screen.windows',
+   'action.preview',
+   'action.confirm',
+   'action.execute',
+@@ -62,6 +63,7 @@ const SESSION_SCOPED_METHODS = new Set([
+ // 平台动作：除既有 transport 绑定校验外，批量入口还要预检预览/票据归属。
+ const PLATFORM_SCOPED_METHODS = new Set([
+   'screen.context',
++  'screen.windows',
+   'action.preview',
+   'action.confirm',
+   'action.execute',
+@@ -877,6 +879,14 @@ export class BridgeService {
+         }
+       },
+ 
++      'screen.windows': {
++        summary: '只读枚举可见顶层窗口与前台 hwnd/pid/DPI（当前仅 Windows 原生）',
++        handler: async (params, ctx) => {
++          const session = params?.sessionId ? service.getSession(params.sessionId) : ctx.session;
++          return service.platformService.windows(params ?? {}, { sessionId: session?.id ?? null });
++        }
++      },
++
+       'action.preview': {
+         summary: '预览屏幕动作：风险、结论、指纹、确认要求（零副作用）',
+         handler: async (params, ctx) => {
+diff --git a/node/src/tools.mjs b/node/src/tools.mjs
+index cbb2ec1..9fdbaa8 100644
+--- a/node/src/tools.mjs
++++ b/node/src/tools.mjs
+@@ -348,6 +348,23 @@ export function buildTools(service) {
+         return textResult(result, result.ok === false);
+       }
+     },
++    {
++      name: 'screen_windows',
++      title: '只读枚举窗口',
++      description:
++        '只读枚举可见顶层窗口，返回 hwnd、pid、标题、矩形、DPI、显示器和前台标志；不切换焦点、不读取控件值。当前仅 Windows 原生后端支持，其他平台明确返回 UNSUPPORTED_ACTION。',
++      inputSchema: {
++        type: 'object',
++        properties: { sessionId: { type: 'string' } },
++        additionalProperties: false
++      },
++      annotations: { title: '枚举窗口', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
++      handler: async (args, ctx) => {
++        const session = sessionOf(ctx, args);
++        const result = await service.platformService.windows(args ?? {}, { sessionId: session.id });
++        return textResult(result, result.ok === false);
++      }
++    },
+     {
+       name: 'action_preview',
+       title: '预览屏幕动作',
+diff --git a/node/tests/platform.test.mjs b/node/tests/platform.test.mjs
+index 8e16d81..eb2baa5 100644
+--- a/node/tests/platform.test.mjs
++++ b/node/tests/platform.test.mjs
+@@ -109,7 +109,8 @@ test('密码框写入：预览 deny、执行零副作用、审计无明文', asy
+       })
+     ).result;
+     assert.equal(confirmDenied.ok, false);
+-    assert.equal(confirmDenied.error, 'POLICY_DENIED');
++    assert.equal(confirmDenied.error, 'PASSWORD_TARGET');
++    assert.equal(confirmDenied.errorCode, 'PASSWORD_TARGET');
+     assert.equal(confirmDenied.ticketId, null);
+ 
+     const executed = (
+@@ -117,6 +118,14 @@ test('密码框写入：预览 deny、执行零副作用、审计无明文', asy
+     ).result;
+     assert.equal(executed.status, 'refused');
+     assert.equal(executed.performed, false);
++    assert.equal(executed.error, 'PASSWORD_TARGET');
++    assert.equal(executed.errorCode, 'PASSWORD_TARGET');
++
++    const refusedEvents = (await server.rpc('audit.query', { types: ['action.refused'], limit: 200 })).result.events;
++    const refused = refusedEvents.find((event) => event.data?.previewId === preview.previewId);
++    assert.ok(refused, `missing action.refused for ${preview.previewId}; got ${JSON.stringify(refusedEvents.map((e) => e.data?.previewId))}`);
++    assert.equal(refused.data.errorCode, 'PASSWORD_TARGET');
++    assert.equal(refused.data.reason, 'policy.password_target');
+ 
+     const after = await state(server);
+     assert.deepEqual(after.values['el-pass'], before.values['el-pass']);
+@@ -315,7 +324,20 @@ test('叫停：作废预览、执行返回 ABORTED，重新采集后可恢复',
+   });
+ });
+ 
+-test('MCP 暴露 5 个平台工具并可调用 screen_context', async () => {
++test('只读窗口枚举在 mock 后端明确不支持且不产生输入', async () => {
++  await withServer({}, async (server) => {
++    const sid = await session(server);
++    const before = await state(server);
++    const result = (await server.rpc('screen.windows', { sessionId: sid })).result;
++    assert.equal(result.ok, false);
++    assert.equal(result.errorCode, 'UNSUPPORTED_ACTION');
++    assert.deepEqual(result.windows, []);
++    const after = await state(server);
++    assert.equal(after.historyCount, before.historyCount);
++  });
++});
++
++test('MCP 暴露 6 个平台工具并可调用 screen_context', async () => {
+   await withServer({}, async (server) => {
+     const init = await fetch(`${server.base}/mcp`, {
+       method: 'POST',
+@@ -338,6 +360,7 @@ test('MCP 暴露 5 个平台工具并可调用 screen_context', async () => {
+     const tools = (await list.json()).result.tools.map((tool) => tool.name);
+     for (const name of [
+       'screen_context',
++      'screen_windows',
+       'action_preview',
+       'action_confirm',
+       'action_execute',
+diff --git a/platform/docs/CAPABILITY-MATRIX.md b/platform/docs/CAPABILITY-MATRIX.md
+index 7d2f2ff..151cc16 100644
+--- a/platform/docs/CAPABILITY-MATRIX.md
++++ b/platform/docs/CAPABILITY-MATRIX.md
+@@ -30,14 +30,12 @@
+ | 点击控件 (`action.click`) | 支持 / 代码级 | 降级 / 代码级 | 支持 / 实测 | 不支持 / 未实测 |
+ | 提交（回车） (`action.submit`) | 支持 / 代码级 | 支持 / 代码级 | 支持 / 实测 | 不支持 / 未实测 |
+ | 执行后校验 (`action.post_verify`) | 支持 / 代码级 | 支持 / 代码级 | 降级 / 实测 | 降级 / 未实测 |
+-| 剪贴板还原 (`action.clipboard_restore`) | 支持 / 代码级 | 支持 / 代码级 | 支持 / 代码级 | 不支持 / 未实测 |
++| 剪贴板还原 (`action.clipboard_restore`) | 不支持 / 代码级 | 支持 / 代码级 | 支持 / 代码级 | 不支持 / 未实测 |
+ | 系统辅助功能授权 (`permission.accessibility`) | 支持 / 代码级 | 降级 / 代码级 | 支持 / 实测 | 支持 / 未实测 |
+ | 屏幕录制授权 (`permission.screen_recording`) | 不支持 / 代码级 | 不支持 / 未实测 | 不支持 / 代码级 | 不支持 / 代码级 |
+ 
+-## 每项的落地方式
+-
+ ### 当前应用与窗口标题 (`screen.app_window`)
+-- Windows 10/11：UIA + Get-Process
++- Windows 10/11：UIA + ctypes 前台 hwnd/pid；顶层窗口只读枚举
+ - macOS：System Events frontmost process
+ - Linux X11：xdotool getactivewindow / xprop WM_CLASS
+ - Linux Wayland：仅 AT-SPI 可能可用，未验证
+@@ -49,7 +47,7 @@
+ - Linux Wayland：需 AT-SPI
+ 
+ ### 密码框标记与值脱敏 (`screen.password_flag`)
+-- Windows 10/11：UIA IsPassword，密码框 value 恒为空
++- Windows 10/11：UIA IsPassword + 名称敏感标记；命中后不读 ValuePattern，value 恒空
+ - macOS：AXSecureTextField 判定，value 不读取
+ - Linux X11：AT-SPI password text 角色，value 恒为空
+ - Linux Wayland：依赖 AT-SPI
+@@ -73,31 +71,31 @@
+ - Linux Wayland：本层不截屏
+ 
+ ### 输入文本 (`action.type_text`)
+-- Windows 10/11：剪贴板 + SendKeys ^v（-STA）或 SendKeys 逐字
++- Windows 10/11：Unicode SendInput（UTF-16 code unit）；拒绝敏感控件与控制字符
+ - macOS：pbcopy + cmd+v 或 keystroke（argv 传参）
+ - Linux X11：xdotool type；粘贴走 xclip + ctrl+v
+ - Linux Wayland：xdotool 无法注入 Wayland 原生窗口
+ 
+ ### Unicode / 长文本 (`action.unicode_text`)
+-- Windows 10/11：UTF-8 Base64 进脚本，不经命令行
++- Windows 10/11：SendInput KEYEVENTF_UNICODE，含非 BMP 代理对；不经过剪贴板
+ - macOS：pbcopy 管道写入
+ - Linux X11：xclip 粘贴；逐字模式受 keysym 限制
+ - Linux Wayland：同上
+ 
+ ### 快捷键 (`action.hotkey`)
+-- Windows 10/11：SendKeys 修饰符 ^ % +
++- Windows 10/11：SendInput 单段白名单组合；Win/Alt+Tab/Alt+F4/Ctrl+Alt+Del 拒绝
+ - macOS：System Events keystroke/key code + using
+ - Linux X11：xdotool key（参数校验后 argv 直传）
+ - Linux Wayland：同上
+ 
+ ### 点击控件 (`action.click`)
+-- Windows 10/11：UIA InvokePattern；无 pattern 则失败
++- Windows 10/11：控件矩形中心 SendInput 左键；hwnd/pid/DPI/WindowFromPoint 复核，拒绝盲点与遮挡
+ - macOS：cliclick 或 System Events click at
+ - Linux X11：按控件矩形中心 mousemove + click 1
+ - Linux Wayland：同上
+ 
+ ### 提交（回车） (`action.submit`)
+-- Windows 10/11：SendKeys {ENTER}，仅强确认后执行
++- Windows 10/11：SendInput Enter，仅强确认后执行
+ - macOS：key code 36，仅强确认后执行
+ - Linux X11：xdotool key Return，仅强确认后执行
+ - Linux Wayland：同上
+@@ -109,7 +107,7 @@
+ - Linux Wayland：依赖 AT-SPI
+ 
+ ### 剪贴板还原 (`action.clipboard_restore`)
+-- Windows 10/11：同进程内保存/还原
++- Windows 10/11：文本已改走 Unicode SendInput，不读写剪贴板，无需还原
+ - macOS：pbpaste/pbcopy
+ - Linux X11：xclip 读写，还原失败会写入 notes
+ - Linux Wayland：xclip 仅 XWayland
+@@ -126,6 +124,7 @@
+ - Linux X11：不截屏
+ - Linux Wayland：不截屏
+ 
++
+ ## 运行时探测示例（本机）
+ 
+ ```json
+diff --git a/platform/docs/INTERFACES.md b/platform/docs/INTERFACES.md
+index 3be2809..7f545e8 100644
+--- a/platform/docs/INTERFACES.md
++++ b/platform/docs/INTERFACES.md
+@@ -239,7 +239,9 @@ execute(preview, approval)
+ | POL-008 | 点击但没有控件目标，或坐标未命中任何可定位控件 | deny `policy.blind_click` |
+ | POL-016 | 点击坐标不在当前窗口内 | deny `policy.click_outside_window` |
+ | POL-018 | 点击坐标与冻结的目标控件不一致 | deny `policy.click_point_mismatch` |
+-| POL-021 | 桥接层收到 `click` 但缺少 `contextFingerprint` | deny `policy.click_requires_fingerprint` |
++| POL-020 | 调用方指纹与当前上下文不一致 | deny `policy.target_changed` / `CONTEXT_FINGERPRINT_MISMATCH` |
++| POL-021 | 桥接层收到 `click` 但缺少 `contextFingerprint` | deny `policy.click_requires_fingerprint` / `CONTEXT_FINGERPRINT_REQUIRED` |
++| POL-017 | 文本含退格、Esc 等控制字符 | deny `policy.text_control_character` / `TEXT_CONTROL_CHARACTER` |
+ | POL-007 | 点击目标矩形面积为 0 | deny `policy.target_offscreen` |
+ | POL-009 | 文本为空 | deny `policy.empty_text` |
+ | POL-012 | 文本含 `\n` / `\r`（等价于替用户提交） | deny `policy.text_contains_newline` |
+@@ -277,8 +279,15 @@ execute(preview, approval)
+ | `PREVIEW_EXPIRED` / `PREVIEW_MISMATCH` | 预览失效 |
+ | `EXEC_FAILED` / `VERIFY_MISMATCH` / `ABORTED` | 执行与中止 |
+ 
+-错误码同时作为 `PolicyDecision.reasons` 的一部分（形如 `policy.password_target`），
+-供审计与上层做 i18n 渲染。
++策略原因 key 仍保留在 `PolicyDecision.reasons`；`ActionResult.error_code`、
++桥接 `error/errorCode` 与 Node 审计 `data.errorCode` 使用稳定大写错误码
++（如 `PASSWORD_TARGET`、`BLIND_CLICK`、`CLICK_OUTSIDE_WINDOW`、
++`CONTEXT_FINGERPRINT_REQUIRED`）。Node 审计另存 `data.reason=policy.*`，
++不记录输入正文、密码值或完整快捷键参数。
++
++执行前会重新采集、比较指纹并重新运行完整策略。Windows 的窗口身份包含
++hwnd、pid、DPI、当前显示器矩形与虚拟桌面几何；执行前还会复核前台窗口、
++最小化状态、PID、窗口几何、DPI/显示器拓扑和 `WindowFromPoint` 顶层根窗口。
+ 
+ ---
+ 
+@@ -296,15 +305,31 @@ execute(preview, approval)
+   执行前重新采集并比对指纹/目标，漂移返回 `TARGET_CHANGED`。
+ - **Wayland**：`xdotool` 无法注入原生窗口，能力矩阵标 unsupported；不提供伪实现。
+ 
+-### 7.2 Windows（代码级，未实测）
+-
+-- 上下文：一次 `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -STA -EncodedCommand <UTF16LE-Base64>`，
+-  通过 UIA `FocusedElement` + `FromHandle(MainWindowHandle)` + `RawViewWalker` 取受限子树；
+-  `IsPassword` 为真时不读 `ValuePattern`。
+-- 打字：剪贴板 + `SendKeys('^v')`（同进程保存/还原），或 `SendKeys` 逐字（特殊字符转义为 `{X}`）。
+-- 点击：按 `(ControlType, Name, Rect±4px)` 重新定位元素并调用 `InvokePattern`；拿不到 pattern 直接失败，不盲点。
+-- 提交：`SendKeys('{ENTER}')`，仅在强确认后调用。
+-- 文本一律 UTF-8 Base64 内联，脚本内不拼用户字符串；`ControlType` 只接受 `^ControlType\.[A-Za-z]+$`。
++### 7.2 Windows 10/11 x64（代码级 + mock，未真机验证）
++
++- 上下文：`ctypes` 调用 `GetForegroundWindow`、`GetWindowThreadProcessId`、
++  `QueryFullProcessImageNameW`、`GetWindowRect`、`GetDpiForWindow`、`MonitorFromWindow`，
++  再以锁定的 hwnd 调 `AutomationElement.FromHandle`；不再用 `Process.MainWindowHandle` 猜主窗口。
++- 窗口只读枚举：`EnumWindows` 仅列出可见且有标题的顶层窗口；`screen.windows` 与 MCP
++  `screen_windows` 可单独查询。不提供切换前台、恢复、移动、置顶等写动作。
++- DPI：进程要求 Per-Monitor V2；无法建立该感知时返回 `DPI_UNAVAILABLE`，不猜测逻辑/物理坐标。
++  所有点击使用 Win32 物理屏幕坐标，保留副屏负坐标；执行前核对虚拟桌面、显示器和窗口矩形。
++- 打字：标准库 `ctypes` + `SendInput`，逐 UTF-16 code unit 发送 `KEYEVENTF_UNICODE`
++  （非 BMP 字符使用代理对），不读写剪贴板。`TextMode.PASTE/TYPE` 在 Windows 都走同一路径；
++  退格、Esc 等控制字符在策略层拒绝。
++- 快捷键：只接受单段、明确主键的白名单组合；Win 键、多段序列、未知键、Alt+Tab、Alt+F4、
++  Ctrl+Alt+Del、Ctrl+Shift+Esc 在注入前拒绝。策略层既有的关闭/破坏/系统键规则仍然生效。
++- 点击：预览时把元素点击冻结为矩形中心；执行前重新命中可交互角色，拒绝空白、容器、窗口外、
++  目标不一致和被其他顶层窗口遮挡的坐标。随后用 `SendInput` 发送绝对坐标移动、左键 down/up；
++  移动后检查实际光标位置与 `WindowFromPoint` 根 hwnd。UIA `InvokePattern` 不再作为绕过路径。
++- 提交：`SendInput` Enter，仅强确认后调用。
++- 密码/PIN/验证码：UIA `IsPassword` 或名称敏感标记命中后，在读取 `ValuePattern` 前跳过；
++  点击、输入、按键和提交均拒绝。
++- 失败语义：窗口/PID/DPI/前台/坐标检查失败时零输入；`SendInput` 部分接受或释放失败时，
++  结果为 `failed`、`performed=false`、`notes=["execution.possibly_performed"]`，
++  并由 Node 标记 `possiblyPerformed=true`，不能声称零副作用或动作成功。
++- 权限：不要求管理员；UIPI/安全桌面/更高权限窗口、输入法、杀软和远程桌面会话仍可能阻止输入。
++  不尝试绕过这些边界。
+ 
+ ### 7.3 macOS（代码级，未实测）
+ 
+@@ -369,7 +394,8 @@ MCP 侧只需把 `context.to_dict(compat=True)` 作为 `screen_context` 的返
+ 
+ | 项 | 状态 |
+ | --- | --- |
+-| Windows UIA / SendKeys / 剪贴板真实行为 | 仅脚本生成与解析单测；**未在 Windows 运行** |
++| Windows 10/11 x64 的 ctypes 结构体、Per-Monitor DPI、UIA、SendInput、UIPI、输入法、多显示器/远程桌面 | 仅静态检查与 Linux 上 fake system/mock 单测；**未在 Windows 真机运行** |
++| Windows 窗口切换/聚焦写动作 | 本轮刻意未实现；仅前台状态查询与顶层窗口只读枚举 |
+ | macOS Accessibility 授权与 osascript 行为 | 仅解析与脚本单测；**未在 macOS 运行** |
+ | macOS ScreenCaptureKit | 未接入，显式 unsupported |
+ | Linux Wayland 注入 | xdotool 不支持，显式 unsupported |
+@@ -386,7 +412,8 @@ Node 侧负责确认票据与审计，本层负责真实能力与执行前/后
+ | JSON-RPC | 对应契约 | 返回要点 |
+ | --- | --- | --- |
+ | `bridge.status` | `ProviderStatus` + 模式 | `mode/level/realInjection/reasons/message` |
+-| `screen.context` | `ScreenContextProvider.capture` | `{ok,fingerprint,context(compat),status,degraded,warning?}` |
++| `screen.context` | `ScreenContextProvider.capture` | `{ok,fingerprint,context(compat),status,degraded,warning?}`；Windows 含 `windowIdentity/windows` |
++| `screen.windows` | 原生窗口只读枚举 | `{ok,foregroundHwnd,virtualScreen,windows}`；非 Windows 明确不支持 |
+ | `action.preview` | `ActionExecutor.preview` | 风险、verdict、`actionDigest`、`fingerprint`、`expiresAt`、`confirmation{required,level}` |
+ | `action.execute` | `ActionExecutor.execute` | `ActionResult.to_dict()` + `platformStatus` |
+ | `action.abort` | 会话 epoch + 本会话预览清理 | `{aborted,idempotent,sessionId,epoch,clearedPreviews}`；无 `sessionId` 时为全局运维叫停 |
+diff --git a/platform/tests/test_win32.py b/platform/tests/test_win32.py
+index 1464d28..ed96dee 100644
+--- a/platform/tests/test_win32.py
++++ b/platform/tests/test_win32.py
+@@ -98,7 +98,8 @@ class SendKeysTests(unittest.TestCase):
+ class ScriptTests(unittest.TestCase):
+     def test_capture_script_redacts_password(self):
+         self.assertIn("IsPassword", _CAPTURE_PS)
+-        self.assertIn("if (-not $cur.IsPassword)", _CAPTURE_PS)
++        self.assertIn("if ($pwd -eq 'false')", _CAPTURE_PS)
++        self.assertIn("verification\\s*code", _CAPTURE_PS)
+         self.assertIn("ValuePattern", _CAPTURE_PS)
+ 
+     def test_text_is_base64_only(self):
+diff --git a/platform/tests/test_win32_native.py b/platform/tests/test_win32_native.py
+new file mode 100644
+index 0000000..43e0258
+--- /dev/null
++++ b/platform/tests/test_win32_native.py
+@@ -0,0 +1,631 @@
++"""Windows 原生动作层的纯 Python/mock 回归。
++
++这些测试不加载 user32.dll，也不证明真实 Windows 行为；它们验证坐标换算、
++UTF-16 编码、组合键白名单、窗口绑定、fail-closed 与部分注入标记。
++"""
++
++from __future__ import annotations
++
++import unittest
++
++from skydive_platform.contracts import (
++    Action,
++    ActionStatus,
++    Approval,
++    ApprovalChannel,
++    CaptureOptions,
++    Point,
++    Rect,
++    ScreenContext,
++    UiElement,
++)
++from skydive_platform.errors import (
++    E_CLICK_OUTSIDE_WINDOW,
++    E_CONTEXT_FINGERPRINT_REQUIRED,
++    E_CONTEXT_UNAVAILABLE,
++    E_DPI_UNAVAILABLE,
++    E_HOTKEY_NOT_ALLOWED,
++    E_INPUT_INJECTION_FAILED,
++    E_INVALID_HOTKEY,
++    E_PASSWORD_TARGET,
++    E_POINT_OUTSIDE_VIRTUAL_DESKTOP,
++    E_TARGET_CHANGED,
++    E_USER_INPUT_INTERFERENCE,
++    E_WINDOW_FOREGROUND_CHANGED,
++    E_WINDOW_MINIMIZED,
++    ExecutionError,
++)
++from skydive_platform.platforms.win32 import Win32Executor, Win32Provider
++from skydive_platform.platforms.win32_native import (
++    VK_CONTROL,
++    WindowInfo,
++    WindowsActionGuard,
++    Win32System,
++    hotkey_to_vks,
++)
++
++NOW = 1_800_000_000_000
++
++
++def window_info(**changes):
++    values = dict(
++        hwnd=1001,
++        pid=4242,
++        title="草稿 - Notepad",
++        app="notepad",
++        rect=Rect(-100, -50, 1000, 700),
++        minimized=False,
++        dpi=144,
++        monitor_rect=Rect(-1920, -1080, 1920, 1080),
++        foreground=True,
++        app_verified=True,
++    )
++    values.update(changes)
++    return WindowInfo(**values)
++
++
++class FakeNative:
++    def __init__(self):
++        self.info = window_info()
++        self.virtual = Rect(-1920, -1080, 3840, 2160)
++        self.root_hwnd = 1001
++        self.modifiers = frozenset()
++        self.cursor = Point(200, 200)
++        self.calls = []
++        self.sent = []
++        self.fail_send = None
++        self.foreground = 1001
++
++    def prepare_dpi(self):
++        self.calls.append(("prepare_dpi",))
++
++    def virtual_screen_rect(self):
++        return self.virtual
++
++    def foreground_hwnd(self):
++        return self.foreground
++
++    def window_info(self, hwnd, virtual_screen=None):
++        self.calls.append(("window_info", hwnd))
++        if hwnd != self.info.hwnd:
++            return None
++        return self.info
++
++    def root_at_point(self, point):
++        self.calls.append(("root_at_point", point))
++        return self.root_hwnd
++
++    def pressed_modifiers(self):
++        return self.modifiers
++
++    def cursor_pos(self):
++        return self.cursor
++
++    def click(self, point, hwnd):
++        self.calls.append(("click", point, hwnd))
++        if self.fail_send:
++            raise self.fail_send
++        self.sent.append(("click", point, hwnd))
++
++    def unicode_text(self, text, hwnd):
++        self.calls.append(("unicode", text, hwnd))
++        if self.fail_send:
++            raise self.fail_send
++        self.sent.append(("unicode", text, hwnd))
++
++    def hotkey(self, modifiers, key, extended, hwnd):
++        self.calls.append(("hotkey", modifiers, key, extended, hwnd))
++        if self.fail_send:
++            raise self.fail_send
++        self.sent.append(("hotkey", modifiers, key, extended, hwnd))
++
++
++def make_context(native=None, **identity_changes):
++    native = native or FakeNative()
++    info = native.info
++    identity = {
++        "hwnd": info.hwnd,
++        "pid": info.pid,
++        "foreground": True,
++        "dpi": info.dpi,
++        "monitorRect": info.monitor_rect.to_dict(),
++        "virtualScreen": native.virtual.to_dict(),
++        "appVerified": True,
++    }
++    identity.update(identity_changes)
++    body = UiElement(
++        "el-body",
++        "ControlType.Edit",
++        "正文",
++        value="",
++        rect=Rect(0, 40, 800, 500),
++    )
++    root = UiElement(
++        "win",
++        "ControlType.Window",
++        info.title,
++        rect=info.rect,
++        children=(body,),
++    )
++    return ScreenContext(
++        platform="windows",
++        backend="uia-powershell",
++        app=info.app,
++        window_title=info.title,
++        captured_at=NOW,
++        focused=body,
++        root=root,
++        window_rect=info.rect,
++        window_identity=identity,
++    )
++
++
++class ErrorCodeParityTests(unittest.TestCase):
++    def test_policy_reason_mapping_has_no_empty_codes_and_covers_new_rules(self):
++        from skydive_platform.errors import POLICY_REASON_CODES, policy_error_code
++        from skydive_platform.contracts import PolicyDecision, RiskLevel, Verdict
++
++        for reason, code in POLICY_REASON_CODES.items():
++            self.assertTrue(reason.startswith("policy."))
++            self.assertTrue(code)
++            self.assertEqual(code, code.upper())
++        decision = PolicyDecision(
++            risk=RiskLevel.HIGH,
++            verdict=Verdict.DENY,
++            rule_id="POL-017",
++            reasons=("policy.text_control_character",),
++        )
++        self.assertEqual(policy_error_code(decision), "TEXT_CONTROL_CHARACTER")
++        mismatch = PolicyDecision(
++            risk=RiskLevel.MEDIUM,
++            verdict=Verdict.DENY,
++            rule_id="POL-005",
++            reasons=("policy.target_unknown",),
++            params={"target_code": E_TARGET_CHANGED},
++        )
++        self.assertEqual(policy_error_code(mismatch), E_TARGET_CHANGED)
++
++
++class HotkeyTests(unittest.TestCase):
++    def test_whitelist_maps_modifiers_and_extended_keys(self):
++        self.assertEqual(hotkey_to_vks("ctrl+shift+s"), ((VK_CONTROL, 0x10), 0x53, False))
++        self.assertEqual(hotkey_to_vks("Return"), ((), 0x0D, False))
++        self.assertEqual(hotkey_to_vks("alt+left"), ((0x12,), 0x25, True))
++        self.assertEqual(hotkey_to_vks("f12"), ((), 0x7B, False))
++
++    def test_multi_chord_unknown_win_and_unsafe_combinations_refused(self):
++        for keys, code in (
++            ("ctrl+a ctrl+s", E_INVALID_HOTKEY),
++            ("win+r", E_HOTKEY_NOT_ALLOWED),
++            ("ctrl+alt+delete", E_HOTKEY_NOT_ALLOWED),
++            ("alt+tab", E_HOTKEY_NOT_ALLOWED),
++            ("alt+f4", E_HOTKEY_NOT_ALLOWED),
++            ("ctrl+shift+escape", E_HOTKEY_NOT_ALLOWED),
++            ("ctrl+f13", E_INVALID_HOTKEY),
++        ):
++            with self.subTest(keys=keys):
++                with self.assertRaises(ExecutionError) as raised:
++                    hotkey_to_vks(keys)
++                self.assertEqual(raised.exception.code, code)
++
++
++class GuardTests(unittest.TestCase):
++    def test_negative_coordinates_on_secondary_monitor_are_valid(self):
++        native = FakeNative()
++        native.info = window_info(rect=Rect(-1800, -900, 1000, 700))
++        ctx = make_context(native)
++        point = Point(-1500, -500)
++        self.assertEqual(WindowsActionGuard(native).check(ctx, point), 1001)
++
++    def test_missing_hwnd_fails_closed(self):
++        ctx = make_context()
++        ctx.window_identity = {}
++        with self.assertRaises(ExecutionError) as raised:
++            WindowsActionGuard(FakeNative()).check(ctx)
++        self.assertEqual(raised.exception.code, E_CONTEXT_UNAVAILABLE)
++
++    def test_foreground_pid_minimized_dpi_geometry_and_occlusion_checks(self):
++        def case_foreground(native, ctx):
++            native.foreground = 2002
++
++        def case_pid(native, ctx):
++            native.info = window_info(pid=9999)
++
++        def case_minimized(native, ctx):
++            native.info = window_info(minimized=True)
++
++        def case_dpi(native, ctx):
++            native.info = window_info(dpi=96)
++
++        def case_geometry(native, ctx):
++            native.info = window_info(rect=Rect(0, 0, 500, 400))
++
++        def case_occluded(native, ctx):
++            native.root_hwnd = 2002
++
++        cases = [
++            (case_foreground, None, E_WINDOW_FOREGROUND_CHANGED),
++            (case_pid, None, E_WINDOW_FOREGROUND_CHANGED),
++            (case_minimized, None, E_WINDOW_MINIMIZED),
++            (case_dpi, None, E_DPI_UNAVAILABLE),
++            (case_geometry, None, E_WINDOW_FOREGROUND_CHANGED),
++            (case_occluded, Point(200, 200), E_CLICK_OUTSIDE_WINDOW),
++            (lambda n, c: None, Point(5000, 5000), E_POINT_OUTSIDE_VIRTUAL_DESKTOP),
++            (lambda n, c: None, Point(950, 600), E_CLICK_OUTSIDE_WINDOW),
++        ]
++
++        for mutate, point, code in cases:
++            with self.subTest(code=code, mutate=mutate.__name__):
++                native = FakeNative()
++                # 先冻结预览时的身份，再模拟采集后发生的变化。
++                ctx = make_context(native)
++                mutate(native, ctx)
++                with self.assertRaises(ExecutionError) as raised:
++                    WindowsActionGuard(native).check(ctx, point)
++                self.assertEqual(raised.exception.code, code)
++
++
++class FakeInputSystem(Win32System):
++    """只覆盖输入发送方法，复用真实 click/unicode/hotkey 状态机。"""
++
++    def __init__(self):
++        super().__init__()
++        self.foreground = 1001
++        self.modifiers = frozenset()
++        self.cursor = Point(200, 200)
++        self.root_hwnd = 1001
++        self.virtual = Rect(0, 0, 2000, 2000)
++        self.events = []
++        self.fail_after = None
++        self.sent_count = 0
++
++    def _load(self):
++        return None
++
++    def prepare_dpi(self):
++        return None
++
++    def foreground_hwnd(self):
++        return self.foreground
++
++    def pressed_modifiers(self):
++        return self.modifiers
++
++    def virtual_screen_rect(self):
++        return self.virtual
++
++    def cursor_pos(self):
++        return self.cursor
++
++    def root_at_point(self, point):
++        return self.root_hwnd
++
++    def _assert_foreground(self, expected_hwnd):
++        if self.foreground != expected_hwnd:
++            raise ExecutionError("changed", code=E_WINDOW_FOREGROUND_CHANGED)
++
++    def _input(self, input_type, **fields):
++        return (input_type, dict(fields))
++
++    def send_inputs(self, inputs, *, already_sent=False):
++        if self.fail_after is not None and self.sent_count >= self.fail_after:
++            raise ExecutionError(
++                "partial", code=E_INPUT_INJECTION_FAILED, possibly_performed=already_sent
++            )
++        if self.fail_after is not None and self.sent_count + len(inputs) > self.fail_after:
++            accepted = max(0, self.fail_after - self.sent_count)
++            self.events.extend(inputs[:accepted])
++            self.sent_count += accepted
++            raise ExecutionError(
++                "partial", code=E_INPUT_INJECTION_FAILED, possibly_performed=accepted > 0
++            )
++        self.events.extend(inputs)
++        self.sent_count += len(inputs)
++
++
++class InputSequenceTests(unittest.TestCase):
++    def test_unicode_utf16_units_include_surrogate_pair_and_keyup(self):
++        system = FakeInputSystem()
++        system.unicode_text("A中😀", 1001)
++        unicode_events = [event for event in system.events if event[0] == 1]
++        scans = [fields["wScan"] for _, fields in unicode_events]
++        self.assertEqual(scans[0:2], [0x41, 0x41])
++        self.assertIn(0x4E2D, scans)
++        self.assertIn(0xD83D, scans)
++        self.assertIn(0xDE00, scans)
++        self.assertEqual(len(unicode_events), 8)
++        self.assertTrue(all(fields["dwFlags"] & 0x0004 for _, fields in unicode_events))
++        self.assertEqual(
++            sum(1 for _, fields in unicode_events if fields["dwFlags"] & 0x0002), 4
++        )
++
++    def test_click_uses_absolute_virtualdesk_and_button_up(self):
++        system = FakeInputSystem()
++        system.cursor = Point(200, 200)
++        system.click(Point(200, 200), 1001)
++        mouse = [fields for kind, fields in system.events if kind == 0]
++        self.assertEqual(mouse[0]["dx"], round(200 * 65535 / 2000))
++        self.assertEqual(mouse[0]["dy"], round(200 * 65535 / 2000))
++        self.assertTrue(mouse[0]["dwFlags"] & 0x8000)
++        self.assertTrue(mouse[0]["dwFlags"] & 0x4000)
++        self.assertEqual(mouse[-2]["dwFlags"], 0x0002)
++        self.assertEqual(mouse[-1]["dwFlags"], 0x0004)
++
++    def test_click_cursor_mismatch_emits_no_button_events(self):
++        system = FakeInputSystem()
++        system.cursor = Point(999, 999)
++        with self.assertRaises(ExecutionError) as raised:
++            system.click(Point(200, 200), 1001)
++        self.assertEqual(raised.exception.code, E_INPUT_INJECTION_FAILED)
++        self.assertEqual(len(system.events), 1)
++        self.assertNotIn(0x0002, [fields["dwFlags"] for _, fields in system.events[1:]])
++
++    def test_physical_modifier_interference_blocks_before_events(self):
++        system = FakeInputSystem()
++        system.modifiers = frozenset({VK_CONTROL})
++        with self.assertRaises(ExecutionError) as raised:
++            system.unicode_text("x", 1001)
++        self.assertEqual(raised.exception.code, E_USER_INPUT_INTERFERENCE)
++        self.assertEqual(system.events, [])
++
++    def test_hotkey_releases_modifiers_in_reverse_order(self):
++        system = FakeInputSystem()
++        modifiers, key, extended = hotkey_to_vks("ctrl+shift+s")
++        system.hotkey(modifiers, key, extended, 1001)
++        ups = [
++            fields["wVk"]
++            for kind, fields in system.events
++            if fields["dwFlags"] & 0x0002
++        ]
++        self.assertEqual(ups[0], 0x53)
++        self.assertEqual(ups[1:], [0x10, 0x11])
++
++    def test_hotkey_allows_only_modifiers_in_the_requested_chord(self):
++        system = FakeInputSystem()
++        system.modifiers = frozenset({VK_CONTROL})
++        modifiers, key, extended = hotkey_to_vks("ctrl+s")
++        system.hotkey(modifiers, key, extended, 1001)
++        self.assertTrue(system.events)
++
++        system = FakeInputSystem()
++        system.modifiers = frozenset({VK_CONTROL, 0x12})
++        with self.assertRaises(ExecutionError) as raised:
++            system.hotkey(modifiers, key, extended, 1001)
++        self.assertEqual(raised.exception.code, E_USER_INPUT_INTERFERENCE)
++        self.assertEqual(system.events, [])
++
++    def test_partial_send_is_marked_possibly_performed(self):
++        system = FakeInputSystem()
++        system.fail_after = 1
++        with self.assertRaises(ExecutionError) as raised:
++            system.unicode_text("ab", 1001)
++        self.assertTrue(raised.exception.possibly_performed)
++
++
++class RecheckProvider:
++    def __init__(self, first, second, native):
++        self.first = first
++        self.second = second
++        self.native = native
++        self.captures = 0
++
++    @property
++    def backend(self):
++        return "fake"
++
++    def capture(self, options=None):
++        self.captures += 1
++        # 预览直接使用 first；execute 的首次采集及后续采集都返回被篡改状态。
++        return self.second
++
++
++class RecheckExecutor(Win32Executor):
++    def __init__(self, provider):
++        super().__init__(provider)
++        self.perform_calls = 0
++
++    def _can_read_values(self):
++        return False
++
++    def _perform(self, action, context):
++        self.perform_calls += 1
++        return super()._perform(action, context)
++
++
++class ExecutionRecheckTests(unittest.TestCase):
++    def test_password_flag_appearing_before_injection_refuses_without_perform(self):
++        native = FakeNative()
++        first = make_context(native)
++        second = make_context(native)
++        second.focused = UiElement(
++            "el-body",
++            "ControlType.Edit",
++            "正文",
++            is_password=True,
++            rect=Rect(0, 40, 800, 500),
++        )
++        provider = RecheckProvider(first, second, native)
++        executor = RecheckExecutor(provider)
++        preview = executor.preview(Action.type_text("hello"), first)
++        result = executor.execute(preview)
++        self.assertEqual(result.status, ActionStatus.REFUSED)
++        self.assertIn(result.error_code, (E_TARGET_CHANGED, E_PASSWORD_TARGET))
++        self.assertEqual(executor.perform_calls, 0)
++
++    def test_control_becoming_disabled_before_injection_refuses_without_perform(self):
++        native = FakeNative()
++        first = make_context(native)
++        disabled = UiElement(
++            "el-body",
++            "ControlType.Edit",
++            "正文",
++            enabled=False,
++            rect=Rect(0, 40, 800, 500),
++        )
++        second = make_context(native)
++        second.focused = disabled
++        second.root = UiElement(
++            "win",
++            "ControlType.Window",
++            second.window_title,
++            rect=second.window_rect,
++            children=(disabled,),
++        )
++        provider = RecheckProvider(first, second, native)
++        executor = RecheckExecutor(provider)
++        preview = executor.preview(Action.type_text("hello"), first)
++        result = executor.execute(preview)
++        self.assertEqual(result.status, ActionStatus.REFUSED)
++        self.assertEqual(result.error_code, "TARGET_DISABLED")
++        self.assertEqual(executor.perform_calls, 0)
++
++    def test_point_becoming_blank_before_injection_refuses_without_perform(self):
++        native = FakeNative()
++        first = make_context(native)
++        second = make_context(native)
++        # 保留同一窗口和焦点，但移除按钮/编辑控件，使坐标不再命中可交互节点。
++        second.root = UiElement(
++            "win",
++            "ControlType.Window",
++            second.window_title,
++            rect=second.window_rect,
++            children=(),
++        )
++        provider = RecheckProvider(first, second, native)
++        executor = RecheckExecutor(provider)
++        action = Action.click(point=Point(100, 100))
++        preview = executor.preview(action, first)
++        approval = Approval(
++            channel=ApprovalChannel.BUTTON,
++            at=NOW,
++            evidence_id="ev-recheck",
++            action_digest=preview.action.digest(),
++        )
++        result = executor.execute(preview, approval)
++        self.assertEqual(result.status, ActionStatus.REFUSED)
++        self.assertEqual(result.error_code, "BLIND_CLICK")
++        self.assertEqual(executor.perform_calls, 0)
++
++
++class WindowsExecutorTests(unittest.TestCase):
++    def setUp(self):
++        self.native = FakeNative()
++        self.provider = Win32Provider(runner=object(), native=self.native)
++        self.executor = Win32Executor(self.provider)
++        self.ctx = make_context(self.native)
++
++    def test_missing_hwnd_is_refused_before_injection(self):
++        ctx = make_context(self.native)
++        ctx.window_identity = {}
++        with self.assertRaises(ExecutionError) as raised:
++            self.executor._perform(Action.type_text("hello"), ctx)
++        self.assertEqual(raised.exception.code, E_CONTEXT_UNAVAILABLE)
++        self.assertFalse(raised.exception.possibly_performed)
++        self.assertNotIn("unicode", [call[0] for call in self.native.calls])
++
++    def test_foreground_change_between_capture_and_perform_blocks_input(self):
++        preview = self.executor.preview(Action.type_text("hello"), self.ctx)
++        self.native.foreground = 2002
++        result = self.executor.execute(preview)
++        # 执行前 capture 会重新采集；fake provider 的 capture 不可用时会走 UNSUPPORTED，
++        # 因此这里直接验证 _perform 闸门，完整 execute 漂移由共享执行测试覆盖。
++        with self.assertRaises(ExecutionError) as raised:
++            self.executor._perform(preview.action, self.ctx)
++        self.assertEqual(raised.exception.code, E_WINDOW_FOREGROUND_CHANGED)
++        self.assertEqual(result.status, ActionStatus.UNSUPPORTED)
++        self.assertEqual(self.native.sent, [])
++
++    def test_unicode_and_hotkey_perform_use_native_path(self):
++        typed = self.executor._perform(Action.type_text("会议 A"), self.ctx)
++        self.assertTrue(typed.performed)
++        self.assertIn("sendinput-unicode", typed.notes)
++        hotkey = self.executor._perform(Action.press_key("ctrl+s"), self.ctx)
++        self.assertTrue(hotkey.performed)
++        self.assertIn("sendinput-hotkey", hotkey.notes)
++
++    def test_click_uses_point_and_requires_confirmation_in_policy(self):
++        action = Action.click(point=Point(100, 100))
++        preview = self.executor.preview(action, self.ctx)
++        self.assertEqual(preview.decision.verdict.value, "require_confirm")
++        self.assertEqual(preview.action.target.name, "正文")
++        self.assertEqual(preview.action.point, Point(100, 100))
++        # 不经过 execute 的二次 capture；直接验证已批准动作的原生执行分支。
++        performed = self.executor._perform(preview.action, self.ctx)
++        self.assertTrue(performed.performed)
++        self.assertEqual(self.native.sent[-1][0], "click")
++
++    def test_element_click_freezes_rect_center_at_preview(self):
++        target = self.ctx.focused_target()
++        preview = self.executor.preview(Action.click(target), self.ctx)
++        self.assertEqual(preview.action.point, target.rect.center)
++        self.assertEqual(preview.action.digest(), Action.click(target, point=target.rect.center).digest())
++
++    def test_password_recheck_error_code_is_stable(self):
++        password = UiElement(
++            "el-pass",
++            "ControlType.Edit",
++            "密码",
++            is_password=True,
++            rect=Rect(0, 500, 300, 40),
++        )
++        root = UiElement(
++            "win",
++            "ControlType.Window",
++            "title",
++            rect=self.ctx.window_rect,
++            children=(password,),
++        )
++        ctx = make_context(self.native)
++        ctx.root = root
++        ctx.focused = password
++        preview = self.executor.preview(Action.type_text("secret"), ctx)
++        result = self.executor.execute(preview)
++        self.assertEqual(result.status, ActionStatus.REFUSED)
++        self.assertEqual(result.error_code, E_PASSWORD_TARGET)
++        self.assertNotIn("secret", result.error_code)
++
++    def test_uia_text_node_inside_button_resolves_to_button_but_blank_pane_does_not(self):
++        text = UiElement("text", "ControlType.Text", "保存", rect=Rect(20, 470, 40, 20))
++        button = UiElement(
++            "save",
++            "ControlType.Button",
++            "保存",
++            rect=Rect(10, 460, 100, 40),
++            children=(text,),
++        )
++        pane = UiElement("pane", "ControlType.Pane", "内容区", rect=Rect(0, 0, 800, 600))
++        root = UiElement(
++            "win",
++            "ControlType.Window",
++            "title",
++            rect=Rect(0, 0, 800, 600),
++            children=(pane, button),
++        )
++        ctx = make_context(self.native)
++        ctx.root = root
++        self.assertEqual(ctx.element_at(Point(30, 480)).element_id, "save")
++        self.assertIsNone(ctx.element_at(Point(500, 300)))
++
++    def test_control_character_text_is_denied(self):
++        decision = self.executor.policy.evaluate(
++            Action.type_text("abc\b"), self.ctx, now_ms=NOW
++        )
++        self.assertEqual(decision.rule_id, "POL-017")
++        self.assertIn("policy.text_control_character", decision.reasons)
++
++    def test_click_without_fingerprint_rule_is_mapped(self):
++        from skydive_platform.bridge import PlatformRuntime
++
++        runtime = PlatformRuntime(requested_mode="mock", env={})
++        denied = runtime.preview(
++            {"action": {"kind": "click", "point": {"x": 10, "y": 10}}}
++        )
++        self.assertEqual(denied["ruleId"], "POL-021")
++        stored = runtime.previews[denied["previewId"]]
++        result = runtime.execute({"previewId": denied["previewId"]})
++        self.assertEqual(result["error"], E_CONTEXT_FINGERPRINT_REQUIRED)
++        self.assertEqual(stored.preview.decision.rule_id, "POL-021")
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/platform/wordspirit_platform/bridge.py b/platform/wordspirit_platform/bridge.py
+index da10ca7..2fc26c2 100644
+--- a/platform/wordspirit_platform/bridge.py
++++ b/platform/wordspirit_platform/bridge.py
+@@ -43,7 +43,7 @@ from .contracts import (
+     TextMode,
+     Verdict,
+ )
+-from .errors import PlatformError, UnsupportedError
++from .errors import PlatformError, UnsupportedError, policy_error_code
+ from .platforms.detect import platform_family, session_type
+ from .platforms.linux_x11 import LinuxX11Provider
+ from .policy import ActionPolicy, PolicyConfig
+@@ -442,6 +442,42 @@ class PlatformRuntime:
+             "message": messages.t("error.unsupported_platform", self.locale),
+         }
+ 
++    def windows(self, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
++        """只读枚举顶层窗口；不读取控件值、不聚焦、不注入。"""
++        try:
++            if hasattr(self.backend.provider, "native"):
++                snapshot = self.backend.provider.native.snapshot()
++                return {
++                    "ok": True,
++                    "foregroundHwnd": snapshot.foreground.hwnd,
++                    "virtualScreen": snapshot.virtual_screen.to_dict(),
++                    "windows": [window.to_dict() for window in snapshot.windows[:200]],
++                    "status": self.status(),
++                }
++        except PlatformError as exc:
++            return {
++                "ok": False,
++                "error": exc.code,
++                "errorCode": exc.code,
++                "detail": exc.detail,
++                "windows": [],
++            }
++        except Exception as exc:  # noqa: BLE001
++            return {
++                "ok": False,
++                "error": "WINDOW_ENUM_FAILED",
++                "errorCode": "WINDOW_ENUM_FAILED",
++                "detail": str(exc),
++                "windows": [],
++            }
++        return {
++            "ok": False,
++            "error": "UNSUPPORTED_ACTION",
++            "errorCode": "UNSUPPORTED_ACTION",
++            "detail": "window enumeration is only available on the native Windows backend",
++            "windows": [],
++        }
++
+     # -- action.preview ---------------------------------------------------
+ 
+     def preview(self, params: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+@@ -513,9 +549,12 @@ class PlatformRuntime:
+         verdict = preview.decision.verdict.value
+         strong = verdict == "require_strong_confirm"
+         needs_confirm = verdict in ("require_confirm", "require_strong_confirm")
++        error_code = policy_error_code(preview.decision) if verdict == "deny" else ""
+         return {
+             "ok": True,
+             "previewId": preview.preview_id,
++            "error": error_code or None,
++            "errorCode": error_code or None,
+             "action": preview.action.kind.value,
+             "actionDigest": preview.action.digest(),
+             "risk": preview.decision.risk.value,
+@@ -632,6 +671,7 @@ class PlatformRuntime:
+             "performed": False,
+             "previewId": preview_id,
+             "error": code,
++            "errorCode": code,
+             "detail": detail,
+             "notes": [],
+         }
+@@ -893,6 +933,8 @@ def dispatch(runtime: PlatformRuntime, method: str, params: Dict[str, Any]) -> A
+         return runtime.status()
+     if method == "screen.context":
+         return runtime.context(params)
++    if method == "screen.windows":
++        return runtime.windows(params)
+     if method == "action.preview":
+         return runtime.preview(params)
+     if method == "action.execute":
+diff --git a/platform/wordspirit_platform/capabilities.py b/platform/wordspirit_platform/capabilities.py
+index 6e723d1..2971814 100644
+--- a/platform/wordspirit_platform/capabilities.py
++++ b/platform/wordspirit_platform/capabilities.py
+@@ -56,7 +56,7 @@ CAPABILITIES: Tuple[Capability, ...] = (
+         "screen.app_window",
+         "当前应用与窗口标题",
+         _cells(
+-            windows=Cell(NATIVE, "code", "UIA + Get-Process"),
++            windows=Cell(NATIVE, "code", "UIA + ctypes 前台 hwnd/pid；顶层窗口只读枚举"),
+             macos=Cell(NATIVE, "code", "System Events frontmost process"),
+             **{"linux-x11": Cell(NATIVE, "measured", "xdotool getactivewindow / xprop WM_CLASS")},
+             **{"linux-wayland": Cell(DEGRADED, "unverified", "仅 AT-SPI 可能可用，未验证")},
+@@ -76,7 +76,7 @@ CAPABILITIES: Tuple[Capability, ...] = (
+         "screen.password_flag",
+         "密码框标记与值脱敏",
+         _cells(
+-            windows=Cell(NATIVE, "code", "UIA IsPassword，密码框 value 恒为空"),
++            windows=Cell(NATIVE, "code", "UIA IsPassword + 名称敏感标记；命中后不读 ValuePattern，value 恒空"),
+             macos=Cell(NATIVE, "code", "AXSecureTextField 判定，value 不读取"),
+             **{"linux-x11": Cell(NATIVE, "code", "AT-SPI password text 角色，value 恒为空")},
+             **{"linux-wayland": Cell(DEGRADED, "unverified", "依赖 AT-SPI")},
+@@ -116,7 +116,7 @@ CAPABILITIES: Tuple[Capability, ...] = (
+         "action.type_text",
+         "输入文本",
+         _cells(
+-            windows=Cell(NATIVE, "code", "剪贴板 + SendKeys ^v（-STA）或 SendKeys 逐字"),
++            windows=Cell(NATIVE, "code", "Unicode SendInput（UTF-16 code unit）；拒绝敏感控件与控制字符"),
+             macos=Cell(NATIVE, "code", "pbcopy + cmd+v 或 keystroke（argv 传参）"),
+             **{"linux-x11": Cell(NATIVE, "measured", "xdotool type；粘贴走 xclip + ctrl+v")},
+             **{"linux-wayland": Cell(UNSUPPORTED, "unverified", "xdotool 无法注入 Wayland 原生窗口")},
+@@ -126,7 +126,7 @@ CAPABILITIES: Tuple[Capability, ...] = (
+         "action.unicode_text",
+         "Unicode / 长文本",
+         _cells(
+-            windows=Cell(NATIVE, "code", "UTF-8 Base64 进脚本，不经命令行"),
++            windows=Cell(NATIVE, "code", "SendInput KEYEVENTF_UNICODE，含非 BMP 代理对；不经过剪贴板"),
+             macos=Cell(NATIVE, "code", "pbcopy 管道写入"),
+             **{"linux-x11": Cell(NATIVE, "code", "xclip 粘贴；逐字模式受 keysym 限制")},
+             **{"linux-wayland": Cell(UNSUPPORTED, "unverified", "同上")},
+@@ -136,7 +136,7 @@ CAPABILITIES: Tuple[Capability, ...] = (
+         "action.hotkey",
+         "快捷键",
+         _cells(
+-            windows=Cell(NATIVE, "code", "SendKeys 修饰符 ^ % +"),
++            windows=Cell(NATIVE, "code", "SendInput 单段白名单组合；Win/Alt+Tab/Alt+F4/Ctrl+Alt+Del 拒绝"),
+             macos=Cell(NATIVE, "code", "System Events keystroke/key code + using"),
+             **{"linux-x11": Cell(NATIVE, "measured", "xdotool key（参数校验后 argv 直传）")},
+             **{"linux-wayland": Cell(UNSUPPORTED, "unverified", "同上")},
+@@ -146,7 +146,7 @@ CAPABILITIES: Tuple[Capability, ...] = (
+         "action.click",
+         "点击控件",
+         _cells(
+-            windows=Cell(NATIVE, "code", "UIA InvokePattern；无 pattern 则失败"),
++            windows=Cell(NATIVE, "code", "控件矩形中心 SendInput 左键；hwnd/pid/DPI/WindowFromPoint 复核，拒绝盲点与遮挡"),
+             macos=Cell(DEGRADED, "code", "cliclick 或 System Events click at"),
+             **{"linux-x11": Cell(NATIVE, "measured", "按控件矩形中心 mousemove + click 1")},
+             **{"linux-wayland": Cell(UNSUPPORTED, "unverified", "同上")},
+@@ -156,7 +156,7 @@ CAPABILITIES: Tuple[Capability, ...] = (
+         "action.submit",
+         "提交（回车）",
+         _cells(
+-            windows=Cell(NATIVE, "code", "SendKeys {ENTER}，仅强确认后执行"),
++            windows=Cell(NATIVE, "code", "SendInput Enter，仅强确认后执行"),
+             macos=Cell(NATIVE, "code", "key code 36，仅强确认后执行"),
+             **{"linux-x11": Cell(NATIVE, "measured", "xdotool key Return，仅强确认后执行")},
+             **{"linux-wayland": Cell(UNSUPPORTED, "unverified", "同上")},
+@@ -176,7 +176,7 @@ CAPABILITIES: Tuple[Capability, ...] = (
+         "action.clipboard_restore",
+         "剪贴板还原",
+         _cells(
+-            windows=Cell(NATIVE, "code", "同进程内保存/还原"),
++            windows=Cell(UNSUPPORTED, "code", "文本已改走 Unicode SendInput，不读写剪贴板，无需还原"),
+             macos=Cell(NATIVE, "code", "pbpaste/pbcopy"),
+             **{"linux-x11": Cell(NATIVE, "code", "xclip 读写，还原失败会写入 notes")},
+             **{"linux-wayland": Cell(UNSUPPORTED, "unverified", "xclip 仅 XWayland")},
+diff --git a/platform/wordspirit_platform/contracts.py b/platform/wordspirit_platform/contracts.py
+index 07705e7..95dd7fa 100644
+--- a/platform/wordspirit_platform/contracts.py
++++ b/platform/wordspirit_platform/contracts.py
+@@ -251,6 +251,10 @@ class ScreenContext:
+     truncated: bool = False
+     degraded: Tuple[str, ...] = ()
+     window_rect: Optional[Rect] = None
++    #: 平台相关的窗口/显示身份。Windows 至少包含 hwnd、pid、foreground、dpi。
++    window_identity: Dict[str, Any] = field(default_factory=dict)
++    #: 只读枚举的可见顶层窗口；不参与当前窗口指纹。
++    windows: Tuple[Dict[str, Any], ...] = ()
+     ok: bool = True
+     error_code: str = ""
+     error_detail: str = ""
+@@ -266,23 +270,55 @@ class ScreenContext:
+         return self.root.find(element_id) if self.root is not None else None
+ 
+     def element_at(self, point: Optional[Point]) -> Optional[UiElement]:
+-        """返回包含该坐标的最小控件；坐标命中空白返回 ``None``。
++        """返回包含该坐标的最小可交互控件；空白/纯文本/容器返回 ``None``。
+ 
+-        坐标点击必须先经这里命中一个可定位控件，避免“看起来点了”的盲点注入。
++        UIA 的 ``ControlType.Button`` 与 AT-SPI 的 ``push button`` 等角色先归一化。
++        若最小节点是按钮/列表项内部的文本或图片，则向上找最近的可点击祖先，
++        避免误把装饰节点当作目标。窗口、窗格、桌面等容器永不作为坐标点击目标。
+         """
+-        if point is None:
++        if point is None or self.root is None:
+             return None
++        candidates: List[Tuple[UiElement, Tuple[UiElement, ...]]] = []
++
++        def walk(element: UiElement, ancestors: Tuple[UiElement, ...]) -> None:
++            candidates.append((element, ancestors))
++            for child in element.children:
++                # 当前节点是子节点的祖先；根节点自身没有祖先链。
++                walk(child, ancestors + (element,))
++
++        walk(self.root, ())
+         best: Optional[UiElement] = None
+-        for element in self.all_elements():
++        best_area = 0
++        for element, ancestors in candidates:
+             rect = element.rect
+             if rect is None or rect.area <= 0:
+                 continue
+-            if element.role in ("window", "application", "frame", "desktop"):
+-                # 容器本身不是可点击目标；点在空白处必须按盲点拒绝。
++            if not (
++                rect.x <= point.x < rect.x + rect.width
++                and rect.y <= point.y < rect.y + rect.height
++            ):
+                 continue
+-            if rect.x <= point.x < rect.x + rect.width and rect.y <= point.y < rect.y + rect.height:
+-                if best is None or rect.area < (best.rect.area if best.rect else rect.area + 1):
+-                    best = element
++            role = normalize_role(element.role)
++            if role not in CLICKABLE_ROLES:
++                interactive_ancestors = [
++                    ancestor
++                    for ancestor in ancestors
++                    if normalize_role(ancestor.role) in CLICKABLE_ROLES
++                    and ancestor.rect is not None
++                    and _rect_contains_point(ancestor.rect, point)
++                ]
++                if not interactive_ancestors:
++                    continue
++                element = interactive_ancestors[-1]
++                rect = element.rect
++                assert rect is not None
++            if not element.enabled:
++                # 仍返回节点，让策略给出 TARGET_DISABLED，而不是误报 BLIND_CLICK。
++                pass
++            area = rect.area
++            if best is None or area < best_area:
++                best = element
++                best_area = area
+         return best
+ 
+     def focused_target(self) -> Optional[Target]:
+@@ -309,6 +345,13 @@ class ScreenContext:
+                 "window": self.window_title,
+                 "focused": focused,
+                 "window_rect": self.window_rect.to_dict() if self.window_rect else None,
++                "window_identity": {
++                    key: value
++                    for key, value in self.window_identity.items()
++                    # foreground 是易变状态；执行前由原生 guard 单独判定，
++                    # 不应让预览采集到的瞬时值造成无意义的指纹漂移。
++                    if key != "foreground"
++                },
+             }
+         )
+ 
+@@ -335,6 +378,10 @@ class ScreenContext:
+             data["cursor"] = self.cursor.to_dict()
+         if self.window_rect is not None:
+             data["windowRect"] = self.window_rect.to_dict()
++        if self.window_identity:
++            data["windowIdentity"] = dict(self.window_identity)
++        if self.windows:
++            data["windows"] = list(self.windows)
+         if self.root is not None:
+             data["tree"] = self.root.to_dict(include_value=True)
+         if not self.ok:
+@@ -593,6 +640,81 @@ def _digest(payload: Dict[str, Any]) -> str:
+     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
+ 
+ 
++_CLICKABLE_ROLE_ALIASES = {
++    "button": "button",
++    "pushbutton": "button",
++    "splitbutton": "button",
++    "togglebutton": "button",
++    "checkbox": "checkbox",
++    "radiobutton": "radiobutton",
++    "combobox": "combobox",
++    "edit": "edit",
++    "entry": "edit",
++    "textbox": "edit",
++    "textarea": "edit",
++    "document": "document",
++    "hyperlink": "hyperlink",
++    "link": "hyperlink",
++    "listitem": "listitem",
++    "treeitem": "treeitem",
++    "dataitem": "dataitem",
++    "tablecell": "tablecell",
++    "cell": "tablecell",
++    "menuitem": "menuitem",
++    "menuitemradio": "menuitem",
++    "menuitemcheckbox": "menuitem",
++    "tabitem": "tabitem",
++    "slider": "slider",
++    "spinner": "spinner",
++    "scrollbar": "scrollbar",
++    "thumb": "thumb",
++    "headeritem": "headeritem",
++}
++
++CLICKABLE_ROLES = frozenset(_CLICKABLE_ROLE_ALIASES.values())
++NON_CLICKABLE_ROLES = frozenset(
++    {
++        "window",
++        "application",
++        "frame",
++        "desktop",
++        "pane",
++        "group",
++        "text",
++        "image",
++        "icon",
++        "header",
++        "titlebar",
++        "menubar",
++        "menu",
++        "toolbar",
++        "statusbar",
++        "tooltip",
++        "progressbar",
++        "separator",
++        "scrollbar",
++    }
++)
++# scrollbar 本身可点击，不应被容器排除；从非交互集合移除。
++NON_CLICKABLE_ROLES = NON_CLICKABLE_ROLES - {"scrollbar"}
++
++
++def normalize_role(role: str) -> str:
++    """把 UIA/AT-SPI/mock 的角色名归一为少量可判定名称。"""
++    value = (role or "").strip().lower()
++    if value.startswith("controltype."):
++        value = value.split(".", 1)[1]
++    value = value.replace(" ", "").replace("_", "").replace("-", "")
++    return _CLICKABLE_ROLE_ALIASES.get(value, value)
++
++
++def _rect_contains_point(rect: Rect, point: Point) -> bool:
++    return (
++        rect.x <= point.x < rect.x + rect.width
++        and rect.y <= point.y < rect.y + rect.height
++    )
++
++
+ def risk_label(risk: RiskLevel, locale: str = "") -> str:
+     return messages.t("risk." + risk.value, locale)
+ 
+diff --git a/platform/wordspirit_platform/errors.py b/platform/wordspirit_platform/errors.py
+index 25766b9..fd2fb1a 100644
+--- a/platform/wordspirit_platform/errors.py
++++ b/platform/wordspirit_platform/errors.py
+@@ -25,8 +25,23 @@ E_TARGET_OFFSCREEN = "TARGET_OFFSCREEN"
+ E_PASSWORD_TARGET = "PASSWORD_TARGET"
+ E_APP_DENIED = "APP_DENIED"
+ E_APP_NOT_ALLOWED = "APP_NOT_ALLOWED"
++E_SENSITIVE_APP = "SENSITIVE_APP"
+ E_BLIND_CLICK = "BLIND_CLICK"
++E_CLICK_OUTSIDE_WINDOW = "CLICK_OUTSIDE_WINDOW"
++E_CLICK_POINT_MISMATCH = "CLICK_POINT_MISMATCH"
++E_CONTEXT_UNAVAILABLE = "CONTEXT_UNAVAILABLE"
+ E_CONTEXT_STALE = "CONTEXT_STALE"
++E_CONTEXT_FINGERPRINT_REQUIRED = "CONTEXT_FINGERPRINT_REQUIRED"
++E_CONTEXT_FINGERPRINT_MISMATCH = "CONTEXT_FINGERPRINT_MISMATCH"
++E_WINDOW_FOREGROUND_CHANGED = "WINDOW_FOREGROUND_CHANGED"
++E_WINDOW_MINIMIZED = "WINDOW_MINIMIZED"
++E_DPI_UNAVAILABLE = "DPI_UNAVAILABLE"
++E_POINT_OUTSIDE_VIRTUAL_DESKTOP = "POINT_OUTSIDE_VIRTUAL_DESKTOP"
++E_USER_INPUT_INTERFERENCE = "USER_INPUT_INTERFERENCE"
++E_INPUT_INJECTION_FAILED = "INPUT_INJECTION_FAILED"
++E_INVALID_HOTKEY = "INVALID_HOTKEY"
++E_HOTKEY_NOT_ALLOWED = "HOTKEY_NOT_ALLOWED"
++E_TEXT_CONTROL_CHARACTER = "TEXT_CONTROL_CHARACTER"
+ E_SUBMIT_TOO_SHORT = "SUBMIT_TOO_SHORT"
+ E_SUBMIT_DISABLED = "SUBMIT_DISABLED"
+ E_TEXT_TOO_LONG = "TEXT_TOO_LONG"
+@@ -46,14 +61,27 @@ class PlatformError(Exception):
+ 
+     code = "PLATFORM_ERROR"
+ 
+-    def __init__(self, detail: str = "", *, code: Optional[str] = None) -> None:
++    def __init__(
++        self,
++        detail: str = "",
++        *,
++        code: Optional[str] = None,
++        possibly_performed: bool = False,
++    ) -> None:
+         super().__init__(detail or self.code)
+         self.detail = detail
++        #: SendInput 部分成功/释放失败时为 True；不代表动作已确认完整执行。
++        self.possibly_performed = possibly_performed
+         if code:
+             self.code = code
+ 
+     def to_dict(self) -> Dict[str, Any]:
+-        return {"ok": False, "error": self.code, "detail": self.detail}
++        return {
++            "ok": False,
++            "error": self.code,
++            "detail": self.detail,
++            "possiblyPerformed": self.possibly_performed,
++        }
+ 
+ 
+ class UnsupportedError(PlatformError):
+@@ -78,3 +106,49 @@ class PermissionDeniedError(PlatformError):
+     """系统权限缺失（辅助功能、屏幕录制、输入监控）。"""
+ 
+     code = E_PERMISSION_DENIED
++
++
++#: 策略原因 key -> 稳定机器错误码。新增拒绝分支时必须同步补映射；
++#: 未收录的分支回退 POLICY_DENIED，绝不能把原因 key 或自然语言当作错误码。
++POLICY_REASON_CODES = {
++    "policy.context_unavailable": E_CONTEXT_UNAVAILABLE,
++    "policy.context_stale": E_CONTEXT_STALE,
++    "policy.app_denied": E_APP_DENIED,
++    "policy.app_not_allowed": E_APP_NOT_ALLOWED,
++    "policy.sensitive_app": E_SENSITIVE_APP,
++    "policy.target_unknown": E_TARGET_UNKNOWN,
++    "policy.target_changed": E_TARGET_CHANGED,
++    "policy.target_disabled": E_TARGET_DISABLED,
++    "policy.target_offscreen": E_TARGET_OFFSCREEN,
++    "policy.password_target": E_PASSWORD_TARGET,
++    "policy.blind_click": E_BLIND_CLICK,
++    "policy.click_outside_window": E_CLICK_OUTSIDE_WINDOW,
++    "policy.click_point_mismatch": E_CLICK_POINT_MISMATCH,
++    "policy.click_requires_fingerprint": E_CONTEXT_FINGERPRINT_REQUIRED,
++    "policy.empty_text": E_EMPTY_TEXT,
++    "policy.text_too_long": E_TEXT_TOO_LONG,
++    "policy.text_contains_newline": E_TEXT_CONTAINS_NEWLINE,
++    "policy.text_control_character": E_TEXT_CONTROL_CHARACTER,
++    "policy.submit_disabled": E_SUBMIT_DISABLED,
++    "policy.submit_app_not_allowed": E_SUBMIT_DISABLED,
++    "policy.submit_too_short": E_SUBMIT_TOO_SHORT,
++    "policy.press_key_invalid": E_INVALID_HOTKEY,
++    "policy.press_key_system": E_HOTKEY_NOT_ALLOWED,
++    "policy.press_key_close": E_HOTKEY_NOT_ALLOWED,
++    "policy.press_key_destructive": E_HOTKEY_NOT_ALLOWED,
++    "policy.press_key_terminal_paste": E_HOTKEY_NOT_ALLOWED,
++    "policy.backend_unavailable": E_BACKEND_MISSING,
++}
++
++E_POLICY_DENIED = "POLICY_DENIED"
++
++
++def policy_error_code(decision: Any) -> str:
++    """把策略判定转换为审计/协议稳定错误码。"""
++    target_code = decision.params.get("target_code") if decision.params else ""
++    if target_code in (E_TARGET_UNKNOWN, E_TARGET_CHANGED):
++        return str(target_code)
++    for reason in decision.reasons:
++        if reason in POLICY_REASON_CODES:
++            return POLICY_REASON_CODES[reason]
++    return E_POLICY_DENIED
+diff --git a/platform/wordspirit_platform/execution.py b/platform/wordspirit_platform/execution.py
+index b1f7b8a..1f2f6d9 100644
+--- a/platform/wordspirit_platform/execution.py
++++ b/platform/wordspirit_platform/execution.py
+@@ -42,6 +42,7 @@ from .errors import (
+     E_TARGET_CHANGED,
+     ExecutionError,
+     UnsupportedError,
++    policy_error_code,
+ )
+ from .policy import ActionPolicy
+ 
+@@ -176,8 +177,7 @@ class BaseActionExecutor:
+             return refuse(E_ABORTED, "executor aborted")
+ 
+         if preview.decision.verdict.value == "deny":
+-            reason = preview.decision.reasons[0] if preview.decision.reasons else "policy.denied"
+-            return refuse(reason)
++            return refuse(policy_error_code(preview.decision))
+ 
+         if started > preview.expires_at:
+             return refuse(E_PREVIEW_EXPIRED)
+@@ -206,8 +206,15 @@ class BaseActionExecutor:
+         if context.fingerprint() != preview.context_fingerprint:
+             return refuse(E_TARGET_CHANGED, "context changed since preview")
+ 
+-        if action.target is not None:
+-            ok, code = target_matches(action.target, context)
++        # 采集与注入之间仍可能发生目标变化。必须用新上下文重新跑完整策略，
++        # 不能只比较旧 target：密码标记、窗口坐标、应用黑名单都可能已变化。
++        fresh_action = self._normalize_action(action, context)
++        fresh_decision = self.policy.evaluate(fresh_action, context, now_ms=now_ms())
++        if fresh_decision.verdict.value == "deny":
++            return refuse(policy_error_code(fresh_decision), "policy recheck before injection")
++
++        if fresh_action.target is not None:
++            ok, code = target_matches(fresh_action.target, context)
+             if not ok:
+                 return refuse(code)
+ 
+@@ -230,6 +237,7 @@ class BaseActionExecutor:
+                 performed=False,
+             )
+         except ExecutionError as exc:
++            possibly_performed = getattr(exc, "possibly_performed", False)
+             return ActionResult(
+                 action=action,
+                 status=ActionStatus.FAILED,
+@@ -240,6 +248,7 @@ class BaseActionExecutor:
+                 error_code=exc.code,
+                 error_detail=exc.detail,
+                 performed=False,
++                notes=("execution.possibly_performed",) if possibly_performed else (),
+             )
+         except Exception as exc:  # noqa: BLE001
+             return ActionResult(
+@@ -326,24 +335,47 @@ class BaseActionExecutor:
+         target = action.target
+         if target is None and action.kind in (ActionKind.TYPE_TEXT, ActionKind.SUBMIT):
+             target = context.focused_target()
+-        if target is None and action.kind is ActionKind.CLICK and action.point is not None:
++        point = action.point
++        if target is None and action.kind is ActionKind.CLICK and point is not None:
+             # 坐标点击在预览时冻结命中的控件：执行前仍按同一控件比对，避免同窗口内
+             # 布局变化后点到另一个控件。
+-            element = context.element_at(action.point)
++            element = context.element_at(point)
+             if element is not None:
+                 target = Target.from_element(element, context.app, context.window_title)
++        elif target is not None and action.kind is ActionKind.CLICK and point is None:
++            # 元素点击也冻结为矩形中心，避免执行时重新选点导致审批 A、点击 B。
++            element = context.find(target.element_id)
++            if element is None:
++                element = next(
++                    (
++                        candidate
++                        for candidate in context.all_elements()
++                        if candidate.role == target.role
++                        and candidate.name == target.name
++                        and candidate.rect is not None
++                        and target.rect is not None
++                        and candidate.rect.near(target.rect)
++                    ),
++                    None,
++                )
++            if element is not None and element.rect is not None and element.rect.area > 0:
++                point = element.rect.center
+         submit_text = action.submit_text
+         if action.kind is ActionKind.SUBMIT and not submit_text:
+             element = context.focused
+             submit_text = element.value if element is not None and not element.is_password else ""
+-        if target is action.target and submit_text == action.submit_text:
++        if (
++            target is action.target
++            and point == action.point
++            and submit_text == action.submit_text
++        ):
+             return action
+         return Action(
+             kind=action.kind,
+             target=target,
+             text=action.text,
+             keys=action.keys,
+-            point=action.point,
++            point=point,
+             text_mode=action.text_mode,
+             submit_text=submit_text,
+             note=action.note,
+diff --git a/platform/wordspirit_platform/messages.py b/platform/wordspirit_platform/messages.py
+index 989c44e..1a6f152 100644
+--- a/platform/wordspirit_platform/messages.py
++++ b/platform/wordspirit_platform/messages.py
+@@ -106,7 +106,9 @@ MESSAGES: Dict[str, Dict[str, str]] = {
+         "policy.submit_app_not_allowed": "应用「{app}」不在提交白名单中，拒绝提交",
+         "policy.text_too_long": "文本超过 {max_chars} 个字符，请改用剪贴板写入",
+         "policy.text_contains_newline": "文本包含换行，等价于替用户提交，已拒绝",
++        "policy.text_control_character": "文本包含退格、Esc 等控制字符，不能作为普通输入，已拒绝",
+         "policy.empty_text": "空文本不产生动作",
++        "execution.possibly_performed": "输入事件可能已部分发出；动作状态未知，请人工核查目标窗口",
+         "policy.approval_required": "该动作风险为{risk}，需要人工确认",
+         "policy.approval_stale": "确认已过期或不匹配当前动作",
+         "policy.preview_expired": "预览已过期，请重新预览",
+@@ -203,7 +205,9 @@ MESSAGES: Dict[str, Dict[str, str]] = {
+         "policy.submit_app_not_allowed": 'Application "{app}" is not on the submit allowlist',
+         "policy.text_too_long": "Text exceeds {max_chars} characters; use clipboard paste",
+         "policy.text_contains_newline": "Text contains a newline, which would submit on the user's behalf",
++        "policy.text_control_character": "Text contains control characters such as Backspace or Escape; refused as ordinary input",
+         "policy.empty_text": "Empty text produces no action",
++        "execution.possibly_performed": "Some input events may have been delivered; outcome is unknown and requires manual inspection",
+         "policy.approval_required": "Risk is {risk}; human confirmation required",
+         "policy.approval_stale": "Approval is missing, expired or bound to another action",
+         "policy.preview_expired": "Preview expired; preview again",
+diff --git a/platform/wordspirit_platform/platforms/win32.py b/platform/wordspirit_platform/platforms/win32.py
+index 4ee0f1e..1e7e568 100644
+--- a/platform/wordspirit_platform/platforms/win32.py
++++ b/platform/wordspirit_platform/platforms/win32.py
+@@ -29,6 +29,7 @@ from ..contracts import (
+     Verification,
+ )
+ from ..errors import (
++    E_CAPTURE_FAILED,
+     E_EXEC_FAILED,
+     E_TARGET_UNKNOWN,
+     E_UNSUPPORTED_ACTION,
+@@ -37,6 +38,7 @@ from ..errors import (
+ )
+ from ..execution import BaseActionExecutor, PerformResult
+ from .base import CommandRunner, SubprocessRunner, missing_binaries
++from .win32_native import WindowsActionGuard, Win32System, hotkey_to_vks
+ 
+ _CAPTURE_PS = r"""
+ [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+@@ -63,9 +65,13 @@ function NodeJson($el, [int]$depth, [int]$maxDepth, [int]$maxNodes) {
+     $name = [string]$cur.Name
+     $role = [string]$cur.ControlType.ProgrammaticName
+     $pwd = 'false'; if ($cur.IsPassword) { $pwd = 'true' }
++    # 某些自定义 PIN/验证码框不报告 UIA IsPassword；只按名称补充风险标记，
++    # 一旦命中就绝不读取 ValuePattern。
++    $sensitiveName = [string]$cur.Name
++    if ($sensitiveName -match '(?i)(password|passwd|pwd|pin\s*code|verification\s*code|security\s*code|one[- ]time\s*code|密码|口令|验证码|识别码|安全码)') { $pwd = 'true' }
+     $enabled = 'false'; if ($cur.IsEnabled) { $enabled = 'true' }
+     $value = ''
+-    if (-not $cur.IsPassword) {
++    if ($pwd -eq 'false') {
+       try {
+         $vp = $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+         $value = [string]$vp.Current.Value
+@@ -98,10 +104,11 @@ if ($null -eq $focused) { '{"ok":false,"code":"NO_ACTIVE_WINDOW"}'; exit 0 }
+ $fpid = $focused.Current.ProcessId
+ $proc = Get-Process -Id $fpid -ErrorAction SilentlyContinue
+ if ($null -eq $proc) { '{"ok":false,"code":"NO_ACTIVE_WINDOW"}'; exit 0 }
+-$hwnd = $proc.MainWindowHandle
+-$winRoot = $null
+-if ($hwnd -ne 0) { $winRoot = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd) }
+-if ($null -eq $winRoot) { $winRoot = $focused }
++$expectedPid = __EXPECTED_PID__
++if ($fpid -ne $expectedPid) { '{"ok":false,"code":"WINDOW_FOREGROUND_CHANGED"}'; exit 0 }
++$hwnd = [IntPtr]__EXPECTED_HWND__
++$winRoot = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
++if ($null -eq $winRoot) { '{"ok":false,"code":"TARGET_UNKNOWN"}'; exit 0 }
+ 
+ $tree = NodeJson $winRoot 0 __MAX_DEPTH__ __MAX_NODES__
+ $treeLimit = $script:limitHit
+@@ -212,6 +219,8 @@ Add-Type -AssemblyName UIAutomationTypes
+ $f = [System.Windows.Automation.AutomationElement]::FocusedElement
+ if ($null -eq $f) { '{"ok":false,"code":"NO_ACTIVE_WINDOW"}'; exit 0 }
+ $pwd = 'false'; if ($f.Current.IsPassword) { $pwd = 'true' }
++$fname = [string]$f.Current.Name
++if ($fname -match '(?i)(password|passwd|pwd|pin\s*code|verification\s*code|security\s*code|one[- ]time\s*code|密码|口令|验证码|识别码|安全码)') { $pwd = 'true' }
+ $value = ''
+ if ($pwd -eq 'false') {
+   try {
+@@ -302,9 +311,11 @@ class Win32Provider:
+         self,
+         runner: Optional[CommandRunner] = None,
+         powershell: str = "powershell",
++        native: Optional[Win32System] = None,
+     ) -> None:
+         self.runner = runner or SubprocessRunner()
+         self.powershell = powershell
++        self.native = native or Win32System()
+ 
+     def probe(self) -> ProviderStatus:
+         reasons: List[str] = []
+@@ -312,6 +323,13 @@ class Win32Provider:
+             reasons.append("requires-windows")
+         if missing_binaries([self.powershell]):
+             reasons.append("missing:" + self.powershell)
++        dpi_ready = False
++        if sys.platform.startswith("win"):
++            try:
++                self.native.prepare_dpi()
++                dpi_ready = True
++            except Exception:  # noqa: BLE001 - 探测只报告能力，不抛出
++                reasons.append("dpi-unavailable")
+         return ProviderStatus(
+             platform=self.platform,
+             backend=self.backend,
+@@ -319,9 +337,12 @@ class Win32Provider:
+             degraded=tuple(reasons),
+             details={
+                 "uia": "code-only",
+-                "sendkeys": "code-only",
+-                "clipboard": "code-only",
++                "sendInput": "ctypes-code-only",
++                "unicodeSendInput": "code-only",
++                "windowEnum": "ctypes-read-only",
++                "dpiAwareness": dpi_ready,
+                 "verifiedOnWindows": False,
++                "requiresAdmin": False,
+             },
+         )
+ 
+@@ -348,14 +369,33 @@ class Win32Provider:
+             raise UnsupportedError(
+                 "UIA backend unavailable: " + ",".join(status.degraded), code="BACKEND_MISSING"
+             )
++        try:
++            snapshot = self.native.snapshot()
++        except ExecutionError:
++            raise
++        except Exception as exc:  # noqa: BLE001 - ctypes/系统错误必须结构化
++            raise ExecutionError("Win32 window snapshot failed: %s" % exc, code=E_CAPTURE_FAILED)
++        foreground = snapshot.foreground
+         script = _safe_script(
+-            _CAPTURE_PS, MAX_DEPTH=str(max(1, opts.max_depth)), MAX_NODES=str(max(50, opts.max_nodes))
++            _CAPTURE_PS,
++            MAX_DEPTH=str(max(1, opts.max_depth)),
++            MAX_NODES=str(max(50, opts.max_nodes)),
++            EXPECTED_HWND=str(foreground.hwnd),
++            EXPECTED_PID=str(foreground.pid),
+         )
+         result = self.runner.run(self._encoded(script), timeout_s=20.0)
+         if not result.ok:
+             raise UnsupportedError("UIA capture failed: " + (result.stderr or "")[-200:])
+         payload = self._parse_json(result.last_json_line())
+-        return parse_capture_payload(payload, opts)
++        context = parse_capture_payload(payload, opts)
++        context.window_rect = foreground.rect
++        context.window_identity = foreground.identity(snapshot.virtual_screen)
++        context.windows = tuple(window.to_dict() for window in snapshot.windows[:100])
++        if not foreground.app_verified:
++            context.degraded = tuple(context.degraded) + ("process-identity-unverified",)
++        if foreground.dpi <= 0:
++            context.degraded = tuple(context.degraded) + ("dpi-unavailable",)
++        return context
+ 
+     @staticmethod
+     def _parse_json(line: str) -> Dict[str, Any]:
+@@ -500,6 +540,7 @@ class Win32Executor(BaseActionExecutor):
+     def __init__(self, provider: Win32Provider, **kwargs) -> None:
+         super().__init__(provider, **kwargs)
+         self.win_provider = provider
++        self.guard = WindowsActionGuard(provider.native)
+ 
+     def probe(self) -> ProviderStatus:
+         return self.win_provider.probe()
+@@ -516,47 +557,30 @@ class Win32Executor(BaseActionExecutor):
+         return value
+ 
+     def _perform(self, action: Action, context: ScreenContext) -> PerformResult:
++        hwnd = self.guard.check(context, action.point if action.kind is ActionKind.CLICK else None)
+         if action.kind is ActionKind.TYPE_TEXT:
+             text = self._sanitize_text(action.text)
+-            if action.text_mode is TextMode.PASTE:
+-                script = _safe_script(
+-                    _TYPE_PASTE_PS, TEXT_B64=_b64(text), SETTLE_MS="80"
+-                )
+-                self.win_provider.run_action_script(script)
+-                return PerformResult(performed=True, notes=("clipboard-paste",))
+-            script = _safe_script(_TYPE_KEYS_PS, KEYS_B64=_b64(sendkeys_escape(text)))
+-            self.win_provider.run_action_script(script)
+-            return PerformResult(performed=True, notes=("sendkeys-typing",))
++            self.win_provider.native.unicode_text(text, hwnd)
++            return PerformResult(performed=True, notes=("sendinput-unicode",))
+ 
+         if action.kind is ActionKind.PRESS_KEY:
+-            sendkeys = combo_to_sendkeys(action.keys)
+-            self.win_provider.run_action_script(_safe_script(_KEY_PS, SENDKEYS=sendkeys))
+-            return PerformResult(performed=True)
++            modifiers, key, extended = hotkey_to_vks(action.keys)
++            self.win_provider.native.hotkey(modifiers, key, extended, hwnd)
++            return PerformResult(performed=True, notes=("sendinput-hotkey",))
+ 
+         if action.kind is ActionKind.SUBMIT:
+-            self.win_provider.run_action_script(_safe_script(_KEY_PS, SENDKEYS="{ENTER}"))
+-            return PerformResult(performed=True, notes=("submit-key",))
++            modifiers, key, extended = hotkey_to_vks("enter")
++            self.win_provider.native.hotkey(modifiers, key, extended, hwnd)
++            return PerformResult(performed=True, notes=("submit-key", "sendinput-hotkey"))
+ 
+         if action.kind is ActionKind.CLICK:
+             target = action.target
+             if target is None or target.rect is None:
+-                raise ExecutionError("click requires target rect", code=E_EXEC_FAILED)
+-            if not re.match(r"^ControlType\.[A-Za-z]+$", target.role):
+-                raise ExecutionError("invalid control type: " + target.role, code=E_TARGET_UNKNOWN)
+-            script = _safe_script(
+-                _CLICK_PS,
+-                NAME_B64=_b64(target.name),
+-                ROLE=target.role,
+-                X=str(target.rect.x),
+-                Y=str(target.rect.y),
+-                W=str(target.rect.width),
+-                H=str(target.rect.height),
+-            )
+-            payload = self.win_provider.run_action_script(script)
+-            if not payload.get("ok"):
+-                raise ExecutionError(
+-                    "UIA invoke failed: " + str(payload.get("code")), code=E_EXEC_FAILED
+-                )
++                raise ExecutionError("click requires target rect", code=E_TARGET_UNKNOWN)
++            point = action.point or target.rect.center
++            # 坐标点击只走经过 WindowFromPoint 验证的物理坐标路径。
++            # 元素点击也使用冻结矩形中心，避免 InvokePattern 绕过空白/遮挡检查。
++            self.win_provider.native.click(point, hwnd)
+             return PerformResult(performed=True, verification=Verification.UNAVAILABLE)
+ 
+         raise ExecutionError("unsupported action", code=E_UNSUPPORTED_ACTION)
+diff --git a/platform/wordspirit_platform/platforms/win32_native.py b/platform/wordspirit_platform/platforms/win32_native.py
+new file mode 100644
+index 0000000..5dc9a05
+--- /dev/null
++++ b/platform/wordspirit_platform/platforms/win32_native.py
+@@ -0,0 +1,792 @@
++"""Windows 10/11 x64 原生窗口与 SendInput 适配。
++
++本模块只在 Windows 上加载 ``ctypes``/``ctypes.wintypes``；所有平台差异均留在
++``platforms/``。不依赖 pywin32，也不要求管理员权限。
++
++安全边界：
++- hwnd + pid + 前台状态 + 窗口矩形 + DPI/显示器共同绑定目标上下文；
++- 坐标使用 Win32 物理屏幕坐标，允许副屏负坐标，先验证虚拟桌面与顶层根窗口；
++- 文本逐 UTF-16 code unit 发送 ``KEYEVENTF_UNICODE``，不经过剪贴板；
++- 快捷键只接受单段、无 Win 键的白名单组合，发送前再次检查前台与物理修饰键；
++- 检测到焦点/坐标变化立即停止后续输入；已经发出的事件按“可能已产生副作用”上报。
++
++注意：这里没有真实 Windows 机器验证，结构体布局、UIPI、安全桌面、输入法与
++多显示器混合 DPI 行为仍需真机测试。
++"""
++
++from __future__ import annotations
++
++from dataclasses import dataclass
++from typing import Any, Dict, List, Optional, Sequence, Tuple
++
++from ..contracts import Point, Rect, ScreenContext
++from ..errors import (
++    E_DPI_UNAVAILABLE,
++    E_HOTKEY_NOT_ALLOWED,
++    E_INPUT_INJECTION_FAILED,
++    E_INVALID_HOTKEY,
++    E_NO_ACTIVE_WINDOW,
++    E_POINT_OUTSIDE_VIRTUAL_DESKTOP,
++    E_USER_INPUT_INTERFERENCE,
++    E_CLICK_OUTSIDE_WINDOW,
++    E_CONTEXT_UNAVAILABLE,
++    E_WINDOW_FOREGROUND_CHANGED,
++    E_WINDOW_MINIMIZED,
++    E_EXEC_FAILED,
++    ExecutionError,
++)
++from ..policy import parse_key_sequence
++
++
++# Win32 常量。数值来自 Windows SDK，不依赖第三方包。
++GA_ROOT = 2
++WM_NULL = 0
++MONITOR_DEFAULTTONEAREST = 2
++SM_XVIRTUALSCREEN = 76
++SM_YVIRTUALSCREEN = 77
++SM_CXVIRTUALSCREEN = 78
++SM_CYVIRTUALSCREEN = 79
++
++MOUSEEVENTF_MOVE = 0x0001
++MOUSEEVENTF_LEFTDOWN = 0x0002
++MOUSEEVENTF_LEFTUP = 0x0004
++MOUSEEVENTF_ABSOLUTE = 0x8000
++MOUSEEVENTF_VIRTUALDESK = 0x4000
++
++KEYEVENTF_KEYUP = 0x0002
++KEYEVENTF_UNICODE = 0x0004
++KEYEVENTF_EXTENDEDKEY = 0x0001
++
++VK_SHIFT = 0x10
++VK_CONTROL = 0x11
++VK_MENU = 0x12
++VK_LWIN = 0x5B
++VK_RWIN = 0x5C
++
++_DPI_AWARENESS_PER_MONITOR_V2 = -4
++_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
++
++_MODIFIER_VKS = {
++    "ctrl": VK_CONTROL,
++    "alt": VK_MENU,
++    "shift": VK_SHIFT,
++}
++
++# 只允许明确列出的键。策略层的破坏性/系统键规则仍在更前面生效。
++_NAMED_VKS: Dict[str, Tuple[int, bool]] = {
++    "enter": (0x0D, False),
++    "escape": (0x1B, False),
++    "tab": (0x09, False),
++    "space": (0x20, False),
++    "backspace": (0x08, True),
++    "delete": (0x2E, True),
++    "insert": (0x2D, True),
++    "home": (0x24, True),
++    "end": (0x23, True),
++    "pageup": (0x21, True),
++    "pagedown": (0x22, True),
++    "left": (0x25, True),
++    "right": (0x27, True),
++    "up": (0x26, True),
++    "down": (0x28, True),
++    "minus": (0xBD, False),
++    "equal": (0xBB, False),
++    "comma": (0xBC, False),
++    "period": (0xBE, False),
++    "slash": (0xBF, False),
++    "backslash": (0xDC, False),
++    "semicolon": (0xBA, False),
++    "apostrophe": (0xDE, False),
++    "grave": (0xC0, False),
++    "bracketleft": (0xDB, False),
++    "bracketright": (0xDD, False),
++}
++for _index in range(1, 13):
++    _NAMED_VKS["f%d" % _index] = (0x70 + _index - 1, False)
++
++_CHAR_VKS: Dict[str, int] = {chr(code): code for code in range(ord("0"), ord("9") + 1)}
++_CHAR_VKS.update({chr(code): code - ord("a") + 0x41 for code in range(ord("a"), ord("z") + 1)})
++# 未显式列出的标点拒绝，避免不同键盘布局把同一字符映射成危险组合。
++_CHAR_VKS.update(
++    {
++        "-": 0xBD,
++        "=": 0xBB,
++        ",": 0xBC,
++        ".": 0xBE,
++        "/": 0xBF,
++        "\\": 0xDC,
++        ";": 0xBA,
++        "'": 0xDE,
++        "`": 0xC0,
++        "[": 0xDB,
++        "]": 0xDD,
++    }
++)
++
++
++@dataclass(frozen=True)
++class WindowInfo:
++    hwnd: int
++    pid: int
++    title: str
++    app: str
++    rect: Rect
++    minimized: bool
++    dpi: int
++    monitor_rect: Optional[Rect]
++    foreground: bool
++    app_verified: bool = True
++
++    def identity(self, virtual_screen: Rect) -> Dict[str, Any]:
++        return {
++            "hwnd": self.hwnd,
++            "pid": self.pid,
++            "foreground": self.foreground,
++            "dpi": self.dpi,
++            "monitorRect": self.monitor_rect.to_dict() if self.monitor_rect else None,
++            "virtualScreen": virtual_screen.to_dict(),
++            "appVerified": self.app_verified,
++        }
++
++    def to_dict(self) -> Dict[str, Any]:
++        return {
++            "hwnd": self.hwnd,
++            "pid": self.pid,
++            "app": self.app,
++            "title": self.title,
++            "rect": self.rect.to_dict(),
++            "minimized": self.minimized,
++            "dpi": self.dpi,
++            "monitorRect": self.monitor_rect.to_dict() if self.monitor_rect else None,
++            "foreground": self.foreground,
++        }
++
++
++@dataclass(frozen=True)
++class WindowSnapshot:
++    foreground: WindowInfo
++    windows: Tuple[WindowInfo, ...]
++    virtual_screen: Rect
++    cursor: Optional[Point] = None
++
++
++def hotkey_to_vks(keys: str) -> Tuple[Tuple[int, ...], int, bool]:
++    """把单段白名单组合转换为 ``(modifier_vks, key_vk, extended)``。"""
++    chords = parse_key_sequence(keys)
++    if not chords or len(chords) != 1:
++        raise ExecutionError(
++            "Windows hotkey must contain exactly one chord", code=E_INVALID_HOTKEY
++        )
++    chord = chords[0]
++    if not chord.key or "meta" in chord.modifiers:
++        raise ExecutionError("Win/system modifiers are not allowed", code=E_HOTKEY_NOT_ALLOWED)
++    if not chord.known:
++        raise ExecutionError("unknown Windows hotkey", code=E_INVALID_HOTKEY)
++    modifiers: List[int] = []
++    for name in ("ctrl", "alt", "shift"):
++        if name in chord.modifiers:
++            modifiers.append(_MODIFIER_VKS[name])
++    if chord.key in _NAMED_VKS:
++        vk, extended = _NAMED_VKS[chord.key]
++    elif len(chord.key) == 1 and chord.key in _CHAR_VKS:
++        vk, extended = _CHAR_VKS[chord.key], False
++    else:
++        raise ExecutionError("key is not in the Windows injection whitelist", code=E_INVALID_HOTKEY)
++
++    # 即使调用方绕过 ActionPolicy，也不允许这些系统级组合进入 SendInput。
++    modifier_set = set(chord.modifiers)
++    if chord.key == "delete" and "ctrl" in modifier_set and "alt" in modifier_set:
++        raise ExecutionError("secure desktop hotkey refused", code=E_HOTKEY_NOT_ALLOWED)
++    if chord.key == "tab" and "alt" in modifier_set:
++        raise ExecutionError("Alt+Tab refused", code=E_HOTKEY_NOT_ALLOWED)
++    if chord.key == "f4" and "alt" in modifier_set:
++        raise ExecutionError("Alt+F4 refused", code=E_HOTKEY_NOT_ALLOWED)
++    if chord.key == "escape" and "ctrl" in modifier_set and "shift" in modifier_set:
++        raise ExecutionError("Ctrl+Shift+Esc refused", code=E_HOTKEY_NOT_ALLOWED)
++    return tuple(modifiers), vk, extended
++
++
++def point_in_rect(point: Point, rect: Rect) -> bool:
++    return (
++        rect.x <= point.x < rect.x + rect.width
++        and rect.y <= point.y < rect.y + rect.height
++    )
++
++
++def _rect_from_win32(left: int, top: int, right: int, bottom: int) -> Rect:
++    return Rect(left, top, right - left, bottom - top)
++
++
++class Win32System:
++    """真实 ctypes 实现。每次调用保持无状态，便于 mock 替换。"""
++
++    def __init__(self) -> None:
++        self._user32: Any = None
++        self._kernel32: Any = None
++        self._gdi32: Any = None
++        self._structures: Dict[str, Any] = {}
++        self._dpi_ready = False
++
++    def _load(self) -> None:
++        if self._user32 is not None:
++            return
++        import ctypes
++        import ctypes.wintypes as wintypes
++
++        user32 = ctypes.WinDLL("user32", use_last_error=True)
++        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
++        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
++
++        class RECT(ctypes.Structure):
++            _fields_ = [
++                ("left", ctypes.c_long),
++                ("top", ctypes.c_long),
++                ("right", ctypes.c_long),
++                ("bottom", ctypes.c_long),
++            ]
++
++        class POINT(ctypes.Structure):
++            _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
++
++        class MONITORINFO(ctypes.Structure):
++            _fields_ = [
++                ("cbSize", wintypes.DWORD),
++                ("rcMonitor", RECT),
++                ("rcWork", RECT),
++                ("dwFlags", wintypes.DWORD),
++            ]
++
++        class MOUSEINPUT(ctypes.Structure):
++            _fields_ = [
++                ("dx", ctypes.c_long),
++                ("dy", ctypes.c_long),
++                ("mouseData", wintypes.DWORD),
++                ("dwFlags", wintypes.DWORD),
++                ("time", wintypes.DWORD),
++                ("dwExtraInfo", ctypes.c_size_t),
++            ]
++
++        class KEYBDINPUT(ctypes.Structure):
++            _fields_ = [
++                ("wVk", wintypes.WORD),
++                ("wScan", wintypes.WORD),
++                ("dwFlags", wintypes.DWORD),
++                ("time", wintypes.DWORD),
++                ("dwExtraInfo", ctypes.c_size_t),
++            ]
++
++        class HARDWAREINPUT(ctypes.Structure):
++            _fields_ = [
++                ("uMsg", wintypes.DWORD),
++                ("wParamL", wintypes.WORD),
++                ("wParamH", wintypes.WORD),
++            ]
++
++        class INPUTUNION(ctypes.Union):
++            _fields_ = [
++                ("mi", MOUSEINPUT),
++                ("ki", KEYBDINPUT),
++                ("hi", HARDWAREINPUT),
++            ]
++
++        class INPUT(ctypes.Structure):
++            _fields_ = [("type", wintypes.DWORD), ("u", INPUTUNION)]
++
++        user32.GetForegroundWindow.argtypes = []
++        user32.GetForegroundWindow.restype = wintypes.HWND
++        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
++        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
++        user32.IsWindowVisible.argtypes = [wintypes.HWND]
++        user32.IsWindowVisible.restype = wintypes.BOOL
++        user32.IsIconic.argtypes = [wintypes.HWND]
++        user32.IsIconic.restype = wintypes.BOOL
++        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
++        user32.GetWindowTextW.restype = ctypes.c_int
++        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
++        user32.GetWindowRect.restype = wintypes.BOOL
++        user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
++        user32.GetAncestor.restype = wintypes.HWND
++        user32.WindowFromPoint.argtypes = [POINT]
++        user32.WindowFromPoint.restype = wintypes.HWND
++        user32.GetCursorPos.argtypes = [ctypes.POINTER(POINT)]
++        user32.GetCursorPos.restype = wintypes.BOOL
++        user32.GetSystemMetrics.argtypes = [ctypes.c_int]
++        user32.GetSystemMetrics.restype = ctypes.c_int
++        user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
++        user32.GetAsyncKeyState.restype = ctypes.c_short
++        user32.SendInput.argtypes = [
++            wintypes.UINT,
++            ctypes.POINTER(INPUT),
++            ctypes.c_int,
++        ]
++        user32.SendInput.restype = wintypes.UINT
++        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
++        user32.MonitorFromWindow.restype = wintypes.HMONITOR
++        user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
++        user32.GetMonitorInfoW.restype = wintypes.BOOL
++        try:
++            user32.GetDpiForWindow.argtypes = [wintypes.HWND]
++            user32.GetDpiForWindow.restype = wintypes.UINT
++        except AttributeError:
++            pass
++        try:
++            user32.SetProcessDpiAwarenessContext.argtypes = [wintypes.HANDLE]
++            user32.SetProcessDpiAwarenessContext.restype = wintypes.BOOL
++            user32.AreDpiAwarenessContextsEqual.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
++            user32.AreDpiAwarenessContextsEqual.restype = wintypes.BOOL
++            user32.GetThreadDpiAwarenessContext.argtypes = []
++            user32.GetThreadDpiAwarenessContext.restype = wintypes.HANDLE
++        except AttributeError:
++            pass
++
++        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
++        kernel32.OpenProcess.restype = wintypes.HANDLE
++        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
++        kernel32.CloseHandle.restype = wintypes.BOOL
++        kernel32.QueryFullProcessImageNameW.argtypes = [
++            wintypes.HANDLE,
++            wintypes.DWORD,
++            wintypes.LPWSTR,
++            ctypes.POINTER(wintypes.DWORD),
++        ]
++        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
++
++        self._ctypes = ctypes
++        self._wintypes = wintypes
++        self._user32 = user32
++        self._kernel32 = kernel32
++        self._gdi32 = gdi32
++        self._structures = {
++            "RECT": RECT,
++            "POINT": POINT,
++            "MONITORINFO": MONITORINFO,
++            "INPUT": INPUT,
++            "MOUSEINPUT": MOUSEINPUT,
++            "KEYBDINPUT": KEYBDINPUT,
++        }
++
++    def prepare_dpi(self) -> None:
++        self._load()
++        if self._dpi_ready:
++            return
++        user32 = self._user32
++        try:
++            current = user32.GetThreadDpiAwarenessContext()
++            if user32.AreDpiAwarenessContextsEqual(current, _DPI_AWARENESS_PER_MONITOR_V2):
++                self._dpi_ready = True
++                return
++            if user32.SetProcessDpiAwarenessContext(_DPI_AWARENESS_PER_MONITOR_V2):
++                self._dpi_ready = True
++                return
++        except (AttributeError, OSError):
++            pass
++        # Windows 10 早期版本没有 Per-Monitor V2；不能静默使用未定义的坐标口径。
++        raise ExecutionError(
++            "Per-Monitor V2 DPI awareness unavailable", code=E_DPI_UNAVAILABLE
++        )
++
++    def virtual_screen_rect(self) -> Rect:
++        self._load()
++        u = self._user32
++        return Rect(
++            u.GetSystemMetrics(SM_XVIRTUALSCREEN),
++            u.GetSystemMetrics(SM_YVIRTUALSCREEN),
++            u.GetSystemMetrics(SM_CXVIRTUALSCREEN),
++            u.GetSystemMetrics(SM_CYVIRTUALSCREEN),
++        )
++
++    def foreground_hwnd(self) -> int:
++        self._load()
++        return int(self._user32.GetForegroundWindow() or 0)
++
++    def enum_visible_hwnds(self) -> List[int]:
++        self._load()
++        result: List[int] = []
++        WNDENUMPROC = self._ctypes.WINFUNCTYPE(
++            self._wintypes.BOOL, self._wintypes.HWND, self._wintypes.LPARAM
++        )
++
++        def callback(hwnd, _lparam):
++            if self._user32.IsWindowVisible(hwnd):
++                title = self._window_title(int(hwnd))
++                if title:
++                    result.append(int(hwnd))
++            return True
++
++        proc = WNDENUMPROC(callback)
++        self._user32.EnumWindows.argtypes = [WNDENUMPROC, self._wintypes.LPARAM]
++        self._user32.EnumWindows.restype = self._wintypes.BOOL
++        if not self._user32.EnumWindows(proc, 0):
++            raise ExecutionError("EnumWindows failed", code=E_EXEC_FAILED)
++        return result
++
++    def _window_title(self, hwnd: int) -> str:
++        length = int(self._user32.GetWindowTextW(hwnd, None, 0) or 0)
++        if length <= 0:
++            return ""
++        buffer = self._ctypes.create_unicode_buffer(length + 1)
++        self._user32.GetWindowTextW(hwnd, buffer, length + 1)
++        return buffer.value
++
++    def _process_app(self, pid: int) -> Tuple[str, bool]:
++        handle = self._kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
++        if not handle:
++            return "", False
++        try:
++            size = self._wintypes.DWORD(32768)
++            buffer = self._ctypes.create_unicode_buffer(size.value)
++            if not self._kernel32.QueryFullProcessImageNameW(handle, 0, buffer, self._ctypes.byref(size)):
++                return "", False
++            image = buffer.value
++            app = image.replace("\\", "/").rsplit("/", 1)[-1]
++            if app.lower().endswith(".exe"):
++                app = app[:-4]
++            return app, bool(app)
++        finally:
++            self._kernel32.CloseHandle(handle)
++
++    def window_info(self, hwnd: int, virtual_screen: Optional[Rect] = None) -> Optional[WindowInfo]:
++        self._load()
++        if not hwnd:
++            return None
++        u = self._user32
++        rect_type = self._structures["RECT"]
++        rect = rect_type()
++        if not u.GetWindowRect(hwnd, self._ctypes.byref(rect)):
++            return None
++        pid = self._wintypes.DWORD(0)
++        u.GetWindowThreadProcessId(hwnd, self._ctypes.byref(pid))
++        app, verified = self._process_app(int(pid.value))
++        dpi = int(u.GetDpiForWindow(hwnd) or 0) if hasattr(u, "GetDpiForWindow") else 0
++        monitor_rect = None
++        try:
++            monitor = u.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
++            info = self._structures["MONITORINFO"]()
++            info.cbSize = self._ctypes.sizeof(info)
++            if monitor and u.GetMonitorInfoW(monitor, self._ctypes.byref(info)):
++                monitor_rect = _rect_from_win32(
++                    info.rcMonitor.left,
++                    info.rcMonitor.top,
++                    info.rcMonitor.right,
++                    info.rcMonitor.bottom,
++                )
++        except (AttributeError, OSError):
++            monitor_rect = None
++        return WindowInfo(
++            hwnd=int(hwnd),
++            pid=int(pid.value),
++            title=self._window_title(hwnd),
++            app=app,
++            rect=_rect_from_win32(rect.left, rect.top, rect.right, rect.bottom),
++            minimized=bool(u.IsIconic(hwnd)),
++            dpi=dpi,
++            monitor_rect=monitor_rect,
++            foreground=int(hwnd) == self.foreground_hwnd(),
++            app_verified=verified,
++        )
++
++    def snapshot(self) -> WindowSnapshot:
++        self.prepare_dpi()
++        virtual = self.virtual_screen_rect()
++        foreground_hwnd = self.foreground_hwnd()
++        if not foreground_hwnd:
++            raise ExecutionError("no foreground window", code=E_NO_ACTIVE_WINDOW)
++        foreground = self.window_info(foreground_hwnd, virtual)
++        if foreground is None:
++            raise ExecutionError("foreground window disappeared", code=E_NO_ACTIVE_WINDOW)
++        windows = []
++        for hwnd in self.enum_visible_hwnds():
++            info = self.window_info(hwnd, virtual)
++            if info is not None:
++                windows.append(info)
++        cursor = self.cursor_pos()
++        return WindowSnapshot(foreground, tuple(windows), virtual, cursor)
++
++    def cursor_pos(self) -> Optional[Point]:
++        self._load()
++        point_type = self._structures["POINT"]
++        point = point_type()
++        if not self._user32.GetCursorPos(self._ctypes.byref(point)):
++            return None
++        return Point(int(point.x), int(point.y))
++
++    def root_at_point(self, point: Point) -> int:
++        self._load()
++        point_type = self._structures["POINT"]
++        native_point = point_type(point.x, point.y)
++        hwnd = int(self._user32.WindowFromPoint(native_point) or 0)
++        if not hwnd:
++            return 0
++        return int(self._user32.GetAncestor(hwnd, GA_ROOT) or hwnd)
++
++    def pressed_modifiers(self) -> frozenset:
++        self._load()
++        pressed = set()
++        for vk in (VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN):
++            if int(self._user32.GetAsyncKeyState(vk)) & 0x8000:
++                pressed.add(vk)
++        return frozenset(pressed)
++
++    def _input(self, input_type: int, **fields: Any) -> Any:
++        input_type_cls = self._structures["INPUT"]
++        item = input_type_cls()
++        item.type = input_type
++        if input_type == 0:
++            for name, value in fields.items():
++                setattr(item.u.mi, name, value)
++        elif input_type == 1:
++            for name, value in fields.items():
++                setattr(item.u.ki, name, value)
++        return item
++
++    def send_inputs(self, inputs: Sequence[Any], *, already_sent: bool = False) -> None:
++        if not inputs:
++            return
++        array = (self._structures["INPUT"] * len(inputs))(*inputs)
++        sent = int(
++            self._user32.SendInput(len(inputs), array, self._ctypes.sizeof(self._structures["INPUT"]))
++        )
++        if sent != len(inputs):
++            code = E_INPUT_INJECTION_FAILED
++            raise ExecutionError(
++                "SendInput accepted %d/%d events" % (sent, len(inputs)),
++                code=code,
++                possibly_performed=already_sent or sent > 0,
++            )
++
++    def _assert_foreground(self, expected_hwnd: int) -> None:
++        if self.foreground_hwnd() != expected_hwnd:
++            raise ExecutionError(
++                "foreground changed before injection",
++                code=E_WINDOW_FOREGROUND_CHANGED,
++            )
++
++    def click(self, point: Point, expected_hwnd: int) -> None:
++        self._load()
++        self._assert_foreground(expected_hwnd)
++        if self.pressed_modifiers():
++            raise ExecutionError(
++                "physical modifier keys are held", code=E_USER_INPUT_INTERFERENCE
++            )
++        virtual = self.virtual_screen_rect()
++        # MOUSEINPUT 归一化以虚拟桌面宽高为分母；不减 1，否则右/下边缘
++        # 会产生最多 1 像素偏移。
++        width = max(1, virtual.width)
++        height = max(1, virtual.height)
++        dx = int(round((point.x - virtual.x) * 65535.0 / width))
++        dy = int(round((point.y - virtual.y) * 65535.0 / height))
++        move = self._input(
++            0,
++            dx=dx,
++            dy=dy,
++            mouseData=0,
++            dwFlags=MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
++            time=0,
++            dwExtraInfo=0,
++        )
++        self.send_inputs([move])
++        cursor = self.cursor_pos()
++        if cursor is None or abs(cursor.x - point.x) > 2 or abs(cursor.y - point.y) > 2:
++            raise ExecutionError(
++                "cursor did not reach target point", code=E_INPUT_INJECTION_FAILED
++            )
++        self._assert_foreground(expected_hwnd)
++        if self.root_at_point(point) != expected_hwnd:
++            raise ExecutionError(
++                "point is no longer over the target top-level window",
++                code=E_WINDOW_FOREGROUND_CHANGED,
++            )
++        down = self._input(0, dwFlags=MOUSEEVENTF_LEFTDOWN, mouseData=0, time=0, dwExtraInfo=0)
++        up = self._input(0, dwFlags=MOUSEEVENTF_LEFTUP, mouseData=0, time=0, dwExtraInfo=0)
++        sent = False
++        try:
++            self.send_inputs([down])
++            sent = True
++            self.send_inputs([up], already_sent=True)
++        except ExecutionError as exc:
++            if sent:
++                # 尽量释放鼠标键；释放失败必须标记为可能已产生副作用。
++                try:
++                    self.send_inputs([up], already_sent=True)
++                except ExecutionError:
++                    pass
++                exc.possibly_performed = True
++            raise
++
++    def unicode_text(self, text: str, expected_hwnd: int) -> None:
++        self._load()
++        if self.pressed_modifiers():
++            raise ExecutionError(
++                "physical modifier keys are held", code=E_USER_INPUT_INTERFERENCE
++            )
++        # 非 BMP 字符必须拆成两个 UTF-16 code unit，不能直接发送 Unicode codepoint。
++        raw = text.encode("utf-16-le")
++        units = [raw[index] | (raw[index + 1] << 8) for index in range(0, len(raw), 2)]
++        sent_any = False
++        for start in range(0, len(units), 16):
++            self._assert_foreground(expected_hwnd)
++            chunk = units[start : start + 16]
++            events = []
++            for unit in chunk:
++                events.append(
++                    self._input(
++                        1,
++                        wVk=0,
++                        wScan=unit,
++                        dwFlags=KEYEVENTF_UNICODE,
++                        time=0,
++                        dwExtraInfo=0,
++                    )
++                )
++                events.append(
++                    self._input(
++                        1,
++                        wVk=0,
++                        wScan=unit,
++                        dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
++                        time=0,
++                        dwExtraInfo=0,
++                    )
++                )
++            try:
++                self.send_inputs(events, already_sent=sent_any)
++            except ExecutionError as exc:
++                exc.possibly_performed = exc.possibly_performed or sent_any
++                raise
++            sent_any = True
++
++    def hotkey(self, keys: Tuple[int, ...], key: int, extended: bool, expected_hwnd: int) -> None:
++        self._load()
++        self._assert_foreground(expected_hwnd)
++        pressed = self.pressed_modifiers()
++        intended = set(keys)
++        # 允许用户已经按住本次组合要用的修饰键；额外的 Ctrl/Alt/Shift/Win
++        # 会改变组合语义，必须在任何 keydown 前拒绝。
++        if pressed - intended:
++            raise ExecutionError(
++                "unexpected physical modifier keys are held",
++                code=E_USER_INPUT_INTERFERENCE,
++            )
++        down = [
++            self._input(1, wVk=vk, wScan=0, dwFlags=0, time=0, dwExtraInfo=0)
++            for vk in keys
++        ]
++        key_flags = KEYEVENTF_EXTENDEDKEY if extended else 0
++        down.append(self._input(1, wVk=key, wScan=0, dwFlags=key_flags, time=0, dwExtraInfo=0))
++        up = [
++            self._input(
++                1,
++                wVk=key,
++                wScan=0,
++                dwFlags=key_flags | KEYEVENTF_KEYUP,
++                time=0,
++                dwExtraInfo=0,
++            )
++        ]
++        for vk in reversed(keys):
++            up.append(self._input(1, wVk=vk, wScan=0, dwFlags=KEYEVENTF_KEYUP, time=0, dwExtraInfo=0))
++
++        sent_any = False
++        key_down_sent = False
++        try:
++            for event in down:
++                self.send_inputs([event], already_sent=sent_any)
++                sent_any = True
++                if event is down[-1]:
++                    key_down_sent = True
++            self.send_inputs(up, already_sent=sent_any)
++        except ExecutionError as exc:
++            # 只释放已经按下的键。释放本身失败时保留 possibly_performed 标记。
++            if sent_any:
++                try:
++                    for event in reversed(down[:-1] if not key_down_sent else down):
++                        release = self._input(
++                            1,
++                            wVk=event.u.ki.wVk,
++                            wScan=0,
++                            dwFlags=KEYEVENTF_KEYUP,
++                            time=0,
++                            dwExtraInfo=0,
++                        )
++                        self.send_inputs([release], already_sent=True)
++                except ExecutionError:
++                    pass
++                exc.possibly_performed = True
++            raise
++
++
++class WindowsActionGuard:
++    """执行前窗口/坐标/DPI 复核，不发送任何输入。"""
++
++    def __init__(self, system: Win32System) -> None:
++        self.system = system
++
++    def check(self, context: ScreenContext, point: Optional[Point] = None) -> int:
++        identity = context.window_identity or {}
++        hwnd = identity.get("hwnd")
++        if not isinstance(hwnd, int) or hwnd <= 0:
++            raise ExecutionError("context has no hwnd binding", code=E_CONTEXT_UNAVAILABLE)
++        if not identity.get("appVerified", True):
++            raise ExecutionError("target process identity unavailable", code=E_CONTEXT_UNAVAILABLE)
++        foreground_hwnd = self.system.foreground_hwnd()
++        if foreground_hwnd != hwnd:
++            raise ExecutionError(
++                "target is not the foreground top-level window",
++                code=E_WINDOW_FOREGROUND_CHANGED,
++            )
++        current = self.system.window_info(hwnd)
++        if current is None:
++            raise ExecutionError("target window disappeared", code=E_WINDOW_FOREGROUND_CHANGED)
++        if current.pid != identity.get("pid"):
++            raise ExecutionError("target pid changed", code=E_WINDOW_FOREGROUND_CHANGED)
++        if current.minimized:
++            raise ExecutionError("target window is minimized", code=E_WINDOW_MINIMIZED)
++        expected_dpi = identity.get("dpi")
++        if not current.dpi or not isinstance(expected_dpi, int) or expected_dpi <= 0:
++            raise ExecutionError("window DPI unavailable", code=E_DPI_UNAVAILABLE)
++        if current.dpi != expected_dpi:
++            raise ExecutionError("window DPI changed", code=E_DPI_UNAVAILABLE)
++        expected_monitor = identity.get("monitorRect")
++        if expected_monitor:
++            if not isinstance(expected_monitor, dict) or current.monitor_rect is None:
++                raise ExecutionError("monitor topology unavailable", code=E_DPI_UNAVAILABLE)
++            if current.monitor_rect != Rect(
++                int(expected_monitor.get("x", 0)),
++                int(expected_monitor.get("y", 0)),
++                int(expected_monitor.get("width", 0)),
++                int(expected_monitor.get("height", 0)),
++            ):
++                raise ExecutionError("monitor topology changed", code=E_DPI_UNAVAILABLE)
++        expected_virtual = identity.get("virtualScreen")
++        if isinstance(expected_virtual, dict):
++            virtual = self.system.virtual_screen_rect()
++            if virtual != Rect(
++                int(expected_virtual.get("x", 0)),
++                int(expected_virtual.get("y", 0)),
++                int(expected_virtual.get("width", 0)),
++                int(expected_virtual.get("height", 0)),
++            ):
++                raise ExecutionError("virtual desktop geometry changed", code=E_DPI_UNAVAILABLE)
++        if context.window_rect is not None and not current.rect.near(context.window_rect, 8):
++            raise ExecutionError(
++                "target window geometry changed", code=E_WINDOW_FOREGROUND_CHANGED
++            )
++
++        if point is not None:
++            virtual = self.system.virtual_screen_rect()
++            if not point_in_rect(point, virtual):
++                raise ExecutionError(
++                    "point outside virtual desktop",
++                    code=E_POINT_OUTSIDE_VIRTUAL_DESKTOP,
++                )
++            if not point_in_rect(point, current.rect):
++                raise ExecutionError(
++                    "point outside target window", code=E_CLICK_OUTSIDE_WINDOW
++                )
++            root_hwnd = self.system.root_at_point(point)
++            if root_hwnd != hwnd:
++                raise ExecutionError(
++                    "point belongs to another top-level window",
++                    code=E_CLICK_OUTSIDE_WINDOW,
++                )
++        return hwnd
+diff --git a/platform/wordspirit_platform/policy.py b/platform/wordspirit_platform/policy.py
+index 936d7f8..c5192c5 100644
+--- a/platform/wordspirit_platform/policy.py
++++ b/platform/wordspirit_platform/policy.py
+@@ -488,7 +488,15 @@ class ActionPolicy:
+ 
+         element, target_error = self._target_element(action, context)
+         if target_error:
+-            return _decision(RiskLevel.MEDIUM, Verdict.DENY, "POL-005", ("policy.target_unknown",))
++            # 历史协议保留 target_unknown 原因 key；具体是“不存在”还是“已变化”
++            # 通过 target_code 映射为稳定错误码，避免改变既有界面文案分支。
++            return _decision(
++                RiskLevel.MEDIUM,
++                Verdict.DENY,
++                "POL-005",
++                ("policy.target_unknown",),
++                target_code=target_error,
++            )
+ 
+         point = action.point if action.kind is ActionKind.CLICK else None
+         if action.kind is ActionKind.CLICK and point is not None:
+@@ -502,17 +510,49 @@ class ActionPolicy:
+                     x=point.x,
+                     y=point.y,
+                 )
+-            if element is None:
+-                element = context.element_at(point)
+-                if element is None:
++            if action.target is not None and element is not None:
++                if element.rect is None or not _rect_contains(element.rect, point):
+                     return _decision(
+                         RiskLevel.MEDIUM,
+                         Verdict.DENY,
+-                        "POL-008",
+-                        ("policy.blind_click",),
++                        "POL-018",
++                        ("policy.click_point_mismatch",),
+                         x=point.x,
+                         y=point.y,
+                     )
++            # 即使 target 仍能在焦点缓存中找到，也必须重新做坐标命中：
++            # 防止原矩形内变成空白或被另一个窗口/控件遮挡后仍按旧 target 点击。
++            hit = context.element_at(point)
++            if hit is None:
++                return _decision(
++                    RiskLevel.MEDIUM,
++                    Verdict.DENY,
++                    "POL-008",
++                    ("policy.blind_click",),
++                    x=point.x,
++                    y=point.y,
++                )
++            if action.target is not None:
++                same_hit = (
++                    hit.element_id == action.target.element_id
++                    or (
++                        hit.role == action.target.role
++                        and hit.name == action.target.name
++                        and hit.rect is not None
++                        and action.target.rect is not None
++                        and hit.rect.near(action.target.rect)
++                    )
++                )
++                if not same_hit:
++                    return _decision(
++                        RiskLevel.MEDIUM,
++                        Verdict.DENY,
++                        "POL-018",
++                        ("policy.click_point_mismatch",),
++                        x=point.x,
++                        y=point.y,
++                    )
++            element = hit
+ 
+         if element is not None and element.is_password:
+             if action.kind in (
+@@ -536,16 +576,6 @@ class ActionPolicy:
+         if action.kind is ActionKind.CLICK:
+             if action.target is None and point is None:
+                 return _decision(RiskLevel.HIGH, Verdict.DENY, "POL-008", ("policy.blind_click",))
+-            if action.target is not None and point is not None and element is not None:
+-                if element.rect is None or not _rect_contains(element.rect, point):
+-                    return _decision(
+-                        RiskLevel.MEDIUM,
+-                        Verdict.DENY,
+-                        "POL-018",
+-                        ("policy.click_point_mismatch",),
+-                        x=point.x,
+-                        y=point.y,
+-                    )
+             if element is not None and (element.rect is None or element.rect.area <= 0):
+                 return _decision(RiskLevel.MEDIUM, Verdict.DENY, "POL-007", ("policy.target_offscreen",))
+ 
+@@ -559,6 +589,15 @@ class ActionPolicy:
+                     "POL-012",
+                     ("policy.text_contains_newline",),
+                 )
++            # 除 tab（执行前统一降为空格）外，C0 控制字符可能携带退格、
++            # Esc 或其他快捷键语义，不能作为普通 Unicode 文本注入。
++            if any((ord(ch) < 0x20 and ch != "\t") or ord(ch) == 0x7F for ch in action.text):
++                return _decision(
++                    RiskLevel.HIGH,
++                    Verdict.DENY,
++                    "POL-017",
++                    ("policy.text_control_character",),
++                )
+             if len(action.text) > cfg.max_text_chars:
+                 return _decision(
+                     RiskLevel.HIGH,
+-- 
+2.47.3
+

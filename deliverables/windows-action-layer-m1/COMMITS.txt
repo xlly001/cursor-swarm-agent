@@ -1,0 +1,6 @@
+cd16b61a0b4dbb5e9b2f6f0f4fa0ae4f7b2196aa
+fix(platform): verify Win32 ABI and pre-injection state
+
+b0fcb03aed556484dd3ebf7c7afe8b690b078177
+feat(platform): harden Windows action layer
+
