@@ -1,0 +1,424 @@
+{
+  "entrypoints": {
+    "appimage-m1-legacy-01": {
+      "status": "PASS",
+      "m1Source": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/work/appimage/squashfs-root/resources/vendor/m1",
+      "cli": "skydive",
+      "mcp": "skydive-mcp",
+      "health": "0.2.1",
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "uniqueToolCount": 11,
+      "sessionClosed": true,
+      "mcpExit": {
+        "exitCode": 0,
+        "signalCode": null
+      },
+      "cleanExit": true
+    },
+    "appimage-m1-legacy-02": {
+      "status": "PASS",
+      "m1Source": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/work/appimage/squashfs-root/resources/vendor/m1",
+      "cli": "skydive",
+      "mcp": "skydive-mcp",
+      "health": "0.2.1",
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "uniqueToolCount": 11,
+      "sessionClosed": true,
+      "mcpExit": {
+        "exitCode": 0,
+        "signalCode": null
+      },
+      "cleanExit": true
+    },
+    "appimage-m1-new-01": {
+      "status": "PASS",
+      "m1Source": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/work/appimage/squashfs-root/resources/vendor/m1",
+      "cli": "wordspirit",
+      "mcp": "wordspirit-mcp",
+      "health": "0.2.1",
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "uniqueToolCount": 11,
+      "sessionClosed": true,
+      "mcpExit": {
+        "exitCode": 0,
+        "signalCode": null
+      },
+      "cleanExit": true
+    },
+    "appimage-m1-new-02": {
+      "status": "PASS",
+      "m1Source": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/work/appimage/squashfs-root/resources/vendor/m1",
+      "cli": "wordspirit",
+      "mcp": "wordspirit-mcp",
+      "health": "0.2.1",
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "uniqueToolCount": 11,
+      "sessionClosed": true,
+      "mcpExit": {
+        "exitCode": 0,
+        "signalCode": null
+      },
+      "cleanExit": true
+    }
+  },
+  "smoke": {
+    "independentOriginalAppImage": {
+      "status": "PASS",
+      "checks": 23,
+      "failedChecks": [],
+      "electronExit": {
+        "code": 0,
+        "signal": null
+      },
+      "timedOut": false,
+      "aliveM1Pids": [],
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "x11HotkeyDelivered": true
+    },
+    "independentInstrumentedXvfbUnpacked": {
+      "status": "PASS",
+      "checks": 23,
+      "failedChecks": [],
+      "electronExit": {
+        "code": 0,
+        "signal": null
+      },
+      "timedOut": false,
+      "aliveM1Pids": [],
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "x11HotkeyDelivered": true
+    },
+    "independentInstrumentedAppImage": {
+      "status": "PASS",
+      "checks": 23,
+      "failedChecks": [],
+      "electronExit": {
+        "code": 0,
+        "signal": null
+      },
+      "timedOut": false,
+      "aliveM1Pids": [],
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "x11HotkeyDelivered": true
+    },
+    "builderEvidence_xvfb-smoke-final": {
+      "status": "PASS",
+      "checks": 23,
+      "failedChecks": [],
+      "electronExit": {
+        "code": 0,
+        "signal": null
+      },
+      "timedOut": false,
+      "aliveM1Pids": [],
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "x11HotkeyDelivered": true
+    },
+    "builderEvidence_appimage-smoke-final": {
+      "status": "PASS",
+      "checks": 23,
+      "failedChecks": [],
+      "electronExit": {
+        "code": 0,
+        "signal": null
+      },
+      "timedOut": false,
+      "aliveM1Pids": [],
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "x11HotkeyDelivered": true
+    }
+  },
+  "tests": {
+    "appPlaywright": {
+      "expected": 31,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0
+    },
+    "desktopUnit": {
+      "tests": 26,
+      "pass": 26,
+      "fail": 0,
+      "skipped": 0,
+      "exitCode": 0
+    }
+  },
+  "xvfbSupervisorRestart": {
+    "status": "PASS",
+    "checks": {
+      "runsJsonAtUserDataRuns": true,
+      "runsJsonMode0600": true,
+      "firstAuditDirectoryDiffersFromStableState": true,
+      "newPerStartAuditDirectory": true,
+      "completedRunQuery200Done": true,
+      "sameRunId": true,
+      "recoveredTrue": true,
+      "resultExactlyOneFinal": true,
+      "persistenceHealthy": true,
+      "runsJsonRemainsSamePath": true
+    },
+    "runId": "run_U9XxhinkQdOn",
+    "runsFile": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/rounds/run-restart-xvfb/user-data/runs/runs.json",
+    "restored": {
+      "ok": true,
+      "runId": "run_U9XxhinkQdOn",
+      "sessionId": "ses_jyHDuWQYj-RP",
+      "status": "done",
+      "retained": true,
+      "persisted": true,
+      "recovered": true,
+      "interrupted": false,
+      "aborting": false,
+      "finalized": true,
+      "audio": {
+        "source": "wav-file",
+        "state": "released",
+        "released": true
+      },
+      "createdAt": 1797594745830,
+      "updatedAt": 1797594746177,
+      "startedAt": 1797594745830,
+      "finishedAt": 1797594746176,
+      "durationMs": 346,
+      "input": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/rounds/run-restart-xvfb/user-data/runtime/m1/demo.wav",
+      "wav": {
+        "durationMs": 2200,
+        "sampleRate": 16000,
+        "channels": 1
+      },
+      "abortReason": null,
+      "recovery": null,
+      "result": {
+        "sessionId": "ses_jyHDuWQYj-RP",
+        "runId": "run_U9XxhinkQdOn",
+        "status": "done",
+        "final": {
+          "turnId": null,
+          "listenId": "asr_mxsxhyzq",
+          "text": "删除下载目录里的演示文件",
+          "confidence": 0.95,
+          "isFinal": true,
+          "locale": "zh-CN",
+          "durationMs": 2200,
+          "partials": 7,
+          "segments": 1,
+          "source": "voice-streaming",
+          "sessionId": "ses_jyHDuWQYj-RP",
+          "seq": 10,
+          "at": 1797594745991
+        },
+        "exactlyOneFinal": true,
+        "finals": 1,
+        "partials": 7,
+        "partialTexts": [
+          "删除",
+          "删除下",
+          "删除下载",
+          "删除下载目录",
+          "删除下载目录里的",
+          "删除下载目录里的演",
+          "删除下载目录里的演示文"
+        ],
+        "proposals": [
+          {
+            "type": "file.delete",
+            "params": {
+              "path": "下载目录里的演示文件"
+            },
+            "risk": "high",
+            "destructive": true,
+            "openWorld": false,
+            "summary": "删除 下载目录里的演示文件",
+            "policy": {
+              "effect": "allow",
+              "requireConfirm": true,
+              "policy": "confirm-high-risk",
+              "priority": 700,
+              "actionType": "file.delete",
+              "risk": "high",
+              "role": "agent",
+              "reason": "matched",
+              "source": "backend/app/policy.py 默认策略（deny-audio-export / confirm-text-submit / confirm-high-risk / allow-default）"
+            },
+            "backend": null
+          }
+        ],
+        "policy": [
+          {
+            "effect": "allow",
+            "requireConfirm": true,
+            "policy": "confirm-high-risk",
+            "priority": 700,
+            "actionType": "file.delete",
+            "risk": "high",
+            "role": "agent",
+            "reason": "matched",
+            "source": "backend/app/policy.py 默认策略（deny-audio-export / confirm-text-submit / confirm-high-risk / allow-default）"
+          }
+        ],
+        "actions": [
+          {
+            "actionId": "act_qE403ezv8OK_",
+            "seq": 1,
+            "sessionId": "ses_jyHDuWQYj-RP",
+            "type": "file.delete",
+            "title": "删除文件",
+            "risk": "high",
+            "destructive": true,
+            "openWorld": false,
+            "summary": "删除 下载目录里的演示文件",
+            "params": {
+              "path": "下载目录里的演示文件",
+              "permanent": false
+            },
+            "status": "succeeded",
+            "result": {
+              "deleted": true,
+              "path": "下载目录里的演示文件",
+              "permanent": false
+            },
+            "error": null,
+            "createdAt": 1797594746077,
+            "startedAt": 1797594746125,
+            "finishedAt": 1797594746135
+          }
+        ],
+        "reply": "准备删除 下载目录里的演示文件，这是不可撤销操作，需要你确认。",
+        "aborted": false,
+        "abortReason": null,
+        "abortExtra": null,
+        "voiceStop": null,
+        "asr": {
+          "requested": "mock",
+          "active": "mock",
+          "fallback": false,
+          "reason": null,
+          "candidates": [],
+          "frontend": "none",
+          "glossary": "safe",
+          "glossaryAudits": []
+        },
+        "audio": {
+          "source": "wav-file",
+          "released": true
+        },
+        "feed": {
+          "mode": "streaming",
+          "frames": 110,
+          "bytes": null,
+          "durationMs": 2200,
+          "cancelled": false,
+          "frontend": "none",
+          "glossary": "safe"
+        },
+        "backend": null,
+        "auditHead": {
+          "seq": 16,
+          "hash": "b8afe6720281a26a10cab7ca5bdc4a063ebc6e649c240bb30ccaf7a074406323",
+          "readOnly": false,
+          "tampered": false,
+          "fileFailed": false
+        },
+        "auditVerify": {
+          "ok": true,
+          "count": 16,
+          "firstSeq": 1,
+          "lastSeq": 16,
+          "complete": true,
+          "head": "b8afe6720281a26a10cab7ca5bdc4a063ebc6e649c240bb30ccaf7a074406323",
+          "gaps": [],
+          "reason": null,
+          "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/rounds/run-restart-xvfb/user-data/runs/mxsxhvuf-w0n0c7/audit.jsonl",
+          "readOnly": false,
+          "tampered": false,
+          "fileFailed": false,
+          "mode": "file",
+          "verifiedEvents": 16,
+          "checkpoint": {
+            "seq": 16
+          },
+          "segments": [
+            {
+              "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/rounds/run-restart-xvfb/user-data/runs/mxsxhvuf-w0n0c7/audit.jsonl",
+              "count": 16,
+              "firstSeq": 1,
+              "lastSeq": 16,
+              "bytes": 10059
+            }
+          ]
+        },
+        "elapsedMs": 316,
+        "error": null,
+        "exportFile": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/rounds/run-restart-xvfb/user-data/runs/mxsxhvuf-w0n0c7/exports/ses_jyHDuWQYj-RP.json",
+        "exportMode": "background"
+      }
+    }
+  },
+  "m1": {
+    "integrated": 232,
+    "app": 232,
+    "desktop": 170,
+    "packaged": 170,
+    "appIdentical": 232,
+    "appMissing": 0,
+    "appExtra": 0,
+    "appChanged": 0,
+    "desktopIdentical": 163,
+    "desktopDifferences": 70,
+    "desktopChanged": 6,
+    "desktopMissing": 63,
+    "desktopExtra": 1,
+    "packagedIdenticalToDesktop": true,
+    "packagedVoiceStreamingDistFiles": 80,
+    "checks": {
+      "app_232_files": true,
+      "app_all_match_integrated": true,
+      "desktop_170_files": true,
+      "desktop_163_identical": true,
+      "desktop_70_differences": true,
+      "categories_59_4_7": true,
+      "manifest_all_hashes_reproduced": true,
+      "packaged_m1_exact_desktop_copy": true,
+      "critical_sources_present_integrated_app_and_required_runtime": true,
+      "critical_app_matches": true,
+      "critical_packaged_matches_desktop": true,
+      "voice_dist_80": true
+    }
+  }
+}

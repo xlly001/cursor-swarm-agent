@@ -1,0 +1,178 @@
+{
+  "schema": "wordspirit-desktop-independent-qa/v1",
+  "date": "2026-12-18",
+  "candidate": "/trae/shared/agv2_0ec865dcba09807984760bf35f190ed474a0e9a3/skydive/desktop-0.2.1",
+  "qaRoot": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa",
+  "overall": "PASS_WITH_TEST_HARNESS_CAVEAT",
+  "artifactAndFunctionalVerdict": "PASS",
+  "strictOriginalUnmodifiedSmokeGate": "FAIL",
+  "productBlockers": [],
+  "gateCaveats": [
+    "原始 smoke-controller 的临时 TCP blocker 使用 await new Promise(resolve => blocker.close(resolve))。当前 QA 环境中，HUD 在停止 M1 后的重连会接入该 blocker；server.close 等待已建立连接关闭，导致控制器停在 port error visible 后，不执行 retry/tray/result 写入，最终 180s 超时。",
+    "该现象在无注入解包 Xvfb 多轮出现，AppImage 早期轮次也出现一次；但无注入 AppImage 最终完整通过一次。它是可时序触发的测试器连接清理缺陷，不等同于 M1 端口占用判断或重试功能失败。",
+    "QA 仅在主进程运行时让该临时测试 server 在 close 时销毁自己接受的连接，未修改 AppImage、随包 M1 或产品源码。补充轮 Xvfb 解包和 AppImage 均完成原始 23 项断言，但不得标记为原始套件无干预复跑。"
+  ],
+  "checks": {
+    "artifactIdentity": {
+      "status": "PASS",
+      "bytes": 117232715,
+      "sha256": "cd5e4f26a0a0839c5be73daef3a60af08ec0c0deb647f61bbd3a0a7bf26aae48",
+      "sha256sums": "4/4 OK, exit 0",
+      "artifactEqualsArtifactTxt": true,
+      "buildInfoAndArtifactMatch": true,
+      "finalRecheckAfterTests": "4/4 OK",
+      "evidence": [
+        "logs/02-artifact-checksums.log",
+        "work/artifact-metadata-check.json",
+        "logs/34-final-candidate-recheck.log"
+      ]
+    },
+    "entrypointsAndMcp": {
+      "status": "PASS",
+      "rounds": "new 01/02 + legacy 01/02, directly using AppImage-extracted resources/vendor/m1; four additional QA-source rounds also passed",
+      "health": "0.2.1 in all rounds",
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "tools": "11 listed, 11 unique in every round",
+      "legacyFallback": "new wordspirit.mjs and wordspirit-mcp.mjs removed only in QA legacy copy; skydive and skydive-mcp selected",
+      "cleanup": "MCP child exit 0; supervisor stopped; M1 PID gone; health unreachable after stop",
+      "evidence": [
+        "rounds/appimage-m1-new-01/result.json",
+        "rounds/appimage-m1-new-02/result.json",
+        "rounds/appimage-m1-legacy-01/result.json",
+        "rounds/appimage-m1-legacy-02/result.json",
+        "logs/33-appimage-m1-new-01.log",
+        "logs/33-appimage-m1-new-02.log",
+        "logs/33-appimage-m1-legacy-01.log",
+        "logs/33-appimage-m1-legacy-02.log"
+      ]
+    },
+    "bundledM1": {
+      "status": "PASS",
+      "integratedReference": "fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201 with candidate patch; patch does not modify m1/",
+      "appVendor": "232/232 byte-identical, 0 missing/extra/changed",
+      "desktopVendor": "170 files, 163 identical, 70 differences = 59 excluded tests + 4 excluded offline evaluation scripts + 7 desktop-specific",
+      "candidateManifest": "all difference paths, statuses and SHA-256 values reproduced",
+      "appImageVendor": "170/170 files byte-identical to desktop vendor; 80 voice-streaming/dist files",
+      "criticalSources": "RunStore, recovery audit, R-12/session confirmation, ASR runtime/config and Paraformer/glossary sources present in integrated/App and required runtime copies",
+      "desktopSpecificReview": "Only src/server.mjs health version and node-bridge/src/mcp.mjs serverInfo are runtime code changes; other five are docs/path/helper differences",
+      "evidence": [
+        "work/m1-comparison.json",
+        "logs/09b-m1-comparison-corrected.log",
+        "logs/28-desktop-specific-diffs.diff",
+        "logs/32-patch-scope-and-integrated-m1.log"
+      ]
+    },
+    "runsPersistenceAndRestart": {
+      "status": "PASS",
+      "runsFile": "<userData>/runs/runs.json",
+      "mode": "0600",
+      "auditDirectories": "different per supervisor start; stable run-state path outside those directories",
+      "xvfbSupervisorRestart": "completed WAV run remained GET /runs/:runId status=done, recovered=true, same runId and exactlyOneFinal=true after supervisor stop/start under Xvfb :131",
+      "scopeLimit": "This is real M1Supervisor restart under Xvfb, not full Electron application quit/relaunch or kill-9 recovery",
+      "evidence": [
+        "rounds/run-restart-xvfb/result.json",
+        "logs/37-run-restart-xvfb.log",
+        "rounds/run-restart/result.json",
+        "logs/13-run-restart.log"
+      ]
+    },
+    "sourcePatch": {
+      "status": "PASS",
+      "base": "fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201",
+      "method": "git archive into empty QA directory, init clean Git baseline, git apply --check --verbose",
+      "exitCode": 0,
+      "appliedForSubsequentSourceChecks": true,
+      "patchSha256": "d7ff52a73f2bae95b2b48d5c2183a62e20359b6ee3e6272cde558d717c9e2aad",
+      "evidence": [
+        "logs/04-patch-apply-check.log",
+        "logs/04-git-apply-check.stderr",
+        "logs/07-patched-source-versions-runstate.log"
+      ]
+    },
+    "desktopUnit": {
+      "status": "PASS",
+      "tests": 26,
+      "pass": 26,
+      "fail": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "evidence": [
+        "logs/11-desktop-unit.tap",
+        "logs/11-desktop-unit-summary.log"
+      ]
+    },
+    "appPlaywright": {
+      "status": "PASS",
+      "expected": 31,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0,
+      "exitCode": 0,
+      "evidence": [
+        "logs/16-app-playwright.log",
+        "evidence/app-playwright-e2e.json"
+      ]
+    },
+    "xvfbSmoke": {
+      "status": "PASS_WITH_CAVEAT",
+      "builderEvidenceSpotCheck": "candidate evidence/xvfb-smoke-final: 23/23, exit 0, timedOut=false, alive M1=0",
+      "independentInstrumentedRerun": "23/23, launcher exit 0, Electron exit 0, timedOut=false, alive M1=0; QA runtime blocker-close shim only",
+      "independentOriginalRerun": "NOT_STABLE: repeated blocker-close timeout; final unmodified unpacked run archived as failure",
+      "evidence": [
+        "rounds/instrumented/xvfb-unpacked/result.json",
+        "rounds/instrumented/xvfb-unpacked/qa-smoke-inspection.json",
+        "logs/xvfb-unpacked-inspect-injection.json",
+        "work/harness-errors/unpacked-unmodified-race/output/electron-main.log",
+        "work/harness-errors/smoke-attempt-1",
+        "work/harness-errors/smoke-attempt-2",
+        "work/harness-errors/smoke-attempt-4-local-tmp"
+      ]
+    },
+    "appImageBodySmoke": {
+      "status": "PASS",
+      "independentOriginalRerun": "23/23, launcher exit 0, Electron exit 0, timedOut=false, alive M1=0, x11HotkeyDelivered=true, MCP 11 tools",
+      "runMode": "APPIMAGE_EXTRACT_AND_RUN=1; not direct FUSE",
+      "instrumentedRerunAlsoPassed": true,
+      "evidence": [
+        "rounds/unmodified-appimage/result.json",
+        "rounds/unmodified-appimage/exit-cleanup.json",
+        "logs/31-unmodified-appimage-console.log",
+        "rounds/instrumented/appimage-body/result.json"
+      ]
+    },
+    "packagedSourceConsistency": {
+      "status": "PASS",
+      "details": "asar main/smoke-controller and 18 HUD files byte-match QA candidate source. package name/version/main match; description differs only by electron-builder punctuation trimming.",
+      "evidence": [
+        "logs/29b-asar-source-comparison-corrected.json"
+      ]
+    },
+    "residualProcesses": {
+      "status": "PASS",
+      "details": "No QA Electron/M1 smoke processes or Xvfb :121-:131 sockets remained at final scan; four AppImage MCP round child exits were 0.",
+      "evidence": [
+        "logs/35-final-residual-scan.log"
+      ]
+    }
+  },
+  "notTested": [
+    "Windows/macOS packages and behavior",
+    "AppImage direct FUSE execution (/dev/fuse and libfuse.so.2 unavailable); only extract-and-run/extracted modes",
+    "Wayland and non-Xvfb desktop shells, real tray residence/click and global shortcut conflicts",
+    "System-level desktop installation, upgrade, uninstall and rollback",
+    "Auto-update, update signature enforcement and rollback",
+    "Real external MCP hosts; only independent stdio JSON-RPC probe",
+    "Full Electron application quit/relaunch run-query, kill-9 interrupted-run recovery and cross-restart audit continuity",
+    "Real ASR/Paraformer/Whisper/microphone, real LLM and real desktop actions; WAV path used deterministic mocks",
+    "Android/iOS and unrelated full-repository suites"
+  ],
+  "candidateMutation": {
+    "appImageOrDeliveryFilesModified": false,
+    "repackaged": false,
+    "finalSha256SumsRechecked": "4/4 OK",
+    "note": "An accidental npm ci created node_modules in the shared older app snapshot; it was moved intact to the QA working copy and the shared app/node_modules path was removed. No source or package-lock was changed there."
+  }
+}
