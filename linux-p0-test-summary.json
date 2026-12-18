@@ -1,0 +1,120 @@
+{
+  "generatedAt": "2026-12-18T14:18:30.413750+00:00",
+  "baseline": {
+    "commit": "fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201",
+    "sourcePatchSha256": "c6b85b73dcbdb7b5b8209335b92f5e81dd5df8117522d2e5032695ac368426d4",
+    "sourcePatchBytes": 711531
+  },
+  "linuxEnvironment": {
+    "display": ":99 X11/XFCE",
+    "audio": "isolated PulseAudio null sink ws_null -> remapped source ws_mic; ALSA pulse plugin for Chromium",
+    "electron": "38.2.0",
+    "node": "22.23.4",
+    "paraformer": "f36a0433bcf096bd6d6f11b80a3ac8bed110bdca632fe0d731df8d1a84475945"
+  },
+  "paraformer20": {
+    "total": 20,
+    "passed": 20,
+    "failed": 0,
+    "successRate": 1,
+    "runsCreated": 20,
+    "sessionsAudited": 20,
+    "listeningAudited": 20,
+    "asrFinals": 20,
+    "paraformerFinals": 20,
+    "engineCounts": {
+      "paraformer-local": 20
+    }
+  },
+  "mockPcm20": {
+    "total": 20,
+    "passed": 20,
+    "failed": 0,
+    "successRate": 1,
+    "runsCreated": 20,
+    "sessionsAudited": 20,
+    "listeningAudited": 20,
+    "asrFinals": 20,
+    "paraformerFinals": 0,
+    "engineCounts": {
+      "mock": 20
+    }
+  },
+  "desktopUnit": {
+    "tests": 35,
+    "pass": 35,
+    "fail": 0,
+    "skipped": 0,
+    "log": "evidence/desktop-unit-final2.log"
+  },
+  "m1Core": {
+    "tests": 224,
+    "pass": 224,
+    "fail": 0,
+    "skipped": 0
+  },
+  "m1Bridge": {
+    "tests": 44,
+    "pass": 44,
+    "fail": 0,
+    "skipped": 0
+  },
+  "appM1Core": {
+    "tests": 224,
+    "pass": 224,
+    "fail": 0,
+    "skipped": 0
+  },
+  "playwright": {
+    "passed": 31,
+    "failed": 0,
+    "suites": "hud 20 + live 6 + manual-fix 5",
+    "liveFinalRerun": "6/6 after final race guards"
+  },
+  "desktopSmoke": {
+    "status": "PASS",
+    "checks": 23,
+    "failures": 0
+  },
+  "intermediateFailures": {
+    "paraformerFirstSequence": "1/2 initial then stopped; missing terminal UI completion for no-tool runs; fixed by x.run.complete",
+    "paraformerSecondSequence": "12/15 before aborting test; late result/runId and stale getUserMedia races plus test cleanup creating extra runs; fixed and retained under mic20-paraformer-fixed/",
+    "paraformerThirdSequence": "3/5 due to 750ms global debounce swallowing legitimate next start; restored to 250ms and retained under paraformer-smoke3/",
+    "note": "These were real failures during development; only final2 is the final-code 20-run acceptance. No failed directory was deleted."
+  },
+  "notTested": [
+    "Windows/macOS hotkey, microphone, permissions, installer and rollback",
+    "real physical microphone/ALSA hardware",
+    "GNOME/KDE Wayland and other X11 trays",
+    "AppImage rebuild/FUSE direct launch, system install/upgrade/uninstall",
+    "auto-update/signing/notarization",
+    "real LLM and real desktop action execution",
+    "20 distinct utterances / ASR accuracy benchmark; same verified WAV repeated 20 times",
+    "long soak, memory leak, kill -9 recovery, concurrent instances"
+  ],
+  "artifactHash": null,
+  "independentAudit20": {
+    "file": "/home/trae/.config/WordSpirit/runs/mxt2gb0y-7pw0pz/audit.jsonl",
+    "bytes": 104735,
+    "ok": true,
+    "count": 180,
+    "firstSeq": 1,
+    "lastSeq": 180,
+    "head": "411ce515c30ea6fb1781c216beecc3c0b53504298b6920671b309590f1c5e60e",
+    "sessions": 20,
+    "errors": [],
+    "errorCount": 0
+  },
+  "appUnit": {
+    "tests": 6,
+    "pass": 6,
+    "fail": 0
+  },
+  "patch": {
+    "bytes": 137841,
+    "sha256": "955753c7be8de1e48d12c755428661b9797e2eeaf78eff046db629b0e0cdfa8c",
+    "files": 30,
+    "appliesTo": "source-changes.patch result on fcf538f5",
+    "gitApplyCheck": "PASS"
+  }
+}

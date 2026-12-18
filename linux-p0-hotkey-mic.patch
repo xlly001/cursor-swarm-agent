@@ -1,0 +1,3229 @@
+diff --git a/app/vendor/m1-src/src/pcm-source.mjs b/app/vendor/m1-src/src/pcm-source.mjs
+new file mode 100644
+index 0000000..484fe3d
+--- /dev/null
++++ b/app/vendor/m1-src/src/pcm-source.mjs
+@@ -0,0 +1,117 @@
++/**
++ * WebSocket PCM 麦克风音频源。
++ *
++ * 与 WavFileSource 实现同一组 onFrame/onEnded/onDeviceLost 契约；浏览器已经
++ * 完成采集、回声消除和重采样，这里只接受 16kHz/mono/PCM16LE。`end()` 是正常
++ * 停止：flush 半帧并触发 provider.stop()，让 VAD 产出 final；`close()` 则用于
++ * abort/清理，不再触发 ended。
++ */
++
++import { createRequire } from 'node:module';
++
++const requireVendor = createRequire(import.meta.url);
++const { PcmFramer } = requireVendor('../vendor/voice-streaming/dist/framing.js');
++
++export class PcmAudioSource {
++  constructor({ sampleRate = 16000, channels = 1, maxBytes = 32 * 1024 * 1024 } = {}) {
++    this.kind = 'microphone';
++    this.sampleRate = sampleRate;
++    this.channels = channels;
++    this.maxBytes = maxBytes;
++    this.bytes = 0;
++    this.chunks = 0;
++    this.finishRequested = false;
++    this.closed = false;
++    this.listening = false;
++    this.pendingPcm = [];
++    this.pendingBytes = 0;
++    this.maxPreRollBytes = 8 * 1024 * 1024;
++    this.framer = new PcmFramer({ targetSampleRate: sampleRate, frameMs: 20 });
++    this.frameHandlers = new Set();
++    this.endedHandlers = new Set();
++    this.lostHandlers = new Set();
++  }
++
++  async open() {
++    this.closed = false;
++  }
++
++  markListening() {
++    if (this.closed) return;
++    this.listening = true;
++    const queued = this.pendingPcm;
++    this.pendingPcm = [];
++    this.pendingBytes = 0;
++    for (const buffer of queued) this.decodeAndEmit(buffer);
++    if (this.finishRequested) this.end();
++  }
++
++  decodeAndEmit(buffer) {
++    const samples = new Int16Array(buffer.buffer, buffer.byteOffset, buffer.length / 2);
++    const frames = this.framer.push({ samples, sampleRate: this.sampleRate, channels: this.channels });
++    for (const frame of frames) this.emitFrame(frame);
++  }
++
++  push(buffer) {
++    if (this.closed || this.finishRequested) return { accepted: false, reason: 'not_open' };
++    if (!Buffer.isBuffer(buffer) || buffer.length === 0 || buffer.length % 2 !== 0) {
++      return { accepted: false, reason: 'invalid_pcm' };
++    }
++    if (this.bytes + buffer.length > this.maxBytes) {
++      return { accepted: false, reason: 'pcm_limit_exceeded', bytes: this.bytes };
++    }
++    this.bytes += buffer.length;
++    this.chunks += 1;
++    if (!this.listening) {
++      this.pendingPcm.push(Buffer.from(buffer));
++      this.pendingBytes += buffer.length;
++      if (this.pendingBytes > this.maxPreRollBytes) {
++        return { accepted: false, reason: 'preroll_limit_exceeded', bytes: this.bytes };
++      }
++      return { accepted: true, buffered: true, bytes: this.bytes };
++    }
++    this.decodeAndEmit(buffer);
++    return { accepted: true, bytes: this.bytes };
++  }
++
++  end() {
++    if (this.finishRequested || this.closed) return false;
++    this.finishRequested = true;
++    if (!this.listening) return true; // markListening() flushes after provider start.
++    const tail = this.framer.flush();
++    if (tail) this.emitFrame(tail);
++    // ended 回调同步调用 provider.stop()，但 stop 的实际收尾是异步的。
++    for (const handler of this.endedHandlers) {
++      try { handler(); } catch { /* provider 已关闭 */ }
++    }
++    return true;
++  }
++
++  async close() {
++    this.closed = true;
++    this.frameHandlers.clear();
++    this.endedHandlers.clear();
++    this.lostHandlers.clear();
++  }
++
++  onFrame(handler) {
++    this.frameHandlers.add(handler);
++    return () => this.frameHandlers.delete(handler);
++  }
++
++  onEnded(handler) {
++    this.endedHandlers.add(handler);
++    return () => this.endedHandlers.delete(handler);
++  }
++
++  onDeviceLost(handler) {
++    this.lostHandlers.add(handler);
++    return () => this.lostHandlers.delete(handler);
++  }
++
++  emitFrame(frame) {
++    for (const handler of this.frameHandlers) {
++      try { handler(frame); } catch { /* 单个订阅者异常不影响采集 */ }
++    }
++  }
++}
+diff --git a/app/vendor/m1-src/src/runner.mjs b/app/vendor/m1-src/src/runner.mjs
+index 3643460..70f92a2 100644
+--- a/app/vendor/m1-src/src/runner.mjs
++++ b/app/vendor/m1-src/src/runner.mjs
+@@ -120,6 +120,8 @@ export async function runSession({
+   session,
+   pcm,
+   input = null,
++  audioSource: suppliedAudioSource = null,
++  inputKind = null,
+   asrMode = 'mock',
+   sampleRate = 16000,
+   channels = 1,
+@@ -160,8 +162,8 @@ export async function runSession({
+     throw new Error(`不支持的 ASR 模式：${asrMode}`);
+   }
+   const streamingAsr = asrMode !== 'mock';
+-  if (asrMode === 'mock' && (!Buffer.isBuffer(pcm) || pcm.length === 0)) throw new Error('PCM 不能为空');
+-  if (streamingAsr && !input) throw new Error(`${asrMode} 模式需要 input WAV 路径`);
++  if (asrMode === 'mock' && !suppliedAudioSource && (!Buffer.isBuffer(pcm) || pcm.length === 0)) throw new Error('PCM 不能为空');
++  if (streamingAsr && !input && !suppliedAudioSource) throw new Error(`${asrMode} 模式需要 input WAV 路径或实时 PCM 音频源`);
+ 
+   const startedAt = Date.now();
+   const notifications = [];
+@@ -410,6 +412,7 @@ export async function runSession({
+ 
+     const rawFinals = [];
+     let providerError = null;
++    let capturedSourceBytes = null;
+     const offEvents = provider.on((event) => {
+       if (event.type === 'partial') {
+         const transcript = event.transcript;
+@@ -514,11 +517,14 @@ export async function runSession({
+     feedController.signal.addEventListener('abort', onAbort, { once: true });
+ 
+     try {
+-      const source = new WavFileSource({ path: input, realtime: pace === 'realtime' });
++      const source = suppliedAudioSource && typeof suppliedAudioSource.open === 'function'
++        ? suppliedAudioSource
++        : new WavFileSource({ path: input, realtime: pace === 'realtime' });
+       audioSource = source;
+       audioReleased = false;
+       reportAudio('open');
+       await provider.start({ source, locale: 'zh-CN', signal: feedController.signal });
++      if (inputKind === 'microphone' && typeof source.markListening === 'function') source.markListening();
+       await closed;
+     } catch (err) {
+       if (!aborted) throw err;
+@@ -529,6 +535,7 @@ export async function runSession({
+     }
+ 
+     const summary = await provider.stop();
++    capturedSourceBytes = inputKind === 'microphone' && audioSource ? audioSource.bytes ?? null : null;
+     cancelStreaming = null;
+     // provider 的 stop/cancel 已经释放过一次；这里再兜底关一次（close 幂等），
+     // 保证运行结束时音频源一定处于释放状态，而不是“已通知取消”。
+@@ -577,9 +584,9 @@ export async function runSession({
+       fallback: engineSelection?.fallback ?? false
+     }, { sessionId: session.id });
+     feedResult = {
+-      mode: 'streaming',
++      mode: inputKind === 'microphone' ? 'microphone-pcm' : 'streaming',
+       frames: summary.stats?.framesIn ?? null,
+-      bytes: summary.stats?.bytesIn ?? null,
++      bytes: capturedSourceBytes,
+       durationMs: summary.durationMs,
+       cancelled: false,
+       frontend: resolvedAsr.frontend,
+@@ -786,7 +793,8 @@ export async function runSession({
+       glossaryAudits
+     },
+     audio: {
+-      source: streamingAsr ? 'wav-file' : 'inline-pcm',
++      source: streamingAsr ? (inputKind === 'microphone' ? 'microphone-pcm' : 'wav-file') : 'inline-pcm',
++      bytes: inputKind === 'microphone' ? feedResult?.bytes ?? null : null,
+       released: audioReleased
+     },
+     feed: feedResult,
+diff --git a/app/vendor/m1-src/src/server.mjs b/app/vendor/m1-src/src/server.mjs
+index 755f148..c1304a0 100644
+--- a/app/vendor/m1-src/src/server.mjs
++++ b/app/vendor/m1-src/src/server.mjs
+@@ -24,6 +24,7 @@ import { BridgeService } from '../vendor/node-bridge/src/service.mjs';
+ import { newId, readJsonBody } from '../vendor/node-bridge/src/util.mjs';
+ import { readWav } from './wav.mjs';
+ import { runSession } from './runner.mjs';
++import { PcmAudioSource } from './pcm-source.mjs';
+ import { classifyConfirmation } from './phrase.mjs';
+ import { AuditFileIndex, verifyAuditFile, listAuditSegments, readAuditEvents } from './audit-file.mjs';
+ import { buildSessionExport, createExportWriter } from './exporter.mjs';
+@@ -497,14 +498,39 @@ export function createM1Server(options = {}) {
+       err.statusCode = 400;
+       throw err;
+     }
+-    const input = resolve(String(body.input ?? 'demo.wav'));
+-    let wav;
+-    try {
+-      wav = readWav(input);
+-    } catch (err) {
+-      err.statusCode = 422;
++    const inputKind = body.source === 'microphone' || body.source === 'pcm'
++      ? 'microphone'
++      : body.source === 'wav' || body.source === undefined
++        ? 'wav'
++        : null;
++    if (!inputKind) {
++      const err = new Error('source 只能是 wav/microphone');
++      err.statusCode = 400;
++      throw err;
++    }
++    if (inputKind === 'microphone' && body.transport !== 'websocket') {
++      const err = new Error('实时麦克风 PCM 必须通过已绑定 run 的 WebSocket 发送');
++      err.statusCode = 400;
++      throw err;
++    }
++    if (inputKind === 'microphone' && asrConfig.mode === 'mock') {
++      const err = new Error('实时麦克风请使用 asr=streaming/paraformer，而不是需要整段 PCM 的 mock');
++      err.statusCode = 400;
+       throw err;
+     }
++    const input = inputKind === 'wav' ? resolve(String(body.input ?? 'demo.wav')) : null;
++    let wav = { durationMs: 0, sampleRate: 16000, channels: 1, pcm: Buffer.alloc(0) };
++    if (inputKind === 'wav') {
++      try {
++        wav = readWav(input);
++      } catch (err) {
++        err.statusCode = 422;
++        throw err;
++      }
++    }
++    const audioSource = inputKind === 'microphone'
++      ? new PcmAudioSource({ sampleRate: 16000, channels: 1 })
++      : null;
+     const approval = body.approval ?? 'pending';
+     if (!['approve', 'deny', 'pending'].includes(approval)) {
+       const err = new Error('approval 只能是 approve/deny/pending');
+@@ -528,6 +554,8 @@ export function createM1Server(options = {}) {
+       startedAt: Date.now(),
+       finishedAt: null,
+       input,
++      inputKind,
++      audioSource,
+       wav: { durationMs: wav.durationMs, sampleRate: wav.sampleRate, channels: wav.channels },
+       durationMs: null,
+       events: [],
+@@ -577,8 +605,9 @@ export function createM1Server(options = {}) {
+       runId: run.runId,
+       startedAt: run.startedAt,
+       input,
++      inputKind,
+       wav: run.wav,
+-      asrMode: body.asr === 'mock' ? 'mock' : 'streaming',
++      asrMode: asrConfig.mode,
+       approval
+     }, { sessionId: session.id });
+ 
+@@ -600,6 +629,8 @@ export function createM1Server(options = {}) {
+       session,
+       pcm: wav.pcm,
+       input,
++      audioSource,
++      inputKind,
+       asrMode: asrConfig.mode,
+       asrConfig,
+       sampleRate: wav.sampleRate,
+@@ -677,7 +708,7 @@ export function createM1Server(options = {}) {
+       });
+ 
+     run.promise = promise;
+-    return { runId: run.runId, sessionId: session.id, status: run.status, input, wav: run.wav };
++    return { runId: run.runId, sessionId: session.id, status: run.status, input, source: inputKind, wav: run.wav };
+   }
+ 
+   function respondConfirmation(body = {}, sessionId = null) {
+@@ -1377,8 +1408,8 @@ export function createM1Server(options = {}) {
+       conn.sendJson({
+         type: 'ready',
+         server: 'skydive-m1',
+-        audio: { format: 'pcm16le', sampleRate: 16000, channels: 1, transport: 'http-wav' },
+-        hints: ['listen', 'confirm', 'abort', 'subscribe']
++        audio: { format: 'pcm16le', sampleRate: 16000, channels: 1, transport: 'websocket-binary-or-http-wav' },
++        hints: ['listen', 'audio.finish', 'confirm', 'abort', 'subscribe']
+       });
+ 
+       function releaseSlot() {
+@@ -1423,7 +1454,22 @@ export function createM1Server(options = {}) {
+ 
+       conn.on('message', async (data, isBinary) => {
+         if (isBinary) {
+-          conn.sendJson({ type: 'error', error: 'binary_audio_not_enabled', hint: 'M1 的 WAV 喂入由 POST /listen 或 WS listen 驱动' });
++          const run = state.runId ? runs.get(state.runId) : null;
++          if (!run || run.inputKind !== 'microphone' || run.status !== 'running' || run.finalized) {
++            conn.sendJson({ type: 'error', error: 'audio_not_accepting', hint: '先在同一 WS 连接启动 source=microphone 的 listen' });
++            return;
++          }
++          if (data.length % 2 !== 0) {
++            conn.sendJson({ type: 'error', error: 'invalid_pcm', hint: 'PCM16LE 字节数必须为偶数' });
++            return;
++          }
++          const result = run.audioSource.push(data);
++          if (!result.accepted) {
++            conn.sendJson({ type: 'error', error: result.reason || 'pcm_rejected', runId: run.runId });
++            if (result.reason === 'pcm_limit_exceeded' || result.reason === 'preroll_limit_exceeded') run.abort('audio_limit_exceeded');
++            return;
++          }
++          run.audioBytes = result.bytes;
+           return;
+         }
+         let msg;
+@@ -1435,7 +1481,18 @@ export function createM1Server(options = {}) {
+         }
+         try {
+           if (msg.type === 'listen') {
+-            const started = startRun({ ...msg, input: msg.input ?? 'demo.wav' });
++            if (state.runId) {
++              const active = runs.get(state.runId);
++              if (active?.status === 'running' && !active.finalized) {
++                conn.sendJson({ type: 'error', error: 'run_already_active', runId: active.runId, sessionId: active.sessionId });
++                return;
++              }
++            }
++            const started = startRun({
++              ...msg,
++              input: msg.input ?? 'demo.wav',
++              transport: 'websocket'
++            });
+             state.runId = started.runId;
+             const run = runs.get(started.runId);
+             const initial = new Set(run?.events ?? []);
+@@ -1449,6 +1506,36 @@ export function createM1Server(options = {}) {
+             conn.sendJson({ type: 'started', ...started });
+             return;
+           }
++          if (msg.type === 'audio.finish') {
++            const run = state.runId ? runs.get(state.runId) : null;
++            if (!run || run.inputKind !== 'microphone') {
++              conn.sendJson({ type: 'error', error: 'audio_finish_without_microphone_run' });
++              return;
++            }
++            if (typeof msg.sessionId === 'string' && msg.sessionId !== run.sessionId) {
++              conn.sendJson({ type: 'error', error: 'cross_session_denied' });
++              return;
++            }
++            if (typeof msg.runId === 'string' && msg.runId !== run.runId) {
++              conn.sendJson({ type: 'error', error: 'run_mismatch' });
++              return;
++            }
++            if (run.status !== 'running' || run.finalized) {
++              conn.sendJson({ type: 'audio.finished', accepted: false, reason: 'run_finished', runId: run.runId });
++              return;
++            }
++            const accepted = run.audioSource?.end?.() === true;
++            if (accepted) {
++              service.audit.append('asr.audio_finish', {
++                runId: run.runId,
++                bytes: run.audioSource?.bytes ?? 0,
++                chunks: run.audioSource?.chunks ?? 0,
++                reason: typeof msg.reason === 'string' ? msg.reason.slice(0, 40) : 'user'
++              }, { sessionId: run.sessionId });
++            }
++            conn.sendJson({ type: 'audio.finished', accepted, runId: run.runId, bytes: run.audioSource?.bytes ?? 0 });
++            return;
++          }
+           if (msg.type === 'confirm') {
+             if (typeof msg.confirmId !== 'string' || msg.confirmId.length === 0) {
+               conn.sendJson({ type: 'error', error: 'invalid_body', code: -32602 });
+diff --git a/app/web/index.html b/app/web/index.html
+index 320023f..ee7a25a 100644
+--- a/app/web/index.html
++++ b/app/web/index.html
+@@ -434,6 +434,7 @@
+     <script src="js/live-i18n.js"></script>
+     <script src="js/scenarios.js"></script>
+     <script src="js/audio-level.js"></script>
++    <script src="js/mic-capture.js"></script>
+     <script src="js/hud.js"></script>
+     <script src="js/panel.js"></script>
+     <script src="js/bridge.js"></script>
+diff --git a/app/web/js/app.js b/app/web/js/app.js
+index 1d44ea7..16947da 100644
+--- a/app/web/js/app.js
++++ b/app/web/js/app.js
+@@ -121,6 +121,13 @@
+     this.live = null;
+     this.liveConfig = null;
+     this.liveStatus = 'off';
++    this.micCapture = null;
++    this.micState = 'idle';
++    this.micError = null;
++    this.micDevice = null;
++    this.micPcmBytes = 0;
++    this.micRequestSeq = 0;
++    this.lastHotkeyUiAt = 0;
+     this.auditSummary = null;
+     this.el = {};
+   }
+@@ -168,8 +175,8 @@
+     this.panel.mount();
+ 
+     this.bridge = VA.createBridge();
+-    this.bridge.onHotkey(function () {
+-      self.handleHotkey();
++    this.bridge.onHotkey(function (payload) {
++      self.handleHotkey({ source: 'global', sequence: payload && payload.sequence });
+     });
+     this.bridge.onStop(function () {
+       if (self.isRunning()) self.stop('hotkey');
+@@ -294,7 +301,11 @@
+       if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+       if (self.matchesHotkey(event)) {
+         event.preventDefault();
+-        self.handleHotkey();
++        global.__wordspiritHotkeyKeydowns = (global.__wordspiritHotkeyKeydowns || 0) + 1;
++        global.__p0HotkeyKeydowns = global.__wordspiritHotkeyKeydowns;
++        // Electron also receives the global accelerator. The main process sends
++        // a dedicated IPC toggle; swallowing the DOM copy avoids double toggling.
++        if (self.bridge.kind !== 'electron') self.handleHotkey({ source: 'local' });
+         return;
+       }
+       if (event.key === 'Escape') {
+@@ -340,8 +351,21 @@
+     return this.phase === 'listening' || this.phase === 'executing';
+   };
+ 
+-  App.prototype.handleHotkey = function () {
+-    this.log('log.hotkey');
++  App.prototype.handleHotkey = function (event) {
++    var now = Date.now();
++    var source = event && event.source ? event.source : 'unknown';
++    if (source !== 'global' && now - this.lastHotkeyUiAt < 250) return { accepted: false, duplicate: true };
++    if (source === 'global' && event.sequence != null && event.sequence === this.lastHotkeySequence) {
++      return { accepted: false, duplicate: true };
++    }
++    this.lastHotkeyUiAt = now;
++    if (source === 'global') this.lastHotkeySequence = event.sequence;
++    this.log('log.hotkey', { source: source, sequence: event && event.sequence });
++    if (this.phase === 'listening' && this.variant === 'understand') {
++      // ASR final has been delivered; M1 is planning/executing. A repeated
++      // hotkey must not abort an already-finished capture or start a second run.
++      return { accepted: false, reason: 'finalizing' };
++    }
+     if (this.isRunning()) {
+       this.stop('hotkey');
+       return;
+@@ -722,10 +746,21 @@
+     if (!this.isRunning()) return;
+ 
+     var stopReason = reason === 'hotkey' ? 'hotkey' : reason === 'capture' ? 'capture' : 'user';
++    if (this.micCapture && this.phase === 'listening' && this.variant === 'listening' && reason !== 'capture') {
++      // Normal stop: flush VAD and allow exactly one final, then plan/confirm.
++      this.variant = 'understand';
++      VA.audio.stop();
++      this.stopElapsed();
++      this.log('log.listenFinish');
++      this.render();
++      void this.stopMicrophone(true);
++      return;
++    }
++
++    void this.stopMicrophone(false);
+     if (this.host.session || this.host.plan || this.liveEnabled()) {
+       this.bridge.sendFrame('session.stop', { reason: stopReason });
+     }
+-
+     this.runId += 1;
+     this.completed = this.phase === 'executing' ? Math.max(0, this.stepIndex) : 0;
+     this.clearTimers();
+@@ -794,6 +829,7 @@
+   App.prototype.close = function () {
+     this.runId += 1;
+     this.clearTimers();
++    void this.stopMicrophone(false);
+     VA.audio.stop();
+     this.stopElapsed();
+     if (this.mockApp) this.mockApp.abort();
+@@ -1311,6 +1347,14 @@
+       saferMode: this.saferMode,
+       result: this.lastResult,
+       live: !!(this.live && this.live.status === 'online'),
++      microphone: {
++        state: this.micState,
++        error: this.micError,
++        deviceId: this.micDevice && this.micDevice.deviceId || null,
++        label: this.micDevice && this.micDevice.label || '',
++        sampleRate: this.micDevice && this.micDevice.sampleRate || null,
++        bytes: this.micPcmBytes
++      },
+       link: this.live ? this.live.getState() : null,
+       audit: this.auditSummary
+     };
+@@ -1484,6 +1528,7 @@
+         this.confidence = typeof payload.confidence === 'number' ? payload.confidence : this.confidence;
+         this.phase = 'listening';
+         this.variant = 'understand';
++        void this.stopMicrophone(true);
+         VA.audio.stop();
+         this.log('log.final', { text: this.transcript });
+         this.render();
+@@ -1509,6 +1554,9 @@
+       case 'action.result':
+         this.applyHostResult(payload);
+         break;
++      case 'x.run.complete':
++        this.applyRunComplete(payload);
++        break;
+       case 'error':
+         this.fail(this.mapHostError(payload.code));
+         break;
+@@ -1555,6 +1603,7 @@
+     this.saferMode = false;
+     this.intent = null;
+     this.capture.override = false;
++    this.micError = null;
+     this.host = blankHost();
+     this.host.mode = 'skl2';
+     this.host.session = session;
+@@ -1691,6 +1740,28 @@
+     this.render();
+   };
+ 
++  App.prototype.applyRunComplete = function (payload) {
++    var status = payload && payload.status;
++    this.runId += 1;
++    this.clearTimers();
++    void this.stopMicrophone(false);
++    VA.audio.stop();
++    this.stopElapsed();
++    this.host.approval = null;
++    this.capture.override = false;
++    this.haltedReason = null;
++    this.error = null;
++    this.phase = 'idle';
++    this.variant = 'idle';
++    this.stepIndex = this.steps.length;
++    this.completed = this.steps.length;
++    if (payload && payload.finalText) this.transcript = payload.finalText;
++    this.lastResult = (payload && payload.reply) || this.transcript || null;
++    this.log(status === 'done' ? 'log.done' : 'log.cancel');
++    this.render();
++    if (this.lastResult) this.toast(this.lastResult, status === 'done' ? 'ok' : 'warn');
++  };
++
+   App.prototype.mapHostError = function (code) {
+     var value = String(code || '').toUpperCase();
+     if (!value) return 'UNKNOWN';
+@@ -1775,6 +1846,80 @@
+     };
+   };
+ 
++  App.prototype.stopMicrophone = async function (finish) {
++    var capture = this.micCapture;
++    this.micCapture = null;
++    var stopSeq = ++this.micRequestSeq; // also invalidate a pending getUserMedia with no capture yet
++    if (!capture) {
++      this.micState = 'idle';
++      this.micDevice = null;
++      return { stopped: false };
++    }
++    this.micState = finish ? 'finishing' : 'stopping';
++    if (finish && this.live) this.live.finishAudio();
++    try {
++      await capture.stop();
++      if (stopSeq === this.micRequestSeq) {
++        this.micState = 'idle';
++        this.micDevice = null;
++      }
++      this.render();
++      return { stopped: true, bytes: this.micPcmBytes };
++    } catch (err) {
++      this.micState = 'error';
++      this.micError = String(err && err.name ? err.name + ': ' + err.message : err);
++      return { stopped: true, error: this.micError };
++    }
++  };
++
++  App.prototype.startMicrophone = async function () {
++    var self = this;
++    if (this.micCapture) return { ok: false, reason: 'already_capturing' };
++    var requestSeq = ++this.micRequestSeq;
++    if (!VA.micCapture) {
++      this.micState = 'error';
++      this.micError = 'mic_capture_unavailable';
++      return { ok: false, error: this.micError };
++    }
++    this.micState = 'requesting';
++    this.micError = null;
++    this.micPcmBytes = 0;
++    try {
++      var capture = await VA.micCapture.start({
++        onLevel: function (level) { VA.audio.setLevel(level); },
++        onPcm: function (pcm) {
++          if (requestSeq !== self.micRequestSeq || self.micCapture !== capture) return;
++          self.micPcmBytes += pcm.byteLength || 0;
++          if (self.live && !self.live.sendPcm(pcm)) {
++            self.micState = self.live.activeRun && self.live.activeRun.status === 'finishing' ? 'finishing' : 'blocked';
++          }
++        }
++      });
++      if (requestSeq !== this.micRequestSeq || this.phase !== 'listening' || this.variant !== 'listening') {
++        await capture.stop();
++        if (requestSeq === this.micRequestSeq) {
++          this.micState = 'idle';
++          this.micDevice = null;
++        }
++        return { ok: false, reason: 'stale_capture_request' };
++      }
++      this.micCapture = capture;
++      this.micDevice = { deviceId: capture.deviceId, label: capture.label, sampleRate: capture.sampleRate };
++      this.micState = 'capturing';
++      this.log('log.micStart', { deviceId: capture.deviceId, label: capture.label, sampleRate: capture.sampleRate });
++      return { ok: true, device: this.micDevice };
++    } catch (err) {
++      if (requestSeq !== this.micRequestSeq) return { ok: false, reason: 'stale_capture_error' };
++      this.micState = 'error';
++      this.micError = String(err && err.name ? err.name + ': ' + err.message : err);
++      this.log('log.micError', { message: this.micError });
++      this.toast('无法打开麦克风：' + this.micError, 'danger');
++      if (this.live) this.live.sendMessage({ type: 'abort', sessionId: this.live.sessionId, reason: 'microphone_error' });
++      this.fail('MICROPHONE_UNAVAILABLE');
++      return { ok: false, error: this.micError };
++    }
++  };
++
+   App.prototype.startLive = function (options) {
+     var opts = options || {};
+     this.runId += 1;
+@@ -1811,17 +1956,54 @@
+     VA.audio.start();
+     this.render();
+ 
++    var source = opts.source || (this.liveConfig && this.liveConfig.source) || 'wav';
+     var started = this.live.start({
++      source: source,
+       input: this.liveConfig && this.liveConfig.input,
++      asr: this.liveConfig && this.liveConfig.asr,
++      approval: (this.liveConfig && this.liveConfig.approval) || 'pending',
+       pace: this.liveConfig && this.liveConfig.pace,
+       utterance: opts.utterance || null,
+       confirmTimeoutMs: this.liveConfig && this.liveConfig.confirmTimeoutMs
+     });
+     if (!started.ok) {
++      if (started.reason === 'run_already_active') {
++        this.stop('hotkey');
++        return;
++      }
+       this.fail('ENGINE_UNAVAILABLE');
+       return;
+     }
+-    this.log('log.linkListen', { input: (this.liveConfig && this.liveConfig.input) || 'demo.wav' });
++    this.log('log.linkListen', { source: source, input: source === 'wav' ? ((this.liveConfig && this.liveConfig.input) || 'demo.wav') : null });
++    if (source === 'microphone') {
++      var self = this;
++      // The run is not bound until `started`; capture buffers at the source and
++      // sendPcm drops them while starting. Start after a short bind wait instead
++      // of opening a device that cannot yet publish audio.
++      this.waitForRunBinding(8000).then(function (bound) {
++        if (!bound || self.phase !== 'listening') return null;
++        return self.startMicrophone();
++      }).then(function (result) {
++        if (result && result.ok) self.log('log.micReady', { bytes: self.micPcmBytes });
++      }).catch(function (err) {
++        self.micState = 'error';
++        self.micError = String(err && err.message || err);
++      });
++    }
++  };
++
++  App.prototype.waitForRunBinding = function (timeoutMs) {
++    var self = this;
++    var deadline = Date.now() + (timeoutMs || 8000);
++    return new Promise(function (resolve) {
++      function poll() {
++        var run = self.live && self.live.activeRun;
++        if (run && run.runId && run.status === 'running') { resolve(true); return; }
++        if (Date.now() >= deadline || !run || ['done', 'denied', 'failed', 'aborted'].includes(run.status)) { resolve(false); return; }
++        setTimeout(poll, 25);
++      }
++      poll();
++    });
+   };
+ 
+   App.prototype.applyAuditSummary = function (payload) {
+diff --git a/app/web/js/mic-capture.js b/app/web/js/mic-capture.js
+new file mode 100644
+index 0000000..a4ce08b
+--- /dev/null
++++ b/app/web/js/mic-capture.js
+@@ -0,0 +1,150 @@
++/*
++ * Electron/HUD microphone capture. No Node APIs: only navigator.mediaDevices,
++ * AudioWorklet (same-origin module) and a muted ScriptProcessor fallback.
++ * Output callback receives ArrayBuffer chunks of 16kHz/mono/PCM16LE.
++ */
++(function (global) {
++  'use strict';
++
++  var VA = (global.VA = global.VA || {});
++
++  function listInputs() {
++    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
++      return Promise.resolve([]);
++    }
++    return navigator.mediaDevices.enumerateDevices().then(function (devices) {
++      return devices.filter(function (device) { return device.kind === 'audioinput'; });
++    });
++  }
++
++  function selectInput(devices, preferredId) {
++    if (!devices.length) return null;
++    if (preferredId) {
++      var exact = devices.filter(function (device) { return device.deviceId === preferredId; })[0];
++      if (exact) return exact;
++    }
++    return devices.filter(function (device) { return device.deviceId === 'default'; })[0] || devices[0];
++  }
++
++  function downsampleFloat32(input, inputRate, outputRate) {
++    if (inputRate === outputRate) return input;
++    if (inputRate < outputRate) return input; // Chromium normally never upsamples here.
++    var ratio = inputRate / outputRate;
++    var length = Math.max(1, Math.floor(input.length / ratio));
++    var output = new Float32Array(length);
++    var position = 0;
++    for (var i = 0; i < length; i += 1) {
++      var index = Math.floor(position);
++      var fraction = position - index;
++      var a = input[Math.min(index, input.length - 1)] || 0;
++      var b = input[Math.min(index + 1, input.length - 1)] || a;
++      output[i] = a + (b - a) * fraction;
++      position += ratio;
++    }
++    return output;
++  }
++
++  function floatToPcm16(input) {
++    var buffer = new ArrayBuffer(input.length * 2);
++    var view = new DataView(buffer);
++    for (var i = 0; i < input.length; i += 1) {
++      var sample = Math.max(-1, Math.min(1, input[i] || 0));
++      view.setInt16(i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
++    }
++    return buffer;
++  }
++
++  async function start(options) {
++    var opts = options || {};
++    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
++      var unsupported = new Error('getUserMedia unavailable');
++      unsupported.name = 'NotSupportedError';
++      throw unsupported;
++    }
++    var devices = await listInputs();
++    var selected = selectInput(devices, opts.deviceId);
++    var constraints = {
++      audio: {
++        channelCount: { ideal: 1 },
++        sampleRate: { ideal: 16000 },
++        echoCancellation: true,
++        noiseSuppression: true,
++        autoGainControl: true,
++        ...(selected && selected.deviceId ? { deviceId: { ideal: selected.deviceId } } : {})
++      },
++      video: false
++    };
++    var stream = await navigator.mediaDevices.getUserMedia(constraints);
++    var AudioContextClass = global.AudioContext || global.webkitAudioContext;
++    if (!AudioContextClass) {
++      stream.getTracks().forEach(function (track) { track.stop(); });
++      throw new Error('AudioContext unavailable');
++    }
++    var context = new AudioContextClass({ sampleRate: 16000, latencyHint: 'interactive' });
++    await context.resume().catch(function () {});
++    var source = context.createMediaStreamSource(stream);
++    var mute = context.createGain();
++    mute.gain.value = 0;
++    mute.connect(context.destination);
++    var processor = null;
++    var workletNode = null;
++    var scriptNode = null;
++    var stopped = false;
++    var onPcm = opts.onPcm || function () {};
++    var onLevel = opts.onLevel || function () {};
++
++    function acceptFloat(samples, sampleRate) {
++      if (stopped || !samples || !samples.length) return;
++      var peak = 0;
++      for (var i = 0; i < samples.length; i += 1) peak = Math.max(peak, Math.abs(samples[i]));
++      onLevel(Math.min(1, peak * 2.4));
++      var converted = downsampleFloat32(samples, sampleRate, 16000);
++      onPcm(floatToPcm16(converted));
++    }
++
++    try {
++      if (context.audioWorklet) {
++        await context.audioWorklet.addModule(new URL('js/pcm-worklet.js', document.baseURI).href);
++        workletNode = new AudioWorkletNode(context, 'wordspirit-pcm', { numberOfInputs: 1, numberOfOutputs: 1 });
++        workletNode.port.onmessage = function (event) {
++          acceptFloat(event.data, context.sampleRate);
++        };
++        source.connect(workletNode);
++        workletNode.connect(mute);
++        processor = workletNode;
++      } else {
++        throw new Error('AudioWorklet unavailable; using ScriptProcessor');
++      }
++    } catch (workletError) {
++      workletNode = null;
++      scriptNode = context.createScriptProcessor(4096, 1, 1);
++      scriptNode.onaudioprocess = function (event) {
++        acceptFloat(event.inputBuffer.getChannelData(0), context.sampleRate);
++      };
++      source.connect(scriptNode);
++      scriptNode.connect(mute);
++      processor = scriptNode;
++    }
++
++    return {
++      deviceId: selected ? selected.deviceId : null,
++      label: selected ? selected.label : '',
++      sampleRate: context.sampleRate,
++      stop: async function () {
++        if (stopped) return;
++        stopped = true;
++        // Let already queued AudioWorklet messages pass through before closing.
++        await new Promise(function (resolve) { setTimeout(resolve, opts.drainMs == null ? 100 : opts.drainMs); });
++        try { source.disconnect(); } catch {}
++        try { processor && processor.disconnect(); } catch {}
++        try { scriptNode && (scriptNode.onaudioprocess = null); } catch {}
++        try { mute.disconnect(); } catch {}
++        stream.getTracks().forEach(function (track) { track.stop(); });
++        if (context.state !== 'closed') await context.close().catch(function () {});
++        onLevel(0);
++      }
++    };
++  }
++
++  VA.micCapture = { listInputs: listInputs, selectInput: selectInput, start: start };
++})(window);
+diff --git a/app/web/js/pcm-worklet.js b/app/web/js/pcm-worklet.js
+new file mode 100644
+index 0000000..eda38ec
+--- /dev/null
++++ b/app/web/js/pcm-worklet.js
+@@ -0,0 +1,12 @@
++/* AudioWorklet: transfer a copy of each mono render quantum to the HUD. */
++class WordSpiritPcmProcessor extends AudioWorkletProcessor {
++  process(inputs) {
++    const input = inputs[0] && inputs[0][0];
++    if (input && input.length) {
++      this.port.postMessage(input.slice(0));
++    }
++    return true;
++  }
++}
++
++registerProcessor('wordspirit-pcm', WordSpiritPcmProcessor);
+diff --git a/app/web/js/skl2-link.js b/app/web/js/skl2-link.js
+index ec16012..bedf0fc 100644
+--- a/app/web/js/skl2-link.js
++++ b/app/web/js/skl2-link.js
+@@ -128,10 +128,29 @@
+     if (!message || typeof message !== 'object') return;
+     if (message.type === 'started') {
+       this.sessionId = message.sessionId || this.sessionId;
++      this.bindRun(message.runId, message.sessionId);
++    }
++    if (message.type === 'audio.finished') {
++      if (this.activeRun) this.activeRun.audioFinishedAt = Date.now();
++      return;
++    }
++    if (message.type === 'result' && message.result?.runId && this.activeRun?.runId &&
++        message.result.runId !== this.activeRun.runId) {
++      return;
+     }
+     var frames = this.map.ingest(message);
+     for (var i = 0; i < frames.length; i += 1) this.emit(frames[i]);
+-    if (message.type === 'result') this.scheduleAudit(message.result);
++    if (message.type === 'result') {
++      var resultRunId = message.result && message.result.runId;
++      if (this.activeRun && (!resultRunId || resultRunId === this.activeRun.runId)) {
++        this.activeRun.status = message.result.status || 'done';
++        this.activeRun.terminalAt = Date.now();
++      } else if (resultRunId && this.activeRun && resultRunId !== this.activeRun.runId) {
++        // Late result from a previous session must not close the current run.
++        return;
++      }
++      this.scheduleAudit(message.result);
++    }
+     if (message.type === 'abort.ack' && message.aborted === false) {
+       this.onLog('log.linkNote', { message: 'M1 没有可叫停的运行（可能已结束）' });
+     }
+@@ -196,20 +215,22 @@
+   Skl2Link.prototype.start = function (options) {
+     var opts = options || {};
+     if (this.status !== 'online') return { ok: false, reason: 'link_offline' };
+-    if (this.sessionId) {
+-      // 上一轮还在跑：先叫停，避免两条会话的事件交叉。
+-      this.sendMessage({ type: 'abort', sessionId: this.sessionId, reason: 'restart' });
+-      this.sent.abort += 1;
++    if (this.activeRun && ['starting', 'running', 'finishing'].includes(this.activeRun.status)) {
++      return { ok: false, reason: 'run_already_active', runId: this.activeRun.runId };
+     }
+     this.map.reset(null);
+     this.sessionId = null;
+     this.lastAudit = null;
++    var source = opts.source === 'microphone' || opts.source === 'pcm' ? 'microphone' : 'wav';
+     var message = {
+       type: 'listen',
+-      input: opts.input || 'demo.wav',
++      source: source,
+       pace: opts.pace === 'fast' ? 'fast' : 'realtime',
+-      approval: 'pending'
++      approval: opts.approval === 'approve' || opts.approval === 'deny' ? opts.approval : 'pending',
++      asr: opts.asr || undefined
+     };
++    if (source === 'wav') message.input = opts.input || 'demo.wav';
++    else message.audio = { format: 'pcm16le', sampleRate: 16000, channels: 1 };
+     if (opts.utterance) message.utterance = opts.utterance;
+     if (opts.confirmTimeoutMs) {
+       message.confirmTimeoutMs = opts.confirmTimeoutMs;
+@@ -219,9 +240,51 @@
+     if (opts.actionTimeoutMs) message.actionTimeoutMs = opts.actionTimeoutMs;
+     if (!this.sendMessage(message)) return { ok: false, reason: 'link_offline' };
+     this.sent.listen += 1;
++    this.activeRun = { runId: null, status: 'starting', source: source, audioBytes: 0 };
+     return { ok: true };
+   };
+ 
++  Skl2Link.prototype.bindRun = function (runId, sessionId) {
++    if (!this.activeRun) return;
++    this.activeRun.runId = runId || null;
++    this.activeRun.status = 'running';
++    this.sessionId = sessionId || this.sessionId;
++    var queued = this.activeRun.preRoll || [];
++    this.activeRun.preRoll = [];
++    for (var i = 0; i < queued.length; i += 1) this.sendPcm(queued[i]);
++  };
++
++  Skl2Link.prototype.sendPcm = function (buffer) {
++    if (!this.activeRun || ['finishing', 'done', 'denied', 'failed', 'aborted'].includes(this.activeRun.status)) return false;
++    if (!this.socket || this.socket.readyState !== 1) return false;
++    if (!(buffer instanceof ArrayBuffer) && !ArrayBuffer.isView(buffer)) return false;
++    var bytes = buffer.byteLength || buffer.length || 0;
++    if (this.activeRun.status === 'starting') {
++      this.activeRun.preRoll = this.activeRun.preRoll || [];
++      this.activeRun.preRollBytes = (this.activeRun.preRollBytes || 0) + bytes;
++      if (this.activeRun.preRollBytes <= 1024 * 1024) this.activeRun.preRoll.push(buffer);
++      return true;
++    }
++    try {
++      this.socket.send(buffer);
++      this.activeRun.audioBytes += bytes;
++      this.sent.audioBytes = (this.sent.audioBytes || 0) + bytes;
++      this.sent.audioFrames = (this.sent.audioFrames || 0) + 1;
++      return true;
++    } catch {
++      return false;
++    }
++  };
++
++  Skl2Link.prototype.finishAudio = function () {
++    if (!this.activeRun || this.activeRun.status !== 'running') return false;
++    var message = { type: 'audio.finish', sessionId: this.sessionId, runId: this.activeRun.runId };
++    if (!this.sendMessage(message)) return false;
++    this.sent.audioFinish = (this.sent.audioFinish || 0) + 1;
++    this.activeRun.status = 'finishing';
++    return true;
++  };
++
+   /* --------------------------------------------------------- 审计摘要 */
+ 
+   Skl2Link.prototype.scheduleAudit = function (result) {
+@@ -288,6 +351,7 @@
+       status: this.status,
+       url: this.url,
+       sessionId: this.sessionId,
++      activeRun: this.activeRun ? Object.assign({}, this.activeRun) : null,
+       pending: snap.pending,
+       stopped: snap.stopped,
+       sent: Object.assign({}, this.sent),
+diff --git a/app/web/js/skl2-map.js b/app/web/js/skl2-map.js
+index 5bc965c..6b45103 100644
+--- a/app/web/js/skl2-map.js
++++ b/app/web/js/skl2-map.js
+@@ -518,6 +518,15 @@
+     if (result.status === 'failed') {
+       out.push(this.errorFrame('internal_error', (result.error && result.error.message) || '运行失败'));
+     }
++    if (['done', 'denied', 'policy_denied'].includes(result.status)) {
++      out.push(this.frame('x.run.complete', {
++        runId: result.runId || null,
++        status: result.status,
++        reply: result.reply || null,
++        finalText: result.final && result.final.text || null,
++        actionCount: actions.length
++      }));
++    }
+     return out;
+   };
+ 
+diff --git a/desktop-shell/scripts/verify-mic-hotkey.mjs b/desktop-shell/scripts/verify-mic-hotkey.mjs
+new file mode 100644
+index 0000000..a393839
+--- /dev/null
++++ b/desktop-shell/scripts/verify-mic-hotkey.mjs
+@@ -0,0 +1,299 @@
++#!/usr/bin/env node
++/**
++ * Real X11 hotkey + Electron microphone + M1 ASR acceptance.
++ *
++ * Attach to a running WordSpirit HUD started with remote debugging and a Pulse
++ * default input. No Playwright or third-party Node dependencies. Example:
++ *
++ *   CDP_URL=http://127.0.0.1:9333 M1_URL=http://127.0.0.1:4787 \
++ *   PLAY_WAV=/path/to/command.wav ITERATIONS=20 OUT_DIR=artifacts/mic20 \
++ *   node scripts/verify-mic-hotkey.mjs
++ *
++ * Each iteration: one real Ctrl+Alt+Space start, wait for actual getUserMedia
++ * PCM, play WAV into the configured Pulse sink, then a second hotkey to finish
++ * capture. Success requires one new run/session, asr.listening, PCM bytes,
++ * exactly one asr.final, the expected Paraformer engine and terminal run.
++ */
++import { execFileSync, spawn } from 'node:child_process';
++import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
++import { join, resolve } from 'node:path';
++
++const CDP_URL = process.env.CDP_URL || 'http://127.0.0.1:9333';
++const M1_URL = process.env.M1_URL || 'http://127.0.0.1:4787';
++const ITERATIONS = Math.max(1, Number(process.env.ITERATIONS || 20));
++const OUT_DIR = resolve(process.env.OUT_DIR || 'artifacts/mic-hotkey');
++const PLAY_WAV = resolve(process.env.PLAY_WAV || '');
++const PULSE_SINK = process.env.PULSE_SINK || 'ws_null';
++const HOTKEY = process.env.X11_HOTKEY || 'ctrl+alt+space';
++const START_TIMEOUT_MS = Number(process.env.START_TIMEOUT_MS || 20000);
++const RUN_TIMEOUT_MS = Number(process.env.RUN_TIMEOUT_MS || 60000);
++const POST_WAV_SETTLE_MS = Number(process.env.POST_WAV_SETTLE_MS || 2500);
++const REQUIRE_PARAFORMER = process.env.REQUIRE_PARAFORMER !== '0';
++const TERMINAL = new Set(['done', 'denied', 'policy_denied', 'failed', 'aborted']);
++
++if (!PLAY_WAV) {
++  console.error('PLAY_WAV is required');
++  process.exit(2);
++}
++mkdirSync(OUT_DIR, { recursive: true });
++const sleep = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
++
++class Cdp {
++  constructor(ws) {
++    this.ws = ws;
++    this.seq = 0;
++    this.pending = new Map();
++    ws.addEventListener('message', (event) => {
++      const msg = JSON.parse(String(event.data));
++      if (!msg.id || !this.pending.has(msg.id)) return;
++      const entry = this.pending.get(msg.id);
++      this.pending.delete(msg.id);
++      if (msg.error) entry.reject(new Error(JSON.stringify(msg.error)));
++      else entry.resolve(msg.result);
++    });
++  }
++  send(method, params = {}) {
++    const id = ++this.seq;
++    return new Promise((resolvePromise, rejectPromise) => {
++      this.pending.set(id, { resolve: resolvePromise, reject: rejectPromise });
++      this.ws.send(JSON.stringify({ id, method, params }));
++    });
++  }
++  async evaluate(expression) {
++    const result = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
++    if (result.exceptionDetails) {
++      throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
++    }
++    return result.result.value;
++  }
++  close() { try { this.ws.close(); } catch { /* already closed */ } }
++}
++
++async function connectCdp() {
++  const targets = await (await fetch(`${CDP_URL}/json/list`)).json();
++  const page = targets.find((target) => target.type === 'page' && target.url.includes('127.0.0.1'));
++  if (!page) throw new Error(`no HUD page at ${CDP_URL}`);
++  const ws = new WebSocket(page.webSocketDebuggerUrl);
++  await new Promise((resolvePromise, rejectPromise) => {
++    ws.addEventListener('open', resolvePromise, { once: true });
++    ws.addEventListener('error', () => rejectPromise(new Error('CDP WebSocket error')), { once: true });
++  });
++  const cdp = new Cdp(ws);
++  await cdp.send('Runtime.enable');
++  return cdp;
++}
++
++async function waitFor(fn, label, timeoutMs = 20000) {
++  const deadline = Date.now() + timeoutMs;
++  let lastError = null;
++  while (Date.now() < deadline) {
++    try {
++      const value = await fn();
++      if (value) return value;
++    } catch (err) { lastError = err; }
++    await sleep(200);
++  }
++  throw new Error(`timeout: ${label}${lastError ? `: ${lastError.message}` : ''}`);
++}
++
++function xdotoolHotkey() {
++  execFileSync('xdotool', ['key', '--clearmodifiers', HOTKEY], { stdio: 'ignore' });
++}
++
++function playWav() {
++  return new Promise((resolvePromise, rejectPromise) => {
++    const usePaplay = process.env.PAPLAY_BIN || 'paplay';
++    const child = spawn(usePaplay, [`--device=${PULSE_SINK}`, PLAY_WAV], {
++      env: process.env,
++      stdio: ['ignore', 'ignore', 'pipe']
++    });
++    let stderr = '';
++    child.stderr.on('data', (chunk) => { stderr += String(chunk); });
++    child.once('error', rejectPromise);
++    child.once('exit', (code, signal) => {
++      if (code === 0) resolvePromise({ ok: true, code, signal });
++      else rejectPromise(new Error(`paplay exited ${code}/${signal}: ${stderr.slice(-500)}`));
++    });
++  });
++}
++
++async function getRun(runId) {
++  const response = await fetch(`${M1_URL}/runs/${encodeURIComponent(runId)}`);
++  if (!response.ok) throw new Error(`GET run ${runId}: HTTP ${response.status}`);
++  return response.json();
++}
++
++async function getSessionAudit(sessionId) {
++  const response = await fetch(`${M1_URL}/audit?sessionId=${encodeURIComponent(sessionId)}&limit=100000`);
++  if (!response.ok) throw new Error(`GET audit: HTTP ${response.status}`);
++  return response.json();
++}
++
++async function closeSession(sessionId) {
++  try {
++    await fetch(`${M1_URL}/rpc`, {
++      method: 'POST',
++      headers: { 'content-type': 'application/json' },
++      body: JSON.stringify({ jsonrpc: '2.0', id: `mic20-close-${sessionId}`, method: 'session.close', params: { sessionId } })
++    });
++  } catch { /* cleanup only; not a success criterion */ }
++}
++
++const cdp = await connectCdp();
++const rows = [];
++const startedAt = new Date().toISOString();
++try {
++  await waitFor(() => cdp.evaluate('!!window.__va && !!window.__skydiveLink'), 'HUD API');
++  await waitFor(() => cdp.evaluate(`window.__va.getState().link?.status === 'online'`), 'skl/2 online');
++  const devices = await cdp.evaluate(`(async () => {
++    const devices = await navigator.mediaDevices.enumerateDevices();
++    return devices.filter((d) => d.kind === 'audioinput').map((d) => ({ deviceId: d.deviceId, label: d.label }));
++  })()`);
++  writeFileSync(join(OUT_DIR, 'devices.json'), JSON.stringify(devices, null, 2));
++  if (!devices.length) throw new Error('no audioinput device exposed to HUD');
++
++  for (let iteration = 1; iteration <= ITERATIONS; iteration += 1) {
++    const row = { iteration, startedAt: new Date().toISOString(), checks: {}, errors: [] };
++    const iterStart = Date.now();
++    try {
++      await waitFor(async () => {
++        const state = await cdp.evaluate('window.__va.getState()');
++        return !state.busy && !['requesting', 'capturing', 'finishing', 'stopping'].includes(state.microphone?.state);
++      }, 'idle before iteration', START_TIMEOUT_MS);
++      const before = await (await fetch(`${M1_URL}/health`)).json();
++      const sinceLastKey = Date.now() - globalThis.__lastHotkeyAt;
++      if (Number.isFinite(sinceLastKey) && sinceLastKey < 300) await sleep(300 - sinceLastKey);
++
++      xdotoolHotkey();
++      globalThis.__lastHotkeyAt = Date.now();
++      // First iteration also verifies the main-process debounce against an
++      // immediate duplicate. Later iterations use exactly one activation.
++      if (iteration === 1) {
++        await sleep(60);
++        xdotoolHotkey();
++      }
++      const startedState = await waitFor(async () => {
++        const state = await cdp.evaluate('window.__va.getState()');
++        const run = state.link?.activeRun;
++        return state.phase === 'listening' && run?.runId && run.status === 'running' ? state : null;
++      }, 'hotkey creates run', START_TIMEOUT_MS);
++      row.runId = startedState.link.activeRun.runId;
++      row.sessionId = startedState.link.sessionId;
++      await waitFor(async () => {
++        const state = await cdp.evaluate('window.__va.getState()');
++        return state.microphone?.state === 'capturing' && (state.link?.sent?.audioBytes || 0) > 3200;
++      }, 'real microphone PCM', START_TIMEOUT_MS);
++      row.checks.hotkeyCreatedRun = true;
++      row.checks.microphonePcm = true;
++
++      row.playback = await playWav();
++      await sleep(POST_WAV_SETTLE_MS);
++      const beforeFinish = await cdp.evaluate('window.__va.getState()');
++      row.pcmBytesBeforeFinish = beforeFinish.link?.activeRun?.audioBytes || 0;
++      row.domKeydowns = await cdp.evaluate('window.__p0HotkeyKeydowns || 0');
++      xdotoolHotkey(); // normal stop: flush VAD and produce final, not abort.
++      globalThis.__lastHotkeyAt = Date.now();
++
++      const terminal = await waitFor(async () => {
++        const run = await getRun(row.runId);
++        return run.finalized && TERMINAL.has(run.status) ? run : null;
++      }, `run terminal ${row.runId}`, RUN_TIMEOUT_MS);
++      row.status = terminal.status;
++      row.sessionId = terminal.result?.sessionId || terminal.sessionId || row.sessionId;
++      row.finals = terminal.result?.finals ?? 0;
++      row.finalText = terminal.result?.final?.text || terminal.result?.final?.params?.text || null;
++      row.engine = terminal.result?.asr?.active || null;
++      row.fallback = terminal.result?.asr?.fallback ?? null;
++      row.audio = terminal.result?.audio || null;
++      row.elapsedMs = terminal.durationMs;
++      row.wallMs = Date.now() - iterStart;
++
++      const after = await (await fetch(`${M1_URL}/health`)).json();
++      const audit = await getSessionAudit(row.sessionId);
++      const events = audit.events || [];
++      const count = (type) => events.filter((event) => event.type === type).length;
++      row.audit = {
++        sessionCreated: count('session.created'),
++        runStarted: count('m1.run.started'),
++        listening: count('asr.listening'),
++        final: count('asr.final'),
++        finished: count('m1.run.finished'),
++        audioFinish: count('asr.audio_finish')
++      };
++      const ui = await cdp.evaluate(`(() => {
++        const state = window.__va.getState();
++        const logs = window.__va.getLogs().slice(0, 30);
++        return {
++          phase: state.phase,
++          variant: state.variant,
++          transcript: state.transcript,
++          mic: state.microphone,
++          hotkeyLogs: logs.filter((entry) => entry.key === 'log.hotkey')
++        };
++      })()`);
++      row.ui = { phase: ui.phase, variant: ui.variant, transcript: ui.transcript, micState: ui.mic.state };
++      row.checks.runDelta = after.runs - before.runs;
++      row.checks.oneRunDelta = row.checks.runDelta === 1;
++      row.checks.noDomDoubleToggle = row.domKeydowns === 0;
++      row.checks.sessionAndRunAudit = row.audit.sessionCreated === 1 && row.audit.runStarted === 1 && row.audit.finished === 1;
++      row.checks.runSessionMatch = terminal.sessionId === row.sessionId && terminal.result?.sessionId === row.sessionId;
++      row.checks.uniqueSession = !rows.some((previous) => previous.sessionId === row.sessionId);
++      row.checks.listeningAudit = row.audit.listening === 1;
++      row.checks.oneFinal = row.finals === 1 && row.audit.final === 1 && !!row.finalText;
++      row.checks.pcmBytes = row.pcmBytesBeforeFinish > 3200 && (row.audio?.bytes || 0) > 3200;
++      row.checks.audioReleased = row.audio?.released === true;
++      row.checks.paraformerEngine = !REQUIRE_PARAFORMER || (row.engine === 'paraformer-local' && row.fallback === false);
++      row.paraformerFinal = row.engine === 'paraformer-local' && row.fallback === false && row.checks.oneFinal;
++      row.checks.uiFinal = !!row.finalText && (ui.transcript === row.finalText || ui.phase === 'preview' || ui.variant === 'understand');
++      row.ok = Object.values(row.checks).every(Boolean);
++      await closeSession(row.sessionId);
++    } catch (err) {
++      row.ok = false;
++      row.errors.push(err.message);
++      row.wallMs = Date.now() - iterStart;
++      // Best-effort cleanup only for a genuinely active capture/run. Pressing
++      // the hotkey while idle would otherwise start an extra run and corrupt
++      // the next iteration's delta accounting.
++      try {
++        const state = await cdp.evaluate('window.__va.getState()');
++        const active = ['starting', 'running', 'finishing'].includes(state.link?.activeRun?.status);
++        if (active && state.phase === 'listening') xdotoolHotkey();
++      } catch { /* HUD unavailable; do not synthesize a new run */ }
++      await sleep(500);
++    }
++    rows.push(row);
++    appendFileSync(join(OUT_DIR, 'iterations.jsonl'), `${JSON.stringify(row)}\n`);
++    console.log(JSON.stringify(row));
++  }
++
++  const verify = await (await fetch(`${M1_URL}/audit/verify`)).json().catch(() => null);
++  const summary = {
++    startedAt,
++    finishedAt: new Date().toISOString(),
++    total: ITERATIONS,
++    passed: rows.filter((row) => row.ok).length,
++    failed: rows.filter((row) => !row.ok).length,
++    successRate: rows.length ? rows.filter((row) => row.ok).length / rows.length : 0,
++    runsCreated: rows.filter((row) => row.checks?.oneRunDelta).length,
++    sessionsAudited: rows.filter((row) => row.checks?.sessionAndRunAudit).length,
++    listeningAudited: rows.filter((row) => row.checks?.listeningAudit).length,
++    asrFinals: rows.filter((row) => row.checks?.oneFinal).length,
++    paraformerFinals: rows.filter((row) => row.paraformerFinal).length,
++    engineCounts: rows.reduce((counts, row) => {
++      const key = row.engine || 'unknown';
++      counts[key] = (counts[key] || 0) + 1;
++      return counts;
++    }, {}),
++    auditVerify: verify,
++    playWav: PLAY_WAV,
++    pulseSink: PULSE_SINK,
++    cdpUrl: CDP_URL,
++    m1Url: M1_URL,
++    rows
++  };
++  writeFileSync(join(OUT_DIR, 'summary.json'), JSON.stringify(summary, null, 2));
++  console.log('SUMMARY', JSON.stringify({ total: summary.total, passed: summary.passed, failed: summary.failed, runsCreated: summary.runsCreated, sessionsAudited: summary.sessionsAudited, paraformerFinals: summary.paraformerFinals, auditOk: verify?.ok }));
++  if (summary.failed > 0) process.exitCode = 1;
++} finally {
++  cdp.close();
++}
+diff --git a/desktop-shell/src/gateway.mjs b/desktop-shell/src/gateway.mjs
+index dad0d7e..05e657a 100644
+--- a/desktop-shell/src/gateway.mjs
++++ b/desktop-shell/src/gateway.mjs
+@@ -24,11 +24,14 @@ const SECURITY_HEADERS = {
+ };
+ 
+ export class HudGateway {
+-  constructor({ webRoot, host = '127.0.0.1', m1Port, confirmTimeoutMs = 15000, logger = console }) {
++  constructor({ webRoot, host = '127.0.0.1', m1Port, confirmTimeoutMs = 15000, audioSource = 'microphone', asrMode = 'streaming', approval = 'pending', logger = console }) {
+     this.webRoot = resolve(webRoot);
+     this.host = host;
+     this.m1Port = m1Port;
+     this.confirmTimeoutMs = confirmTimeoutMs;
++    this.audioSource = audioSource === 'wav' ? 'wav' : 'microphone';
++    this.asrMode = asrMode;
++    this.approval = ['approve', 'deny', 'pending'].includes(approval) ? approval : 'pending';
+     this.logger = logger;
+     this.server = null;
+   }
+@@ -76,10 +79,13 @@ export class HudGateway {
+           live: true,
+           wsUrl: `ws://${req.headers.host || `${this.host}:${this.port}`}/ws`,
+           httpBase: '/m1',
+-          input: 'demo.wav',
++          source: this.audioSource,
++          input: this.audioSource === 'wav' ? 'demo.wav' : null,
++          approval: this.approval,
++          audio: { format: 'pcm16le', sampleRate: 16000, channels: 1 },
+           pace: 'realtime',
+           confirmTimeoutMs: this.confirmTimeoutMs,
+-          m1: { host: this.host, port: this.m1Port, asr: 'mock', llm: 'mock-llm-1', actuator: 'mock' }
++          m1: { host: this.host, port: this.m1Port, asr: this.asrMode, llm: 'mock-llm-1', actuator: 'mock' }
+         });
+         return;
+       }
+diff --git a/desktop-shell/src/m1-supervisor.mjs b/desktop-shell/src/m1-supervisor.mjs
+index a774408..754f957 100644
+--- a/desktop-shell/src/m1-supervisor.mjs
++++ b/desktop-shell/src/m1-supervisor.mjs
+@@ -172,7 +172,10 @@ export class M1Supervisor {
+       '--run-state-file', runStateFile,
+       '--export-dir', paths.exportDir,
+       '--confirm-timeout', String(this.confirmTimeoutMs),
+-      '--action-latency', String(this.actionLatencyMs)
++      '--action-latency', String(this.actionLatencyMs),
++      '--asr', process.env.WORDSPIRIT_ASR || process.env.SKYDIVE_ASR || 'streaming',
++      '--asr-glossary', process.env.WORDSPIRIT_ASR_GLOSSARY || 'off',
++      '--asr-end-silence-ms', process.env.WORDSPIRIT_ASR_END_SILENCE_MS || '900'
+     ];
+ 
+     let child;
+diff --git a/desktop-shell/src/main.mjs b/desktop-shell/src/main.mjs
+index 580d421..40e832f 100644
+--- a/desktop-shell/src/main.mjs
++++ b/desktop-shell/src/main.mjs
+@@ -29,6 +29,10 @@ let trayTooltipText = '';
+ let resources;
+ let ports;
+ let hostLog = console;
++let lastHotkeyAt = 0;
++let hotkeyDeliveryCount = 0;
++const HOTKEY_DEBOUNCE_MS = 250;
++const MIC_PERMISSION = 'media';
+ 
+ function logLine(level, ...parts) {
+   const line = `[desktop ${new Date().toISOString()}] ${level} ${parts.join(' ')}`;
+@@ -59,6 +63,44 @@ function send(channel, payload) {
+   }
+ }
+ 
++function isTrustedHudWebContents(webContents) {
++  if (!webContents || !mainWindow || mainWindow.isDestroyed() || webContents !== mainWindow.webContents) return false;
++  try {
++    const current = new URL(webContents.getURL());
++    const trusted = new URL(gateway.url);
++    return current.origin === trusted.origin && current.protocol === 'http:';
++  } catch {
++    return false;
++  }
++}
++
++function activateFromGlobalHotkey({ now = Date.now(), force = false, source = 'global' } = {}) {
++  // X11 auto-repeat / duplicate globalHotkey events must not toggle start→stop→start.
++  if (!force && now - lastHotkeyAt < HOTKEY_DEBOUNCE_MS) {
++    logLine('INFO', 'globalShortcut duplicate suppressed');
++    return { accepted: false, duplicate: true };
++  }
++  lastHotkeyAt = now;
++  hotkeyDeliveryCount += 1;
++  showHud();
++  if (source === 'smoke-visibility') {
++    logLine('INFO', 'smoke visibility activation (no listen toggle)');
++    return { accepted: true, visibilityOnly: true, sequence: hotkeyDeliveryCount };
++  }
++  if (!isTrustedHudWebContents(mainWindow?.webContents)) {
++    logLine('WARN', 'globalShortcut ignored: trusted HUD is not loaded');
++    return { accepted: false, reason: 'hud_not_ready' };
++  }
++  send('wordspirit:hotkey', {
++    action: 'toggle-listen',
++    accelerator: HOTKEY,
++    sequence: hotkeyDeliveryCount,
++    at: new Date(now).toISOString()
++  });
++  logLine('INFO', `globalShortcut activated; toggle-listen delivered #${hotkeyDeliveryCount}`);
++  return { accepted: true, duplicate: false, sequence: hotkeyDeliveryCount };
++}
++
+ function updateTrayMenu() {
+   if (!tray || !supervisor) return;
+   const state = m1Snapshot || supervisor.snapshot();
+@@ -201,9 +243,47 @@ function installNavigationGuards(win, trustedOrigin) {
+   wc.on('devtools-opened', () => {
+     if (isProduction) wc.closeDevTools();
+   });
+-  wc.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+-  wc.session.setPermissionCheckHandler(() => false);
+-  wc.session.setDevicePermissionHandler(() => false);
++  wc.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
++    if (!isTrustedHudWebContents(webContents) || permission !== MIC_PERMISSION) {
++      logLine('WARN', `permission denied: ${permission} from ${webContents?.getURL?.() || 'unknown'}`);
++      callback(false);
++      return;
++    }
++    // Only audio capture is requested by the HUD. Reject camera/screen and all
++    // unrelated media sub-permissions even if a compromised renderer asks.
++    const mediaTypes = Array.isArray(details?.mediaTypes) ? details.mediaTypes : ['audio'];
++    const audioOnly = mediaTypes.length > 0 && mediaTypes.every((kind) => kind === 'audio');
++    if (!audioOnly) {
++      logLine('WARN', `media permission denied: ${mediaTypes.join(',')}`);
++      callback(false);
++      return;
++    }
++    logLine('INFO', 'microphone permission granted to trusted HUD');
++    callback(true);
++  });
++  wc.session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
++    const trusted = isTrustedHudWebContents(webContents) || (() => {
++      try {
++        return mainWindow && !mainWindow.isDestroyed() &&
++          new URL(requestingOrigin).origin === new URL(gateway.url).origin;
++      } catch { return false; }
++    })();
++    // Chromium performs some audio device-enumeration checks with a null
++    // WebContents and empty origin. Actual capture still requires the trusted
++    // webContents request handler below.
++    const initialMainFrameAudio = webContents === mainWindow?.webContents && !webContents.getURL() &&
++      !requestingOrigin && details?.mediaType === 'audio';
++    const deviceEnumerationCheck = (!webContents || initialMainFrameAudio) && !requestingOrigin && details?.mediaType === 'audio';
++    const allowed = (trusted || deviceEnumerationCheck) && permission === MIC_PERMISSION &&
++      (details?.mediaType === undefined || details.mediaType === 'audio' || details.mediaType === 'unknown');
++    if (!allowed && permission === MIC_PERMISSION) {
++      logLine('WARN', `media permission check denied: ${permission} mediaType=${details?.mediaType} origin=${requestingOrigin} wc=${webContents?.id ?? 'null'} trusted=${trusted} enum=${deviceEnumerationCheck} main=${mainWindow?.webContents?.id ?? 'null'} url=${webContents?.getURL?.() ?? ''}`);
++    }
++    return allowed;
++  });
++  // Electron 38 types limit this handler to HID/serial/USB. Audio input permission
++  // is handled by the media request/check handlers above; do not return false for
++  // every device class here or it can suppress Chromium's audio device selection.
+ }
+ 
+ function createWindow(trustedOrigin) {
+@@ -296,6 +376,9 @@ async function bootstrap() {
+   gateway = new HudGateway({
+     webRoot: resources.webRoot,
+     m1Port: ports.m1Port,
++    audioSource: process.env.WORDSPIRIT_AUDIO_SOURCE || (isTest ? 'wav' : 'microphone'),
++    asrMode: process.env.WORDSPIRIT_ASR || process.env.SKYDIVE_ASR || (isTest ? 'streaming' : 'paraformer'),
++    approval: process.env.WORDSPIRIT_APPROVAL || (isTest ? 'pending' : 'pending'),
+     logger: hostLog
+   });
+   await gateway.start(Number(process.env.WORDSPIRIT_WEB_PORT || process.env.SKYDIVE_WEB_PORT || 0) || 0);
+@@ -317,8 +400,7 @@ async function bootstrap() {
+   createTray();
+   createWindow(gateway.url.replace(/\/$/, ''));
+   const registered = globalShortcut.register(HOTKEY, () => {
+-    logLine('INFO', 'globalShortcut activated');
+-    showHud();
++    activateFromGlobalHotkey();
+   });
+   if (!registered) {
+     logLine('ERROR', `globalShortcut registration failed: ${HOTKEY}`);
+@@ -403,10 +485,8 @@ if (!gotLock) {
+           applicationMenuLabels: () => Menu.getApplicationMenu()?.items.map((item) => item.label) || [],
+           trayTooltip: () => trayTooltipText,
+           productionDevToolsDisabled: isProduction && devToolsEnabled === false,
+-          activateHotkey: () => {
+-            showHud();
+-            return true;
+-          },
++          activateHotkey: () => activateFromGlobalHotkey({ force: true, source: 'smoke-visibility' }),
++          hotkeyStatus: () => ({ lastAt: lastHotkeyAt, deliveries: hotkeyDeliveryCount }),
+           markReady: () => { smokeMarkedReady = true; }
+         });
+       }
+diff --git a/desktop-shell/test/microphone-p0.test.mjs b/desktop-shell/test/microphone-p0.test.mjs
+new file mode 100644
+index 0000000..e0d6582
+--- /dev/null
++++ b/desktop-shell/test/microphone-p0.test.mjs
+@@ -0,0 +1,72 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { PcmAudioSource } from '../vendor/m1/src/pcm-source.mjs';
++
++const webFile = (name) => fileURLToPath(new URL(`../vendor/app/web/js/${name}`, import.meta.url));
++
++test('PcmAudioSource frames PCM16 and flushes a final partial frame on end', async () => {
++  const source = new PcmAudioSource({ sampleRate: 16000 });
++  const frames = [];
++  let ended = 0;
++  source.onFrame((frame) => frames.push(frame));
++  source.onEnded(() => { ended += 1; });
++  await source.open();
++  source.markListening();
++  const pcm = Buffer.alloc(640 + 2, 0); // 20ms + one sample
++  assert.equal(source.push(pcm).accepted, true);
++  assert.equal(frames.length, 1);
++  assert.equal(frames[0].sampleRate, 16000);
++  assert.equal(frames[0].channels, 1);
++  assert.equal(source.end(), true);
++  assert.equal(frames.length, 2);
++  assert.equal(frames[1].partial, true);
++  assert.equal(ended, 1);
++  assert.equal(source.end(), false);
++  await source.close();
++});
++
++test('PcmAudioSource buffers bounded pre-roll until provider is listening', async () => {
++  const source = new PcmAudioSource({ sampleRate: 16000, maxBytes: 100000 });
++  const frames = [];
++  source.onFrame((frame) => frames.push(frame));
++  await source.open();
++  source.push(Buffer.alloc(640, 1));
++  assert.equal(frames.length, 0);
++  source.markListening();
++  assert.equal(frames.length, 1);
++  source.push(Buffer.alloc(640, 1));
++  assert.equal(frames.length, 2);
++  assert.equal(source.push(Buffer.alloc(1)).reason, 'invalid_pcm');
++  await source.close();
++});
++
++test('hotkey IPC and audio permission are wired in the Electron main source', () => {
++  const main = readFileSync(fileURLToPath(new URL('../src/main.mjs', import.meta.url)), 'utf8');
++  assert.match(main, /send\('wordspirit:hotkey'/);
++  assert.match(main, /activateFromGlobalHotkey/);
++  assert.match(main, /HOTKEY_DEBOUNCE_MS = 250/);
++  assert.match(main, /permission !== MIC_PERMISSION/);
++  assert.match(main, /mediaTypes\.every\(\(kind\) => kind === 'audio'\)/);
++  assert.match(main, /details\?\.mediaType === 'audio'/);
++  assert.match(main, /isTrustedHudWebContents/);
++  assert.doesNotMatch(main, /setPermissionRequestHandler\(\([^)]*\) => callback\(false\)\)/);
++});
++
++test('renderer captures and sends real PCM; WAV path remains selectable', () => {
++  const app = readFileSync(webFile('app.js'), 'utf8');
++  const link = readFileSync(webFile('skl2-link.js'), 'utf8');
++  const capture = readFileSync(webFile('mic-capture.js'), 'utf8');
++  assert.match(capture, /navigator\.mediaDevices\.getUserMedia/);
++  assert.match(capture, /kind === 'audioinput'/);
++  assert.match(capture, /deviceId === 'default'/);
++  assert.match(capture, /setInt16/);
++  assert.match(link, /socket\.send\(buffer\)/);
++  assert.match(link, /type: 'audio\.finish'/);
++  assert.match(link, /source === 'wav'/);
++  assert.match(app, /startMicrophone/);
++  assert.match(app, /stopMicrophone\(true\)/);
++  assert.match(app, /event\.repeat/);
++  assert.match(app, /bridge\.kind !== 'electron'/);
++});
+diff --git a/desktop-shell/test/smoke-controller.mjs b/desktop-shell/test/smoke-controller.mjs
+index 8f3f42b..70fd05d 100644
+--- a/desktop-shell/test/smoke-controller.mjs
++++ b/desktop-shell/test/smoke-controller.mjs
+@@ -152,6 +152,20 @@ export async function runSmokeController({ getWindow, getSupervisor, getGateway,
+     }
+     record('global shortcut action shows hidden HUD', win.isVisible(), { registered, x11Delivered, x11: hotkey });
+     evidence.globalHotkey = { registered, x11Delivered, x11: hotkey };
++    await new Promise((resolve) => setTimeout(resolve, 500));
++    // 0.2.1 P0 起，真实全局热键在显示 HUD 后会 toggle listening。本 smoke
++    // 随后要显式验证 WAV，因此先结束这次麦克风运行，避免两个 run 交叉。
++    await page.executeJavaScript(`(() => {
++      const app = window.__voiceAgentApp;
++      if (app && app.isRunning()) app.stop('user');
++      return true;
++    })()`);
++    await waitFor(async () => {
++      const state = await page.executeJavaScript(`window.__va.getState()`);
++      const run = state.link && state.link.activeRun;
++      return !run || !['starting', 'running', 'finishing'].includes(run.status);
++    }, { timeout: 20000, label: 'hotkey microphone run settled' });
++    await page.executeJavaScript(`window.__voiceAgentApp.close(); true`);
+     await new Promise((resolve) => setTimeout(resolve, 300));
+ 
+     // 一次真实 WAV → proposal → 按住确认 → mock 执行 → 审计。
+diff --git a/desktop-shell/test/smoke-electron.mjs b/desktop-shell/test/smoke-electron.mjs
+index 811eb9c..eac0147 100644
+--- a/desktop-shell/test/smoke-electron.mjs
++++ b/desktop-shell/test/smoke-electron.mjs
+@@ -28,7 +28,7 @@ const env = {
+ 
+ const electronLog = createWriteStream(join(OUT, 'electron-main.log'), { flags: 'w' });
+ const packedBinary = process.env.WORDSPIRIT_PACKED_BINARY || process.env.SKYDIVE_PACKED_BINARY;
+-const electronPath = packedBinary || (await import('electron')).default;
++const electronPath = packedBinary || (process.env.WORDSPIRIT_ELECTRON_PATH || (await import('electron')).default);
+ const launchArgs = packedBinary
+   ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu-sandbox']
+   : [ROOT, '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu-sandbox'];
+diff --git a/desktop-shell/test/ws-pcm-p0.test.mjs b/desktop-shell/test/ws-pcm-p0.test.mjs
+new file mode 100644
+index 0000000..ca78eba
+--- /dev/null
++++ b/desktop-shell/test/ws-pcm-p0.test.mjs
+@@ -0,0 +1,141 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { createM1Server } from '../vendor/m1/src/server.mjs';
++
++function openWs(url) {
++  return new Promise((resolve, reject) => {
++    const ws = new WebSocket(url);
++    const messages = [];
++    const waiters = [];
++    ws.addEventListener('message', (event) => {
++      let message;
++      try { message = JSON.parse(String(event.data)); } catch { return; }
++      const index = waiters.findIndex(({ predicate }) => !predicate || predicate(message));
++      if (index >= 0) {
++        const [{ resolve: resolveWaiter }] = waiters.splice(index, 1);
++        resolveWaiter(message);
++      } else messages.push(message);
++    });
++    ws.nextJson = (predicate, timeoutMs = 20000) => {
++      const index = messages.findIndex((message) => !predicate || predicate(message));
++      if (index >= 0) return Promise.resolve(messages.splice(index, 1)[0]);
++      return new Promise((resolveMessage, rejectMessage) => {
++        const waiter = { predicate, resolve: resolveMessage };
++        const timer = setTimeout(() => {
++          const at = waiters.indexOf(waiter);
++          if (at >= 0) waiters.splice(at, 1);
++          rejectMessage(new Error(`ws timeout waiting for ${predicate?.name || 'message'}`));
++        }, timeoutMs);
++        waiter.resolve = (message) => { clearTimeout(timer); resolveMessage(message); };
++        waiters.push(waiter);
++      });
++    };
++    const timer = setTimeout(() => reject(new Error('ws open timeout')), 5000);
++    ws.addEventListener('open', () => { clearTimeout(timer); resolve(ws); }, { once: true });
++    ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('ws error')); }, { once: true });
++  });
++}
++
++function nextJson(ws, predicate, timeoutMs = 20000) {
++  return new Promise((resolve, reject) => {
++    const timer = setTimeout(() => {
++      ws.removeEventListener('message', onMessage);
++      reject(new Error(`ws timeout waiting for ${predicate?.name || 'message'}`));
++    }, timeoutMs);
++    function onMessage(event) {
++      let message;
++      try { message = JSON.parse(String(event.data)); } catch { return; }
++      if (predicate && !predicate(message)) return;
++      clearTimeout(timer);
++      ws.removeEventListener('message', onMessage);
++      resolve(message);
++    }
++    ws.addEventListener('message', onMessage);
++  });
++}
++
++function onceResult(ws, runId) {
++  return ws.nextJson((message) => message.type === 'result' && message.result?.runId === runId, 30000);
++}
++
++test('WS microphone PCM creates one session/run, accepts audio.finish and emits one final', async (t) => {
++  const dir = mkdtempSync(join(tmpdir(), 'wordspirit-pcm-p0-'));
++  const server = createM1Server({
++    auditFile: join(dir, 'audit.jsonl'),
++    runStateFile: join(dir, 'runs.json'),
++    exportDir: join(dir, 'exports'),
++    quiet: true,
++    confirmTimeoutMs: 1000,
++    actionLatencyMs: 1,
++    asrConfig: { mode: 'streaming', vadEndSilenceMs: 200, partialIntervalMs: 80, glossary: 'off' }
++  });
++  await server.listen({ port: 0, host: '127.0.0.1' });
++  t.after(async () => { await server.close(); });
++  const ws = await openWs(`ws://127.0.0.1:${server.port}/ws`);
++  t.after(() => ws.close());
++  await ws.nextJson((message) => message.type === 'ready');
++  const startedWait = ws.nextJson((message) => message.type === 'started');
++  ws.send(JSON.stringify({ type: 'listen', source: 'microphone', asr: 'streaming', pace: 'fast', approval: 'deny', utterance: '删除下载目录里的演示文件', writeExport: false }));
++  const started = await startedWait;
++  assert.match(started.runId, /^run_/);
++  assert.match(started.sessionId, /^ses_/);
++
++  // ~1.2s of non-silent PCM followed by silence. Fast pace does not accelerate
++  // WS injection; this is realtime-like enough for VAD, but bounded in test time.
++  const tone = Buffer.alloc(640);
++  for (let i = 0; i < 320; i += 1) tone.writeInt16LE(Math.round(Math.sin(i / 8) * 5000), i * 2);
++  for (let n = 0; n < 50; n += 1) {
++    ws.send(n < 35 ? tone : Buffer.alloc(640));
++    await new Promise((resolve) => setTimeout(resolve, 20));
++  }
++  const finishedWait = ws.nextJson((message) => message.type === 'audio.finished');
++  ws.send(JSON.stringify({ type: 'audio.finish', sessionId: started.sessionId, runId: started.runId }));
++  const finished = await finishedWait;
++  assert.equal(finished.accepted, true);
++  assert.ok(finished.bytes >= 32000);
++  const resultMessage = await onceResult(ws, started.runId);
++  assert.equal(resultMessage.result.finals, 1);
++  assert.equal(resultMessage.result.exactlyOneFinal, true);
++  assert.equal(resultMessage.result.audio.source, 'microphone-pcm');
++  assert.ok(resultMessage.result.audio.bytes >= 32000);
++  assert.ok(resultMessage.result.feed.bytes >= 32000);
++  assert.equal(resultMessage.result.audio.released, true);
++  assert.equal(resultMessage.result.status, 'denied');
++
++  const run = server.runs.get(started.runId);
++  const startedAudit = server.service.audit.list({ sessionId: started.sessionId, types: ['m1.run.started'], limit: 10 });
++  const listeningAudit = server.service.audit.list({ sessionId: started.sessionId, types: ['asr.listening'], limit: 10 });
++  const finalAudit = server.service.audit.list({ sessionId: started.sessionId, types: ['asr.final'], limit: 100 });
++  const finishAudit = server.service.audit.list({ sessionId: started.sessionId, types: ['asr.audio_finish'], limit: 10 });
++  assert.equal(startedAudit.length, 1);
++  assert.equal(startedAudit[0].data.inputKind, 'microphone');
++  assert.equal(listeningAudit.length, 1);
++  assert.equal(finalAudit.length, 1);
++  assert.equal(finishAudit.length, 1);
++  assert.equal(run.audioState, 'released');
++});
++
++test('another connection cannot inject PCM or finish a run it does not own', async (t) => {
++  const dir = mkdtempSync(join(tmpdir(), 'wordspirit-pcm-authz-'));
++  const server = createM1Server({ auditFile: join(dir, 'audit.jsonl'), runStateFile: null, exportDir: null, quiet: true, asrConfig: { mode: 'streaming' } });
++  await server.listen({ port: 0, host: '127.0.0.1' });
++  t.after(async () => { await server.close(); });
++  const owner = await openWs(`ws://127.0.0.1:${server.port}/ws`);
++  const other = await openWs(`ws://127.0.0.1:${server.port}/ws`);
++  t.after(() => { owner.close(); other.close(); });
++  await owner.nextJson((m) => m.type === 'ready');
++  await other.nextJson((m) => m.type === 'ready');
++  const startedWait = owner.nextJson((m) => m.type === 'started');
++  owner.send(JSON.stringify({ type: 'listen', source: 'microphone', asr: 'streaming', approval: 'deny', utterance: '测试', writeExport: false }));
++  const started = await startedWait;
++  const rejected = other.nextJson((m) => m.type === 'error' && m.error === 'audio_not_accepting');
++  other.send(Buffer.alloc(640));
++  assert.equal((await rejected).error, 'audio_not_accepting');
++  const mismatch = owner.nextJson((m) => m.type === 'error' && m.error === 'run_mismatch');
++  owner.send(JSON.stringify({ type: 'audio.finish', sessionId: started.sessionId, runId: 'run_wrong' }));
++  assert.equal((await mismatch).error, 'run_mismatch');
++  owner.send(JSON.stringify({ type: 'abort', sessionId: started.sessionId, reason: 'test_cleanup' }));
++});
+diff --git a/desktop-shell/vendor/app/tests/skl2-map.test.mjs b/desktop-shell/vendor/app/tests/skl2-map.test.mjs
+index 4cea66c..e347120 100644
+--- a/desktop-shell/vendor/app/tests/skl2-map.test.mjs
++++ b/desktop-shell/vendor/app/tests/skl2-map.test.mjs
+@@ -237,6 +237,25 @@ test('拒绝与叫停：deny → refused，session.aborted → stopped 且只发
+   assert.equal(map.ingest({ type: 'event', event: { method: 'session.aborted', params: { sessionId: SESSION, reason: 'user' } } }).length, 0);
+ });
+ 
++test('无动作 run 完成时生成一次 x.run.complete 供 HUD 退出 understanding', () => {
++  const map = new Skl2Map({ now: () => 1766000000000 });
++  const frames = map.ingest({
++    type: 'result',
++    result: {
++      runId: 'run_no_tools',
++      sessionId: SESSION,
++      status: 'done',
++      actions: [],
++      final: { text: '一条普通回复' },
++      reply: '本地 mock 回复'
++    }
++  });
++  assert.equal(frames.length, 1);
++  assert.equal(frames[0].type, 'x.run.complete');
++  assert.equal(frames[0].payload.status, 'done');
++  assert.equal(frames[0].payload.finalText, '一条普通回复');
++});
++
+ test('结果收口：run result 补齐未上报的动作终态并保持帧合法', () => {
+   const map = new Skl2Map({ now: () => 1766000000000 });
+   const { action } = scriptedRun(map);
+diff --git a/desktop-shell/vendor/app/web/index.html b/desktop-shell/vendor/app/web/index.html
+index 702c220..021b1c0 100644
+--- a/desktop-shell/vendor/app/web/index.html
++++ b/desktop-shell/vendor/app/web/index.html
+@@ -447,6 +447,7 @@
+     <script src="js/live-i18n.js"></script>
+     <script src="js/scenarios.js"></script>
+     <script src="js/audio-level.js"></script>
++    <script src="js/mic-capture.js"></script>
+     <script src="js/hud.js"></script>
+     <script src="js/panel.js"></script>
+     <script src="js/bridge.js"></script>
+diff --git a/desktop-shell/vendor/app/web/js/app.js b/desktop-shell/vendor/app/web/js/app.js
+index 17d8a84..e868cd8 100644
+--- a/desktop-shell/vendor/app/web/js/app.js
++++ b/desktop-shell/vendor/app/web/js/app.js
+@@ -121,6 +121,13 @@
+     this.live = null;
+     this.liveConfig = null;
+     this.liveStatus = 'off';
++    this.micCapture = null;
++    this.micState = 'idle';
++    this.micError = null;
++    this.micDevice = null;
++    this.micPcmBytes = 0;
++    this.micRequestSeq = 0;
++    this.lastHotkeyUiAt = 0;
+     this.auditSummary = null;
+     this.el = {};
+   }
+@@ -168,8 +175,8 @@
+     this.panel.mount();
+ 
+     this.bridge = VA.createBridge();
+-    this.bridge.onHotkey(function () {
+-      self.handleHotkey();
++    this.bridge.onHotkey(function (payload) {
++      self.handleHotkey({ source: 'global', sequence: payload && payload.sequence });
+     });
+     this.bridge.onStop(function () {
+       if (self.isRunning()) self.stop('hotkey');
+@@ -307,7 +314,11 @@
+       if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return;
+       if (self.matchesHotkey(event)) {
+         event.preventDefault();
+-        self.handleHotkey();
++        global.__wordspiritHotkeyKeydowns = (global.__wordspiritHotkeyKeydowns || 0) + 1;
++        global.__p0HotkeyKeydowns = global.__wordspiritHotkeyKeydowns;
++        // Electron also receives the global accelerator. The main process sends
++        // a dedicated IPC toggle; swallowing the DOM copy avoids double toggling.
++        if (self.bridge.kind !== 'electron') self.handleHotkey({ source: 'local' });
+         return;
+       }
+       if (event.key === 'Escape') {
+@@ -353,8 +364,21 @@
+     return this.phase === 'listening' || this.phase === 'executing';
+   };
+ 
+-  App.prototype.handleHotkey = function () {
+-    this.log('log.hotkey');
++  App.prototype.handleHotkey = function (event) {
++    var now = Date.now();
++    var source = event && event.source ? event.source : 'unknown';
++    if (source !== 'global' && now - this.lastHotkeyUiAt < 250) return { accepted: false, duplicate: true };
++    if (source === 'global' && event.sequence != null && event.sequence === this.lastHotkeySequence) {
++      return { accepted: false, duplicate: true };
++    }
++    this.lastHotkeyUiAt = now;
++    if (source === 'global') this.lastHotkeySequence = event.sequence;
++    this.log('log.hotkey', { source: source, sequence: event && event.sequence });
++    if (this.phase === 'listening' && this.variant === 'understand') {
++      // ASR final has been delivered; M1 is planning/executing. A repeated
++      // hotkey must not abort an already-finished capture or start a second run.
++      return { accepted: false, reason: 'finalizing' };
++    }
+     if (this.isRunning()) {
+       this.stop('hotkey');
+       return;
+@@ -735,10 +759,21 @@
+     if (!this.isRunning()) return;
+ 
+     var stopReason = reason === 'hotkey' ? 'hotkey' : reason === 'capture' ? 'capture' : 'user';
++    if (this.micCapture && this.phase === 'listening' && this.variant === 'listening' && reason !== 'capture') {
++      // Normal stop: flush VAD and allow exactly one final, then plan/confirm.
++      this.variant = 'understand';
++      VA.audio.stop();
++      this.stopElapsed();
++      this.log('log.listenFinish');
++      this.render();
++      void this.stopMicrophone(true);
++      return;
++    }
++
++    void this.stopMicrophone(false);
+     if (this.host.session || this.host.plan || this.liveEnabled()) {
+       this.bridge.sendFrame('session.stop', { reason: stopReason });
+     }
+-
+     this.runId += 1;
+     this.completed = this.phase === 'executing' ? Math.max(0, this.stepIndex) : 0;
+     this.clearTimers();
+@@ -807,6 +842,7 @@
+   App.prototype.close = function () {
+     this.runId += 1;
+     this.clearTimers();
++    void this.stopMicrophone(false);
+     VA.audio.stop();
+     this.stopElapsed();
+     if (this.mockApp) this.mockApp.abort();
+@@ -1340,6 +1376,14 @@
+       saferMode: this.saferMode,
+       result: this.lastResult,
+       live: !!(this.live && this.live.status === 'online'),
++      microphone: {
++        state: this.micState,
++        error: this.micError,
++        deviceId: this.micDevice && this.micDevice.deviceId || null,
++        label: this.micDevice && this.micDevice.label || '',
++        sampleRate: this.micDevice && this.micDevice.sampleRate || null,
++        bytes: this.micPcmBytes
++      },
+       link: this.live ? this.live.getState() : null,
+       audit: this.auditSummary
+     };
+@@ -1513,6 +1557,7 @@
+         this.confidence = typeof payload.confidence === 'number' ? payload.confidence : this.confidence;
+         this.phase = 'listening';
+         this.variant = 'understand';
++        void this.stopMicrophone(true);
+         VA.audio.stop();
+         this.log('log.final', { text: this.transcript });
+         this.render();
+@@ -1538,6 +1583,9 @@
+       case 'action.result':
+         this.applyHostResult(payload);
+         break;
++      case 'x.run.complete':
++        this.applyRunComplete(payload);
++        break;
+       case 'error':
+         this.fail(this.mapHostError(payload.code));
+         break;
+@@ -1584,6 +1632,7 @@
+     this.saferMode = false;
+     this.intent = null;
+     this.capture.override = false;
++    this.micError = null;
+     this.host = blankHost();
+     this.host.mode = 'skl2';
+     this.host.session = session;
+@@ -1720,6 +1769,28 @@
+     this.render();
+   };
+ 
++  App.prototype.applyRunComplete = function (payload) {
++    var status = payload && payload.status;
++    this.runId += 1;
++    this.clearTimers();
++    void this.stopMicrophone(false);
++    VA.audio.stop();
++    this.stopElapsed();
++    this.host.approval = null;
++    this.capture.override = false;
++    this.haltedReason = null;
++    this.error = null;
++    this.phase = 'idle';
++    this.variant = 'idle';
++    this.stepIndex = this.steps.length;
++    this.completed = this.steps.length;
++    if (payload && payload.finalText) this.transcript = payload.finalText;
++    this.lastResult = (payload && payload.reply) || this.transcript || null;
++    this.log(status === 'done' ? 'log.done' : 'log.cancel');
++    this.render();
++    if (this.lastResult) this.toast(this.lastResult, status === 'done' ? 'ok' : 'warn');
++  };
++
+   App.prototype.mapHostError = function (code) {
+     var value = String(code || '').toUpperCase();
+     if (!value) return 'UNKNOWN';
+@@ -1804,6 +1875,80 @@
+     };
+   };
+ 
++  App.prototype.stopMicrophone = async function (finish) {
++    var capture = this.micCapture;
++    this.micCapture = null;
++    var stopSeq = ++this.micRequestSeq; // also invalidate a pending getUserMedia with no capture yet
++    if (!capture) {
++      this.micState = 'idle';
++      this.micDevice = null;
++      return { stopped: false };
++    }
++    this.micState = finish ? 'finishing' : 'stopping';
++    if (finish && this.live) this.live.finishAudio();
++    try {
++      await capture.stop();
++      if (stopSeq === this.micRequestSeq) {
++        this.micState = 'idle';
++        this.micDevice = null;
++      }
++      this.render();
++      return { stopped: true, bytes: this.micPcmBytes };
++    } catch (err) {
++      this.micState = 'error';
++      this.micError = String(err && err.name ? err.name + ': ' + err.message : err);
++      return { stopped: true, error: this.micError };
++    }
++  };
++
++  App.prototype.startMicrophone = async function () {
++    var self = this;
++    if (this.micCapture) return { ok: false, reason: 'already_capturing' };
++    var requestSeq = ++this.micRequestSeq;
++    if (!VA.micCapture) {
++      this.micState = 'error';
++      this.micError = 'mic_capture_unavailable';
++      return { ok: false, error: this.micError };
++    }
++    this.micState = 'requesting';
++    this.micError = null;
++    this.micPcmBytes = 0;
++    try {
++      var capture = await VA.micCapture.start({
++        onLevel: function (level) { VA.audio.setLevel(level); },
++        onPcm: function (pcm) {
++          if (requestSeq !== self.micRequestSeq || self.micCapture !== capture) return;
++          self.micPcmBytes += pcm.byteLength || 0;
++          if (self.live && !self.live.sendPcm(pcm)) {
++            self.micState = self.live.activeRun && self.live.activeRun.status === 'finishing' ? 'finishing' : 'blocked';
++          }
++        }
++      });
++      if (requestSeq !== this.micRequestSeq || this.phase !== 'listening' || this.variant !== 'listening') {
++        await capture.stop();
++        if (requestSeq === this.micRequestSeq) {
++          this.micState = 'idle';
++          this.micDevice = null;
++        }
++        return { ok: false, reason: 'stale_capture_request' };
++      }
++      this.micCapture = capture;
++      this.micDevice = { deviceId: capture.deviceId, label: capture.label, sampleRate: capture.sampleRate };
++      this.micState = 'capturing';
++      this.log('log.micStart', { deviceId: capture.deviceId, label: capture.label, sampleRate: capture.sampleRate });
++      return { ok: true, device: this.micDevice };
++    } catch (err) {
++      if (requestSeq !== this.micRequestSeq) return { ok: false, reason: 'stale_capture_error' };
++      this.micState = 'error';
++      this.micError = String(err && err.name ? err.name + ': ' + err.message : err);
++      this.log('log.micError', { message: this.micError });
++      this.toast('无法打开麦克风：' + this.micError, 'danger');
++      if (this.live) this.live.sendMessage({ type: 'abort', sessionId: this.live.sessionId, reason: 'microphone_error' });
++      this.fail('MICROPHONE_UNAVAILABLE');
++      return { ok: false, error: this.micError };
++    }
++  };
++
+   App.prototype.startLive = function (options) {
+     var opts = options || {};
+     this.runId += 1;
+@@ -1840,17 +1985,54 @@
+     VA.audio.start();
+     this.render();
+ 
++    var source = opts.source || (this.liveConfig && this.liveConfig.source) || 'wav';
+     var started = this.live.start({
++      source: source,
+       input: this.liveConfig && this.liveConfig.input,
++      asr: this.liveConfig && this.liveConfig.asr,
++      approval: (this.liveConfig && this.liveConfig.approval) || 'pending',
+       pace: this.liveConfig && this.liveConfig.pace,
+       utterance: opts.utterance || null,
+       confirmTimeoutMs: this.liveConfig && this.liveConfig.confirmTimeoutMs
+     });
+     if (!started.ok) {
++      if (started.reason === 'run_already_active') {
++        this.stop('hotkey');
++        return;
++      }
+       this.fail('ENGINE_UNAVAILABLE');
+       return;
+     }
+-    this.log('log.linkListen', { input: (this.liveConfig && this.liveConfig.input) || 'demo.wav' });
++    this.log('log.linkListen', { source: source, input: source === 'wav' ? ((this.liveConfig && this.liveConfig.input) || 'demo.wav') : null });
++    if (source === 'microphone') {
++      var self = this;
++      // The run is not bound until `started`; capture buffers at the source and
++      // sendPcm drops them while starting. Start after a short bind wait instead
++      // of opening a device that cannot yet publish audio.
++      this.waitForRunBinding(8000).then(function (bound) {
++        if (!bound || self.phase !== 'listening') return null;
++        return self.startMicrophone();
++      }).then(function (result) {
++        if (result && result.ok) self.log('log.micReady', { bytes: self.micPcmBytes });
++      }).catch(function (err) {
++        self.micState = 'error';
++        self.micError = String(err && err.message || err);
++      });
++    }
++  };
++
++  App.prototype.waitForRunBinding = function (timeoutMs) {
++    var self = this;
++    var deadline = Date.now() + (timeoutMs || 8000);
++    return new Promise(function (resolve) {
++      function poll() {
++        var run = self.live && self.live.activeRun;
++        if (run && run.runId && run.status === 'running') { resolve(true); return; }
++        if (Date.now() >= deadline || !run || ['done', 'denied', 'failed', 'aborted'].includes(run.status)) { resolve(false); return; }
++        setTimeout(poll, 25);
++      }
++      poll();
++    });
+   };
+ 
+   App.prototype.applyAuditSummary = function (payload) {
+diff --git a/desktop-shell/vendor/app/web/js/mic-capture.js b/desktop-shell/vendor/app/web/js/mic-capture.js
+new file mode 100644
+index 0000000..a4ce08b
+--- /dev/null
++++ b/desktop-shell/vendor/app/web/js/mic-capture.js
+@@ -0,0 +1,150 @@
++/*
++ * Electron/HUD microphone capture. No Node APIs: only navigator.mediaDevices,
++ * AudioWorklet (same-origin module) and a muted ScriptProcessor fallback.
++ * Output callback receives ArrayBuffer chunks of 16kHz/mono/PCM16LE.
++ */
++(function (global) {
++  'use strict';
++
++  var VA = (global.VA = global.VA || {});
++
++  function listInputs() {
++    if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
++      return Promise.resolve([]);
++    }
++    return navigator.mediaDevices.enumerateDevices().then(function (devices) {
++      return devices.filter(function (device) { return device.kind === 'audioinput'; });
++    });
++  }
++
++  function selectInput(devices, preferredId) {
++    if (!devices.length) return null;
++    if (preferredId) {
++      var exact = devices.filter(function (device) { return device.deviceId === preferredId; })[0];
++      if (exact) return exact;
++    }
++    return devices.filter(function (device) { return device.deviceId === 'default'; })[0] || devices[0];
++  }
++
++  function downsampleFloat32(input, inputRate, outputRate) {
++    if (inputRate === outputRate) return input;
++    if (inputRate < outputRate) return input; // Chromium normally never upsamples here.
++    var ratio = inputRate / outputRate;
++    var length = Math.max(1, Math.floor(input.length / ratio));
++    var output = new Float32Array(length);
++    var position = 0;
++    for (var i = 0; i < length; i += 1) {
++      var index = Math.floor(position);
++      var fraction = position - index;
++      var a = input[Math.min(index, input.length - 1)] || 0;
++      var b = input[Math.min(index + 1, input.length - 1)] || a;
++      output[i] = a + (b - a) * fraction;
++      position += ratio;
++    }
++    return output;
++  }
++
++  function floatToPcm16(input) {
++    var buffer = new ArrayBuffer(input.length * 2);
++    var view = new DataView(buffer);
++    for (var i = 0; i < input.length; i += 1) {
++      var sample = Math.max(-1, Math.min(1, input[i] || 0));
++      view.setInt16(i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
++    }
++    return buffer;
++  }
++
++  async function start(options) {
++    var opts = options || {};
++    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
++      var unsupported = new Error('getUserMedia unavailable');
++      unsupported.name = 'NotSupportedError';
++      throw unsupported;
++    }
++    var devices = await listInputs();
++    var selected = selectInput(devices, opts.deviceId);
++    var constraints = {
++      audio: {
++        channelCount: { ideal: 1 },
++        sampleRate: { ideal: 16000 },
++        echoCancellation: true,
++        noiseSuppression: true,
++        autoGainControl: true,
++        ...(selected && selected.deviceId ? { deviceId: { ideal: selected.deviceId } } : {})
++      },
++      video: false
++    };
++    var stream = await navigator.mediaDevices.getUserMedia(constraints);
++    var AudioContextClass = global.AudioContext || global.webkitAudioContext;
++    if (!AudioContextClass) {
++      stream.getTracks().forEach(function (track) { track.stop(); });
++      throw new Error('AudioContext unavailable');
++    }
++    var context = new AudioContextClass({ sampleRate: 16000, latencyHint: 'interactive' });
++    await context.resume().catch(function () {});
++    var source = context.createMediaStreamSource(stream);
++    var mute = context.createGain();
++    mute.gain.value = 0;
++    mute.connect(context.destination);
++    var processor = null;
++    var workletNode = null;
++    var scriptNode = null;
++    var stopped = false;
++    var onPcm = opts.onPcm || function () {};
++    var onLevel = opts.onLevel || function () {};
++
++    function acceptFloat(samples, sampleRate) {
++      if (stopped || !samples || !samples.length) return;
++      var peak = 0;
++      for (var i = 0; i < samples.length; i += 1) peak = Math.max(peak, Math.abs(samples[i]));
++      onLevel(Math.min(1, peak * 2.4));
++      var converted = downsampleFloat32(samples, sampleRate, 16000);
++      onPcm(floatToPcm16(converted));
++    }
++
++    try {
++      if (context.audioWorklet) {
++        await context.audioWorklet.addModule(new URL('js/pcm-worklet.js', document.baseURI).href);
++        workletNode = new AudioWorkletNode(context, 'wordspirit-pcm', { numberOfInputs: 1, numberOfOutputs: 1 });
++        workletNode.port.onmessage = function (event) {
++          acceptFloat(event.data, context.sampleRate);
++        };
++        source.connect(workletNode);
++        workletNode.connect(mute);
++        processor = workletNode;
++      } else {
++        throw new Error('AudioWorklet unavailable; using ScriptProcessor');
++      }
++    } catch (workletError) {
++      workletNode = null;
++      scriptNode = context.createScriptProcessor(4096, 1, 1);
++      scriptNode.onaudioprocess = function (event) {
++        acceptFloat(event.inputBuffer.getChannelData(0), context.sampleRate);
++      };
++      source.connect(scriptNode);
++      scriptNode.connect(mute);
++      processor = scriptNode;
++    }
++
++    return {
++      deviceId: selected ? selected.deviceId : null,
++      label: selected ? selected.label : '',
++      sampleRate: context.sampleRate,
++      stop: async function () {
++        if (stopped) return;
++        stopped = true;
++        // Let already queued AudioWorklet messages pass through before closing.
++        await new Promise(function (resolve) { setTimeout(resolve, opts.drainMs == null ? 100 : opts.drainMs); });
++        try { source.disconnect(); } catch {}
++        try { processor && processor.disconnect(); } catch {}
++        try { scriptNode && (scriptNode.onaudioprocess = null); } catch {}
++        try { mute.disconnect(); } catch {}
++        stream.getTracks().forEach(function (track) { track.stop(); });
++        if (context.state !== 'closed') await context.close().catch(function () {});
++        onLevel(0);
++      }
++    };
++  }
++
++  VA.micCapture = { listInputs: listInputs, selectInput: selectInput, start: start };
++})(window);
+diff --git a/desktop-shell/vendor/app/web/js/pcm-worklet.js b/desktop-shell/vendor/app/web/js/pcm-worklet.js
+new file mode 100644
+index 0000000..eda38ec
+--- /dev/null
++++ b/desktop-shell/vendor/app/web/js/pcm-worklet.js
+@@ -0,0 +1,12 @@
++/* AudioWorklet: transfer a copy of each mono render quantum to the HUD. */
++class WordSpiritPcmProcessor extends AudioWorkletProcessor {
++  process(inputs) {
++    const input = inputs[0] && inputs[0][0];
++    if (input && input.length) {
++      this.port.postMessage(input.slice(0));
++    }
++    return true;
++  }
++}
++
++registerProcessor('wordspirit-pcm', WordSpiritPcmProcessor);
+diff --git a/desktop-shell/vendor/app/web/js/skl2-link.js b/desktop-shell/vendor/app/web/js/skl2-link.js
+index ec16012..bedf0fc 100644
+--- a/desktop-shell/vendor/app/web/js/skl2-link.js
++++ b/desktop-shell/vendor/app/web/js/skl2-link.js
+@@ -128,10 +128,29 @@
+     if (!message || typeof message !== 'object') return;
+     if (message.type === 'started') {
+       this.sessionId = message.sessionId || this.sessionId;
++      this.bindRun(message.runId, message.sessionId);
++    }
++    if (message.type === 'audio.finished') {
++      if (this.activeRun) this.activeRun.audioFinishedAt = Date.now();
++      return;
++    }
++    if (message.type === 'result' && message.result?.runId && this.activeRun?.runId &&
++        message.result.runId !== this.activeRun.runId) {
++      return;
+     }
+     var frames = this.map.ingest(message);
+     for (var i = 0; i < frames.length; i += 1) this.emit(frames[i]);
+-    if (message.type === 'result') this.scheduleAudit(message.result);
++    if (message.type === 'result') {
++      var resultRunId = message.result && message.result.runId;
++      if (this.activeRun && (!resultRunId || resultRunId === this.activeRun.runId)) {
++        this.activeRun.status = message.result.status || 'done';
++        this.activeRun.terminalAt = Date.now();
++      } else if (resultRunId && this.activeRun && resultRunId !== this.activeRun.runId) {
++        // Late result from a previous session must not close the current run.
++        return;
++      }
++      this.scheduleAudit(message.result);
++    }
+     if (message.type === 'abort.ack' && message.aborted === false) {
+       this.onLog('log.linkNote', { message: 'M1 没有可叫停的运行（可能已结束）' });
+     }
+@@ -196,20 +215,22 @@
+   Skl2Link.prototype.start = function (options) {
+     var opts = options || {};
+     if (this.status !== 'online') return { ok: false, reason: 'link_offline' };
+-    if (this.sessionId) {
+-      // 上一轮还在跑：先叫停，避免两条会话的事件交叉。
+-      this.sendMessage({ type: 'abort', sessionId: this.sessionId, reason: 'restart' });
+-      this.sent.abort += 1;
++    if (this.activeRun && ['starting', 'running', 'finishing'].includes(this.activeRun.status)) {
++      return { ok: false, reason: 'run_already_active', runId: this.activeRun.runId };
+     }
+     this.map.reset(null);
+     this.sessionId = null;
+     this.lastAudit = null;
++    var source = opts.source === 'microphone' || opts.source === 'pcm' ? 'microphone' : 'wav';
+     var message = {
+       type: 'listen',
+-      input: opts.input || 'demo.wav',
++      source: source,
+       pace: opts.pace === 'fast' ? 'fast' : 'realtime',
+-      approval: 'pending'
++      approval: opts.approval === 'approve' || opts.approval === 'deny' ? opts.approval : 'pending',
++      asr: opts.asr || undefined
+     };
++    if (source === 'wav') message.input = opts.input || 'demo.wav';
++    else message.audio = { format: 'pcm16le', sampleRate: 16000, channels: 1 };
+     if (opts.utterance) message.utterance = opts.utterance;
+     if (opts.confirmTimeoutMs) {
+       message.confirmTimeoutMs = opts.confirmTimeoutMs;
+@@ -219,9 +240,51 @@
+     if (opts.actionTimeoutMs) message.actionTimeoutMs = opts.actionTimeoutMs;
+     if (!this.sendMessage(message)) return { ok: false, reason: 'link_offline' };
+     this.sent.listen += 1;
++    this.activeRun = { runId: null, status: 'starting', source: source, audioBytes: 0 };
+     return { ok: true };
+   };
+ 
++  Skl2Link.prototype.bindRun = function (runId, sessionId) {
++    if (!this.activeRun) return;
++    this.activeRun.runId = runId || null;
++    this.activeRun.status = 'running';
++    this.sessionId = sessionId || this.sessionId;
++    var queued = this.activeRun.preRoll || [];
++    this.activeRun.preRoll = [];
++    for (var i = 0; i < queued.length; i += 1) this.sendPcm(queued[i]);
++  };
++
++  Skl2Link.prototype.sendPcm = function (buffer) {
++    if (!this.activeRun || ['finishing', 'done', 'denied', 'failed', 'aborted'].includes(this.activeRun.status)) return false;
++    if (!this.socket || this.socket.readyState !== 1) return false;
++    if (!(buffer instanceof ArrayBuffer) && !ArrayBuffer.isView(buffer)) return false;
++    var bytes = buffer.byteLength || buffer.length || 0;
++    if (this.activeRun.status === 'starting') {
++      this.activeRun.preRoll = this.activeRun.preRoll || [];
++      this.activeRun.preRollBytes = (this.activeRun.preRollBytes || 0) + bytes;
++      if (this.activeRun.preRollBytes <= 1024 * 1024) this.activeRun.preRoll.push(buffer);
++      return true;
++    }
++    try {
++      this.socket.send(buffer);
++      this.activeRun.audioBytes += bytes;
++      this.sent.audioBytes = (this.sent.audioBytes || 0) + bytes;
++      this.sent.audioFrames = (this.sent.audioFrames || 0) + 1;
++      return true;
++    } catch {
++      return false;
++    }
++  };
++
++  Skl2Link.prototype.finishAudio = function () {
++    if (!this.activeRun || this.activeRun.status !== 'running') return false;
++    var message = { type: 'audio.finish', sessionId: this.sessionId, runId: this.activeRun.runId };
++    if (!this.sendMessage(message)) return false;
++    this.sent.audioFinish = (this.sent.audioFinish || 0) + 1;
++    this.activeRun.status = 'finishing';
++    return true;
++  };
++
+   /* --------------------------------------------------------- 审计摘要 */
+ 
+   Skl2Link.prototype.scheduleAudit = function (result) {
+@@ -288,6 +351,7 @@
+       status: this.status,
+       url: this.url,
+       sessionId: this.sessionId,
++      activeRun: this.activeRun ? Object.assign({}, this.activeRun) : null,
+       pending: snap.pending,
+       stopped: snap.stopped,
+       sent: Object.assign({}, this.sent),
+diff --git a/desktop-shell/vendor/app/web/js/skl2-map.js b/desktop-shell/vendor/app/web/js/skl2-map.js
+index 5bc965c..6b45103 100644
+--- a/desktop-shell/vendor/app/web/js/skl2-map.js
++++ b/desktop-shell/vendor/app/web/js/skl2-map.js
+@@ -518,6 +518,15 @@
+     if (result.status === 'failed') {
+       out.push(this.errorFrame('internal_error', (result.error && result.error.message) || '运行失败'));
+     }
++    if (['done', 'denied', 'policy_denied'].includes(result.status)) {
++      out.push(this.frame('x.run.complete', {
++        runId: result.runId || null,
++        status: result.status,
++        reply: result.reply || null,
++        finalText: result.final && result.final.text || null,
++        actionCount: actions.length
++      }));
++    }
+     return out;
+   };
+ 
+diff --git a/desktop-shell/vendor/m1/src/pcm-source.mjs b/desktop-shell/vendor/m1/src/pcm-source.mjs
+new file mode 100644
+index 0000000..484fe3d
+--- /dev/null
++++ b/desktop-shell/vendor/m1/src/pcm-source.mjs
+@@ -0,0 +1,117 @@
++/**
++ * WebSocket PCM 麦克风音频源。
++ *
++ * 与 WavFileSource 实现同一组 onFrame/onEnded/onDeviceLost 契约；浏览器已经
++ * 完成采集、回声消除和重采样，这里只接受 16kHz/mono/PCM16LE。`end()` 是正常
++ * 停止：flush 半帧并触发 provider.stop()，让 VAD 产出 final；`close()` 则用于
++ * abort/清理，不再触发 ended。
++ */
++
++import { createRequire } from 'node:module';
++
++const requireVendor = createRequire(import.meta.url);
++const { PcmFramer } = requireVendor('../vendor/voice-streaming/dist/framing.js');
++
++export class PcmAudioSource {
++  constructor({ sampleRate = 16000, channels = 1, maxBytes = 32 * 1024 * 1024 } = {}) {
++    this.kind = 'microphone';
++    this.sampleRate = sampleRate;
++    this.channels = channels;
++    this.maxBytes = maxBytes;
++    this.bytes = 0;
++    this.chunks = 0;
++    this.finishRequested = false;
++    this.closed = false;
++    this.listening = false;
++    this.pendingPcm = [];
++    this.pendingBytes = 0;
++    this.maxPreRollBytes = 8 * 1024 * 1024;
++    this.framer = new PcmFramer({ targetSampleRate: sampleRate, frameMs: 20 });
++    this.frameHandlers = new Set();
++    this.endedHandlers = new Set();
++    this.lostHandlers = new Set();
++  }
++
++  async open() {
++    this.closed = false;
++  }
++
++  markListening() {
++    if (this.closed) return;
++    this.listening = true;
++    const queued = this.pendingPcm;
++    this.pendingPcm = [];
++    this.pendingBytes = 0;
++    for (const buffer of queued) this.decodeAndEmit(buffer);
++    if (this.finishRequested) this.end();
++  }
++
++  decodeAndEmit(buffer) {
++    const samples = new Int16Array(buffer.buffer, buffer.byteOffset, buffer.length / 2);
++    const frames = this.framer.push({ samples, sampleRate: this.sampleRate, channels: this.channels });
++    for (const frame of frames) this.emitFrame(frame);
++  }
++
++  push(buffer) {
++    if (this.closed || this.finishRequested) return { accepted: false, reason: 'not_open' };
++    if (!Buffer.isBuffer(buffer) || buffer.length === 0 || buffer.length % 2 !== 0) {
++      return { accepted: false, reason: 'invalid_pcm' };
++    }
++    if (this.bytes + buffer.length > this.maxBytes) {
++      return { accepted: false, reason: 'pcm_limit_exceeded', bytes: this.bytes };
++    }
++    this.bytes += buffer.length;
++    this.chunks += 1;
++    if (!this.listening) {
++      this.pendingPcm.push(Buffer.from(buffer));
++      this.pendingBytes += buffer.length;
++      if (this.pendingBytes > this.maxPreRollBytes) {
++        return { accepted: false, reason: 'preroll_limit_exceeded', bytes: this.bytes };
++      }
++      return { accepted: true, buffered: true, bytes: this.bytes };
++    }
++    this.decodeAndEmit(buffer);
++    return { accepted: true, bytes: this.bytes };
++  }
++
++  end() {
++    if (this.finishRequested || this.closed) return false;
++    this.finishRequested = true;
++    if (!this.listening) return true; // markListening() flushes after provider start.
++    const tail = this.framer.flush();
++    if (tail) this.emitFrame(tail);
++    // ended 回调同步调用 provider.stop()，但 stop 的实际收尾是异步的。
++    for (const handler of this.endedHandlers) {
++      try { handler(); } catch { /* provider 已关闭 */ }
++    }
++    return true;
++  }
++
++  async close() {
++    this.closed = true;
++    this.frameHandlers.clear();
++    this.endedHandlers.clear();
++    this.lostHandlers.clear();
++  }
++
++  onFrame(handler) {
++    this.frameHandlers.add(handler);
++    return () => this.frameHandlers.delete(handler);
++  }
++
++  onEnded(handler) {
++    this.endedHandlers.add(handler);
++    return () => this.endedHandlers.delete(handler);
++  }
++
++  onDeviceLost(handler) {
++    this.lostHandlers.add(handler);
++    return () => this.lostHandlers.delete(handler);
++  }
++
++  emitFrame(frame) {
++    for (const handler of this.frameHandlers) {
++      try { handler(frame); } catch { /* 单个订阅者异常不影响采集 */ }
++    }
++  }
++}
+diff --git a/desktop-shell/vendor/m1/src/runner.mjs b/desktop-shell/vendor/m1/src/runner.mjs
+index 3643460..70f92a2 100644
+--- a/desktop-shell/vendor/m1/src/runner.mjs
++++ b/desktop-shell/vendor/m1/src/runner.mjs
+@@ -120,6 +120,8 @@ export async function runSession({
+   session,
+   pcm,
+   input = null,
++  audioSource: suppliedAudioSource = null,
++  inputKind = null,
+   asrMode = 'mock',
+   sampleRate = 16000,
+   channels = 1,
+@@ -160,8 +162,8 @@ export async function runSession({
+     throw new Error(`不支持的 ASR 模式：${asrMode}`);
+   }
+   const streamingAsr = asrMode !== 'mock';
+-  if (asrMode === 'mock' && (!Buffer.isBuffer(pcm) || pcm.length === 0)) throw new Error('PCM 不能为空');
+-  if (streamingAsr && !input) throw new Error(`${asrMode} 模式需要 input WAV 路径`);
++  if (asrMode === 'mock' && !suppliedAudioSource && (!Buffer.isBuffer(pcm) || pcm.length === 0)) throw new Error('PCM 不能为空');
++  if (streamingAsr && !input && !suppliedAudioSource) throw new Error(`${asrMode} 模式需要 input WAV 路径或实时 PCM 音频源`);
+ 
+   const startedAt = Date.now();
+   const notifications = [];
+@@ -410,6 +412,7 @@ export async function runSession({
+ 
+     const rawFinals = [];
+     let providerError = null;
++    let capturedSourceBytes = null;
+     const offEvents = provider.on((event) => {
+       if (event.type === 'partial') {
+         const transcript = event.transcript;
+@@ -514,11 +517,14 @@ export async function runSession({
+     feedController.signal.addEventListener('abort', onAbort, { once: true });
+ 
+     try {
+-      const source = new WavFileSource({ path: input, realtime: pace === 'realtime' });
++      const source = suppliedAudioSource && typeof suppliedAudioSource.open === 'function'
++        ? suppliedAudioSource
++        : new WavFileSource({ path: input, realtime: pace === 'realtime' });
+       audioSource = source;
+       audioReleased = false;
+       reportAudio('open');
+       await provider.start({ source, locale: 'zh-CN', signal: feedController.signal });
++      if (inputKind === 'microphone' && typeof source.markListening === 'function') source.markListening();
+       await closed;
+     } catch (err) {
+       if (!aborted) throw err;
+@@ -529,6 +535,7 @@ export async function runSession({
+     }
+ 
+     const summary = await provider.stop();
++    capturedSourceBytes = inputKind === 'microphone' && audioSource ? audioSource.bytes ?? null : null;
+     cancelStreaming = null;
+     // provider 的 stop/cancel 已经释放过一次；这里再兜底关一次（close 幂等），
+     // 保证运行结束时音频源一定处于释放状态，而不是“已通知取消”。
+@@ -577,9 +584,9 @@ export async function runSession({
+       fallback: engineSelection?.fallback ?? false
+     }, { sessionId: session.id });
+     feedResult = {
+-      mode: 'streaming',
++      mode: inputKind === 'microphone' ? 'microphone-pcm' : 'streaming',
+       frames: summary.stats?.framesIn ?? null,
+-      bytes: summary.stats?.bytesIn ?? null,
++      bytes: capturedSourceBytes,
+       durationMs: summary.durationMs,
+       cancelled: false,
+       frontend: resolvedAsr.frontend,
+@@ -786,7 +793,8 @@ export async function runSession({
+       glossaryAudits
+     },
+     audio: {
+-      source: streamingAsr ? 'wav-file' : 'inline-pcm',
++      source: streamingAsr ? (inputKind === 'microphone' ? 'microphone-pcm' : 'wav-file') : 'inline-pcm',
++      bytes: inputKind === 'microphone' ? feedResult?.bytes ?? null : null,
+       released: audioReleased
+     },
+     feed: feedResult,
+diff --git a/desktop-shell/vendor/m1/src/server.mjs b/desktop-shell/vendor/m1/src/server.mjs
+index 5712121..d12e7a7 100644
+--- a/desktop-shell/vendor/m1/src/server.mjs
++++ b/desktop-shell/vendor/m1/src/server.mjs
+@@ -24,6 +24,7 @@ import { BridgeService } from '../vendor/node-bridge/src/service.mjs';
+ import { newId, readJsonBody } from '../vendor/node-bridge/src/util.mjs';
+ import { readWav } from './wav.mjs';
+ import { runSession } from './runner.mjs';
++import { PcmAudioSource } from './pcm-source.mjs';
+ import { classifyConfirmation } from './phrase.mjs';
+ import { AuditFileIndex, verifyAuditFile, listAuditSegments, readAuditEvents } from './audit-file.mjs';
+ import { buildSessionExport, createExportWriter } from './exporter.mjs';
+@@ -497,14 +498,39 @@ export function createM1Server(options = {}) {
+       err.statusCode = 400;
+       throw err;
+     }
+-    const input = resolve(String(body.input ?? 'demo.wav'));
+-    let wav;
+-    try {
+-      wav = readWav(input);
+-    } catch (err) {
+-      err.statusCode = 422;
++    const inputKind = body.source === 'microphone' || body.source === 'pcm'
++      ? 'microphone'
++      : body.source === 'wav' || body.source === undefined
++        ? 'wav'
++        : null;
++    if (!inputKind) {
++      const err = new Error('source 只能是 wav/microphone');
++      err.statusCode = 400;
++      throw err;
++    }
++    if (inputKind === 'microphone' && body.transport !== 'websocket') {
++      const err = new Error('实时麦克风 PCM 必须通过已绑定 run 的 WebSocket 发送');
++      err.statusCode = 400;
++      throw err;
++    }
++    if (inputKind === 'microphone' && asrConfig.mode === 'mock') {
++      const err = new Error('实时麦克风请使用 asr=streaming/paraformer，而不是需要整段 PCM 的 mock');
++      err.statusCode = 400;
+       throw err;
+     }
++    const input = inputKind === 'wav' ? resolve(String(body.input ?? 'demo.wav')) : null;
++    let wav = { durationMs: 0, sampleRate: 16000, channels: 1, pcm: Buffer.alloc(0) };
++    if (inputKind === 'wav') {
++      try {
++        wav = readWav(input);
++      } catch (err) {
++        err.statusCode = 422;
++        throw err;
++      }
++    }
++    const audioSource = inputKind === 'microphone'
++      ? new PcmAudioSource({ sampleRate: 16000, channels: 1 })
++      : null;
+     const approval = body.approval ?? 'pending';
+     if (!['approve', 'deny', 'pending'].includes(approval)) {
+       const err = new Error('approval 只能是 approve/deny/pending');
+@@ -528,6 +554,8 @@ export function createM1Server(options = {}) {
+       startedAt: Date.now(),
+       finishedAt: null,
+       input,
++      inputKind,
++      audioSource,
+       wav: { durationMs: wav.durationMs, sampleRate: wav.sampleRate, channels: wav.channels },
+       durationMs: null,
+       events: [],
+@@ -577,8 +605,9 @@ export function createM1Server(options = {}) {
+       runId: run.runId,
+       startedAt: run.startedAt,
+       input,
++      inputKind,
+       wav: run.wav,
+-      asrMode: body.asr === 'mock' ? 'mock' : 'streaming',
++      asrMode: asrConfig.mode,
+       approval
+     }, { sessionId: session.id });
+ 
+@@ -600,6 +629,8 @@ export function createM1Server(options = {}) {
+       session,
+       pcm: wav.pcm,
+       input,
++      audioSource,
++      inputKind,
+       asrMode: asrConfig.mode,
+       asrConfig,
+       sampleRate: wav.sampleRate,
+@@ -677,7 +708,7 @@ export function createM1Server(options = {}) {
+       });
+ 
+     run.promise = promise;
+-    return { runId: run.runId, sessionId: session.id, status: run.status, input, wav: run.wav };
++    return { runId: run.runId, sessionId: session.id, status: run.status, input, source: inputKind, wav: run.wav };
+   }
+ 
+   function respondConfirmation(body = {}, sessionId = null) {
+@@ -1377,8 +1408,8 @@ export function createM1Server(options = {}) {
+       conn.sendJson({
+         type: 'ready',
+         server: 'skydive-m1',
+-        audio: { format: 'pcm16le', sampleRate: 16000, channels: 1, transport: 'http-wav' },
+-        hints: ['listen', 'confirm', 'abort', 'subscribe']
++        audio: { format: 'pcm16le', sampleRate: 16000, channels: 1, transport: 'websocket-binary-or-http-wav' },
++        hints: ['listen', 'audio.finish', 'confirm', 'abort', 'subscribe']
+       });
+ 
+       function releaseSlot() {
+@@ -1423,7 +1454,22 @@ export function createM1Server(options = {}) {
+ 
+       conn.on('message', async (data, isBinary) => {
+         if (isBinary) {
+-          conn.sendJson({ type: 'error', error: 'binary_audio_not_enabled', hint: 'M1 的 WAV 喂入由 POST /listen 或 WS listen 驱动' });
++          const run = state.runId ? runs.get(state.runId) : null;
++          if (!run || run.inputKind !== 'microphone' || run.status !== 'running' || run.finalized) {
++            conn.sendJson({ type: 'error', error: 'audio_not_accepting', hint: '先在同一 WS 连接启动 source=microphone 的 listen' });
++            return;
++          }
++          if (data.length % 2 !== 0) {
++            conn.sendJson({ type: 'error', error: 'invalid_pcm', hint: 'PCM16LE 字节数必须为偶数' });
++            return;
++          }
++          const result = run.audioSource.push(data);
++          if (!result.accepted) {
++            conn.sendJson({ type: 'error', error: result.reason || 'pcm_rejected', runId: run.runId });
++            if (result.reason === 'pcm_limit_exceeded' || result.reason === 'preroll_limit_exceeded') run.abort('audio_limit_exceeded');
++            return;
++          }
++          run.audioBytes = result.bytes;
+           return;
+         }
+         let msg;
+@@ -1435,7 +1481,18 @@ export function createM1Server(options = {}) {
+         }
+         try {
+           if (msg.type === 'listen') {
+-            const started = startRun({ ...msg, input: msg.input ?? 'demo.wav' });
++            if (state.runId) {
++              const active = runs.get(state.runId);
++              if (active?.status === 'running' && !active.finalized) {
++                conn.sendJson({ type: 'error', error: 'run_already_active', runId: active.runId, sessionId: active.sessionId });
++                return;
++              }
++            }
++            const started = startRun({
++              ...msg,
++              input: msg.input ?? 'demo.wav',
++              transport: 'websocket'
++            });
+             state.runId = started.runId;
+             const run = runs.get(started.runId);
+             const initial = new Set(run?.events ?? []);
+@@ -1449,6 +1506,36 @@ export function createM1Server(options = {}) {
+             conn.sendJson({ type: 'started', ...started });
+             return;
+           }
++          if (msg.type === 'audio.finish') {
++            const run = state.runId ? runs.get(state.runId) : null;
++            if (!run || run.inputKind !== 'microphone') {
++              conn.sendJson({ type: 'error', error: 'audio_finish_without_microphone_run' });
++              return;
++            }
++            if (typeof msg.sessionId === 'string' && msg.sessionId !== run.sessionId) {
++              conn.sendJson({ type: 'error', error: 'cross_session_denied' });
++              return;
++            }
++            if (typeof msg.runId === 'string' && msg.runId !== run.runId) {
++              conn.sendJson({ type: 'error', error: 'run_mismatch' });
++              return;
++            }
++            if (run.status !== 'running' || run.finalized) {
++              conn.sendJson({ type: 'audio.finished', accepted: false, reason: 'run_finished', runId: run.runId });
++              return;
++            }
++            const accepted = run.audioSource?.end?.() === true;
++            if (accepted) {
++              service.audit.append('asr.audio_finish', {
++                runId: run.runId,
++                bytes: run.audioSource?.bytes ?? 0,
++                chunks: run.audioSource?.chunks ?? 0,
++                reason: typeof msg.reason === 'string' ? msg.reason.slice(0, 40) : 'user'
++              }, { sessionId: run.sessionId });
++            }
++            conn.sendJson({ type: 'audio.finished', accepted, runId: run.runId, bytes: run.audioSource?.bytes ?? 0 });
++            return;
++          }
+           if (msg.type === 'confirm') {
+             if (typeof msg.confirmId !== 'string' || msg.confirmId.length === 0) {
+               conn.sendJson({ type: 'error', error: 'invalid_body', code: -32602 });
+diff --git a/m1/src/pcm-source.mjs b/m1/src/pcm-source.mjs
+new file mode 100644
+index 0000000..484fe3d
+--- /dev/null
++++ b/m1/src/pcm-source.mjs
+@@ -0,0 +1,117 @@
++/**
++ * WebSocket PCM 麦克风音频源。
++ *
++ * 与 WavFileSource 实现同一组 onFrame/onEnded/onDeviceLost 契约；浏览器已经
++ * 完成采集、回声消除和重采样，这里只接受 16kHz/mono/PCM16LE。`end()` 是正常
++ * 停止：flush 半帧并触发 provider.stop()，让 VAD 产出 final；`close()` 则用于
++ * abort/清理，不再触发 ended。
++ */
++
++import { createRequire } from 'node:module';
++
++const requireVendor = createRequire(import.meta.url);
++const { PcmFramer } = requireVendor('../vendor/voice-streaming/dist/framing.js');
++
++export class PcmAudioSource {
++  constructor({ sampleRate = 16000, channels = 1, maxBytes = 32 * 1024 * 1024 } = {}) {
++    this.kind = 'microphone';
++    this.sampleRate = sampleRate;
++    this.channels = channels;
++    this.maxBytes = maxBytes;
++    this.bytes = 0;
++    this.chunks = 0;
++    this.finishRequested = false;
++    this.closed = false;
++    this.listening = false;
++    this.pendingPcm = [];
++    this.pendingBytes = 0;
++    this.maxPreRollBytes = 8 * 1024 * 1024;
++    this.framer = new PcmFramer({ targetSampleRate: sampleRate, frameMs: 20 });
++    this.frameHandlers = new Set();
++    this.endedHandlers = new Set();
++    this.lostHandlers = new Set();
++  }
++
++  async open() {
++    this.closed = false;
++  }
++
++  markListening() {
++    if (this.closed) return;
++    this.listening = true;
++    const queued = this.pendingPcm;
++    this.pendingPcm = [];
++    this.pendingBytes = 0;
++    for (const buffer of queued) this.decodeAndEmit(buffer);
++    if (this.finishRequested) this.end();
++  }
++
++  decodeAndEmit(buffer) {
++    const samples = new Int16Array(buffer.buffer, buffer.byteOffset, buffer.length / 2);
++    const frames = this.framer.push({ samples, sampleRate: this.sampleRate, channels: this.channels });
++    for (const frame of frames) this.emitFrame(frame);
++  }
++
++  push(buffer) {
++    if (this.closed || this.finishRequested) return { accepted: false, reason: 'not_open' };
++    if (!Buffer.isBuffer(buffer) || buffer.length === 0 || buffer.length % 2 !== 0) {
++      return { accepted: false, reason: 'invalid_pcm' };
++    }
++    if (this.bytes + buffer.length > this.maxBytes) {
++      return { accepted: false, reason: 'pcm_limit_exceeded', bytes: this.bytes };
++    }
++    this.bytes += buffer.length;
++    this.chunks += 1;
++    if (!this.listening) {
++      this.pendingPcm.push(Buffer.from(buffer));
++      this.pendingBytes += buffer.length;
++      if (this.pendingBytes > this.maxPreRollBytes) {
++        return { accepted: false, reason: 'preroll_limit_exceeded', bytes: this.bytes };
++      }
++      return { accepted: true, buffered: true, bytes: this.bytes };
++    }
++    this.decodeAndEmit(buffer);
++    return { accepted: true, bytes: this.bytes };
++  }
++
++  end() {
++    if (this.finishRequested || this.closed) return false;
++    this.finishRequested = true;
++    if (!this.listening) return true; // markListening() flushes after provider start.
++    const tail = this.framer.flush();
++    if (tail) this.emitFrame(tail);
++    // ended 回调同步调用 provider.stop()，但 stop 的实际收尾是异步的。
++    for (const handler of this.endedHandlers) {
++      try { handler(); } catch { /* provider 已关闭 */ }
++    }
++    return true;
++  }
++
++  async close() {
++    this.closed = true;
++    this.frameHandlers.clear();
++    this.endedHandlers.clear();
++    this.lostHandlers.clear();
++  }
++
++  onFrame(handler) {
++    this.frameHandlers.add(handler);
++    return () => this.frameHandlers.delete(handler);
++  }
++
++  onEnded(handler) {
++    this.endedHandlers.add(handler);
++    return () => this.endedHandlers.delete(handler);
++  }
++
++  onDeviceLost(handler) {
++    this.lostHandlers.add(handler);
++    return () => this.lostHandlers.delete(handler);
++  }
++
++  emitFrame(frame) {
++    for (const handler of this.frameHandlers) {
++      try { handler(frame); } catch { /* 单个订阅者异常不影响采集 */ }
++    }
++  }
++}
+diff --git a/m1/src/runner.mjs b/m1/src/runner.mjs
+index 3643460..70f92a2 100644
+--- a/m1/src/runner.mjs
++++ b/m1/src/runner.mjs
+@@ -120,6 +120,8 @@ export async function runSession({
+   session,
+   pcm,
+   input = null,
++  audioSource: suppliedAudioSource = null,
++  inputKind = null,
+   asrMode = 'mock',
+   sampleRate = 16000,
+   channels = 1,
+@@ -160,8 +162,8 @@ export async function runSession({
+     throw new Error(`不支持的 ASR 模式：${asrMode}`);
+   }
+   const streamingAsr = asrMode !== 'mock';
+-  if (asrMode === 'mock' && (!Buffer.isBuffer(pcm) || pcm.length === 0)) throw new Error('PCM 不能为空');
+-  if (streamingAsr && !input) throw new Error(`${asrMode} 模式需要 input WAV 路径`);
++  if (asrMode === 'mock' && !suppliedAudioSource && (!Buffer.isBuffer(pcm) || pcm.length === 0)) throw new Error('PCM 不能为空');
++  if (streamingAsr && !input && !suppliedAudioSource) throw new Error(`${asrMode} 模式需要 input WAV 路径或实时 PCM 音频源`);
+ 
+   const startedAt = Date.now();
+   const notifications = [];
+@@ -410,6 +412,7 @@ export async function runSession({
+ 
+     const rawFinals = [];
+     let providerError = null;
++    let capturedSourceBytes = null;
+     const offEvents = provider.on((event) => {
+       if (event.type === 'partial') {
+         const transcript = event.transcript;
+@@ -514,11 +517,14 @@ export async function runSession({
+     feedController.signal.addEventListener('abort', onAbort, { once: true });
+ 
+     try {
+-      const source = new WavFileSource({ path: input, realtime: pace === 'realtime' });
++      const source = suppliedAudioSource && typeof suppliedAudioSource.open === 'function'
++        ? suppliedAudioSource
++        : new WavFileSource({ path: input, realtime: pace === 'realtime' });
+       audioSource = source;
+       audioReleased = false;
+       reportAudio('open');
+       await provider.start({ source, locale: 'zh-CN', signal: feedController.signal });
++      if (inputKind === 'microphone' && typeof source.markListening === 'function') source.markListening();
+       await closed;
+     } catch (err) {
+       if (!aborted) throw err;
+@@ -529,6 +535,7 @@ export async function runSession({
+     }
+ 
+     const summary = await provider.stop();
++    capturedSourceBytes = inputKind === 'microphone' && audioSource ? audioSource.bytes ?? null : null;
+     cancelStreaming = null;
+     // provider 的 stop/cancel 已经释放过一次；这里再兜底关一次（close 幂等），
+     // 保证运行结束时音频源一定处于释放状态，而不是“已通知取消”。
+@@ -577,9 +584,9 @@ export async function runSession({
+       fallback: engineSelection?.fallback ?? false
+     }, { sessionId: session.id });
+     feedResult = {
+-      mode: 'streaming',
++      mode: inputKind === 'microphone' ? 'microphone-pcm' : 'streaming',
+       frames: summary.stats?.framesIn ?? null,
+-      bytes: summary.stats?.bytesIn ?? null,
++      bytes: capturedSourceBytes,
+       durationMs: summary.durationMs,
+       cancelled: false,
+       frontend: resolvedAsr.frontend,
+@@ -786,7 +793,8 @@ export async function runSession({
+       glossaryAudits
+     },
+     audio: {
+-      source: streamingAsr ? 'wav-file' : 'inline-pcm',
++      source: streamingAsr ? (inputKind === 'microphone' ? 'microphone-pcm' : 'wav-file') : 'inline-pcm',
++      bytes: inputKind === 'microphone' ? feedResult?.bytes ?? null : null,
+       released: audioReleased
+     },
+     feed: feedResult,
+diff --git a/m1/src/server.mjs b/m1/src/server.mjs
+index 755f148..c1304a0 100644
+--- a/m1/src/server.mjs
++++ b/m1/src/server.mjs
+@@ -24,6 +24,7 @@ import { BridgeService } from '../vendor/node-bridge/src/service.mjs';
+ import { newId, readJsonBody } from '../vendor/node-bridge/src/util.mjs';
+ import { readWav } from './wav.mjs';
+ import { runSession } from './runner.mjs';
++import { PcmAudioSource } from './pcm-source.mjs';
+ import { classifyConfirmation } from './phrase.mjs';
+ import { AuditFileIndex, verifyAuditFile, listAuditSegments, readAuditEvents } from './audit-file.mjs';
+ import { buildSessionExport, createExportWriter } from './exporter.mjs';
+@@ -497,14 +498,39 @@ export function createM1Server(options = {}) {
+       err.statusCode = 400;
+       throw err;
+     }
+-    const input = resolve(String(body.input ?? 'demo.wav'));
+-    let wav;
+-    try {
+-      wav = readWav(input);
+-    } catch (err) {
+-      err.statusCode = 422;
++    const inputKind = body.source === 'microphone' || body.source === 'pcm'
++      ? 'microphone'
++      : body.source === 'wav' || body.source === undefined
++        ? 'wav'
++        : null;
++    if (!inputKind) {
++      const err = new Error('source 只能是 wav/microphone');
++      err.statusCode = 400;
++      throw err;
++    }
++    if (inputKind === 'microphone' && body.transport !== 'websocket') {
++      const err = new Error('实时麦克风 PCM 必须通过已绑定 run 的 WebSocket 发送');
++      err.statusCode = 400;
++      throw err;
++    }
++    if (inputKind === 'microphone' && asrConfig.mode === 'mock') {
++      const err = new Error('实时麦克风请使用 asr=streaming/paraformer，而不是需要整段 PCM 的 mock');
++      err.statusCode = 400;
+       throw err;
+     }
++    const input = inputKind === 'wav' ? resolve(String(body.input ?? 'demo.wav')) : null;
++    let wav = { durationMs: 0, sampleRate: 16000, channels: 1, pcm: Buffer.alloc(0) };
++    if (inputKind === 'wav') {
++      try {
++        wav = readWav(input);
++      } catch (err) {
++        err.statusCode = 422;
++        throw err;
++      }
++    }
++    const audioSource = inputKind === 'microphone'
++      ? new PcmAudioSource({ sampleRate: 16000, channels: 1 })
++      : null;
+     const approval = body.approval ?? 'pending';
+     if (!['approve', 'deny', 'pending'].includes(approval)) {
+       const err = new Error('approval 只能是 approve/deny/pending');
+@@ -528,6 +554,8 @@ export function createM1Server(options = {}) {
+       startedAt: Date.now(),
+       finishedAt: null,
+       input,
++      inputKind,
++      audioSource,
+       wav: { durationMs: wav.durationMs, sampleRate: wav.sampleRate, channels: wav.channels },
+       durationMs: null,
+       events: [],
+@@ -577,8 +605,9 @@ export function createM1Server(options = {}) {
+       runId: run.runId,
+       startedAt: run.startedAt,
+       input,
++      inputKind,
+       wav: run.wav,
+-      asrMode: body.asr === 'mock' ? 'mock' : 'streaming',
++      asrMode: asrConfig.mode,
+       approval
+     }, { sessionId: session.id });
+ 
+@@ -600,6 +629,8 @@ export function createM1Server(options = {}) {
+       session,
+       pcm: wav.pcm,
+       input,
++      audioSource,
++      inputKind,
+       asrMode: asrConfig.mode,
+       asrConfig,
+       sampleRate: wav.sampleRate,
+@@ -677,7 +708,7 @@ export function createM1Server(options = {}) {
+       });
+ 
+     run.promise = promise;
+-    return { runId: run.runId, sessionId: session.id, status: run.status, input, wav: run.wav };
++    return { runId: run.runId, sessionId: session.id, status: run.status, input, source: inputKind, wav: run.wav };
+   }
+ 
+   function respondConfirmation(body = {}, sessionId = null) {
+@@ -1377,8 +1408,8 @@ export function createM1Server(options = {}) {
+       conn.sendJson({
+         type: 'ready',
+         server: 'skydive-m1',
+-        audio: { format: 'pcm16le', sampleRate: 16000, channels: 1, transport: 'http-wav' },
+-        hints: ['listen', 'confirm', 'abort', 'subscribe']
++        audio: { format: 'pcm16le', sampleRate: 16000, channels: 1, transport: 'websocket-binary-or-http-wav' },
++        hints: ['listen', 'audio.finish', 'confirm', 'abort', 'subscribe']
+       });
+ 
+       function releaseSlot() {
+@@ -1423,7 +1454,22 @@ export function createM1Server(options = {}) {
+ 
+       conn.on('message', async (data, isBinary) => {
+         if (isBinary) {
+-          conn.sendJson({ type: 'error', error: 'binary_audio_not_enabled', hint: 'M1 的 WAV 喂入由 POST /listen 或 WS listen 驱动' });
++          const run = state.runId ? runs.get(state.runId) : null;
++          if (!run || run.inputKind !== 'microphone' || run.status !== 'running' || run.finalized) {
++            conn.sendJson({ type: 'error', error: 'audio_not_accepting', hint: '先在同一 WS 连接启动 source=microphone 的 listen' });
++            return;
++          }
++          if (data.length % 2 !== 0) {
++            conn.sendJson({ type: 'error', error: 'invalid_pcm', hint: 'PCM16LE 字节数必须为偶数' });
++            return;
++          }
++          const result = run.audioSource.push(data);
++          if (!result.accepted) {
++            conn.sendJson({ type: 'error', error: result.reason || 'pcm_rejected', runId: run.runId });
++            if (result.reason === 'pcm_limit_exceeded' || result.reason === 'preroll_limit_exceeded') run.abort('audio_limit_exceeded');
++            return;
++          }
++          run.audioBytes = result.bytes;
+           return;
+         }
+         let msg;
+@@ -1435,7 +1481,18 @@ export function createM1Server(options = {}) {
+         }
+         try {
+           if (msg.type === 'listen') {
+-            const started = startRun({ ...msg, input: msg.input ?? 'demo.wav' });
++            if (state.runId) {
++              const active = runs.get(state.runId);
++              if (active?.status === 'running' && !active.finalized) {
++                conn.sendJson({ type: 'error', error: 'run_already_active', runId: active.runId, sessionId: active.sessionId });
++                return;
++              }
++            }
++            const started = startRun({
++              ...msg,
++              input: msg.input ?? 'demo.wav',
++              transport: 'websocket'
++            });
+             state.runId = started.runId;
+             const run = runs.get(started.runId);
+             const initial = new Set(run?.events ?? []);
+@@ -1449,6 +1506,36 @@ export function createM1Server(options = {}) {
+             conn.sendJson({ type: 'started', ...started });
+             return;
+           }
++          if (msg.type === 'audio.finish') {
++            const run = state.runId ? runs.get(state.runId) : null;
++            if (!run || run.inputKind !== 'microphone') {
++              conn.sendJson({ type: 'error', error: 'audio_finish_without_microphone_run' });
++              return;
++            }
++            if (typeof msg.sessionId === 'string' && msg.sessionId !== run.sessionId) {
++              conn.sendJson({ type: 'error', error: 'cross_session_denied' });
++              return;
++            }
++            if (typeof msg.runId === 'string' && msg.runId !== run.runId) {
++              conn.sendJson({ type: 'error', error: 'run_mismatch' });
++              return;
++            }
++            if (run.status !== 'running' || run.finalized) {
++              conn.sendJson({ type: 'audio.finished', accepted: false, reason: 'run_finished', runId: run.runId });
++              return;
++            }
++            const accepted = run.audioSource?.end?.() === true;
++            if (accepted) {
++              service.audit.append('asr.audio_finish', {
++                runId: run.runId,
++                bytes: run.audioSource?.bytes ?? 0,
++                chunks: run.audioSource?.chunks ?? 0,
++                reason: typeof msg.reason === 'string' ? msg.reason.slice(0, 40) : 'user'
++              }, { sessionId: run.sessionId });
++            }
++            conn.sendJson({ type: 'audio.finished', accepted, runId: run.runId, bytes: run.audioSource?.bytes ?? 0 });
++            return;
++          }
+           if (msg.type === 'confirm') {
+             if (typeof msg.confirmId !== 'string' || msg.confirmId.length === 0) {
+               conn.sendJson({ type: 'error', error: 'invalid_body', code: -32602 });
