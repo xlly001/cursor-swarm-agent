@@ -1,0 +1,700 @@
+{
+  "artifactPass": true,
+  "artifact": {
+    "WordSpirit-Desktop-0.2.1-linux-x64.AppImage": {
+      "sha256": "a38faf523d7f4a0b183568889fad13253a1e8e87e3a82c1e4eda2f803b6700d9",
+      "bytes": 117236840
+    },
+    "BUILD-INFO.txt": {
+      "sha256": "93e0358df761f1b71f0586042d855e75cbb150d1817dc67f332808934a809cdf",
+      "bytes": 439
+    },
+    "ARTIFACT.txt": {
+      "sha256": "83ebc0feb821b5769b8b7725b4e91ebe0ca54b971ccbc93c5b7ffa6cd2e2a3c3",
+      "bytes": 125
+    },
+    "ARTIFACT": {
+      "sha256": "83ebc0feb821b5769b8b7725b4e91ebe0ca54b971ccbc93c5b7ffa6cd2e2a3c3",
+      "bytes": 125
+    }
+  },
+  "artifactChecks": {
+    "all_expected_hashes": true,
+    "appimage_size": true,
+    "artifact_identical": true,
+    "build_info": true,
+    "artifact_txt": true,
+    "sums_exact_4": true,
+    "patch": true
+  },
+  "series": {
+    "xvfb-unpacked": {
+      "rounds": [
+        {
+          "round": "run-01",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 1,
+            "closeError": null,
+            "durationMs": 0
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_EgJ5C6CWEuYy",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        },
+        {
+          "round": "run-02",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 1,
+            "closeError": null,
+            "durationMs": 0
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_Q69cRc5yHyBI",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        },
+        {
+          "round": "run-03",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 1,
+            "closeError": null,
+            "durationMs": 0
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_hTEd_V2PlZhg",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        },
+        {
+          "round": "run-04",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 1,
+            "closeError": null,
+            "durationMs": 0
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_DrOGoWHNZP39",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        },
+        {
+          "round": "run-05",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 1,
+            "closeError": null,
+            "durationMs": 1
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_GpZJT8u0qYHP",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        }
+      ],
+      "consecutivePass": true,
+      "blockerDurationMs": [
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    "appimage-body": {
+      "rounds": [
+        {
+          "round": "run-01",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 0,
+            "closeError": null,
+            "durationMs": 0
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_T4gkAvHGxjpQ",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        },
+        {
+          "round": "run-02",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 0,
+            "closeError": null,
+            "durationMs": 0
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_chY42BbG6p_5",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        },
+        {
+          "round": "run-03",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 0,
+            "closeError": null,
+            "durationMs": 1
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_F5AfOQ5Mg-fh",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        },
+        {
+          "round": "run-04",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 0,
+            "closeError": null,
+            "durationMs": 1
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_CcyESOsei6F_",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        },
+        {
+          "round": "run-05",
+          "pass": true,
+          "checks": 24,
+          "failedChecks": [],
+          "tray": "6/6",
+          "blocker": {
+            "closeEvent": true,
+            "timedOut": false,
+            "listening": false,
+            "trackedSockets": 0,
+            "closeError": null,
+            "durationMs": 0
+          },
+          "electronExit": {
+            "code": 0,
+            "signal": null
+          },
+          "timedOut": false,
+          "aliveM1Pids": 0,
+          "x11HotkeyDelivered": true,
+          "mcp": {
+            "serverInfo": {
+              "name": "wordspirit-node-bridge",
+              "version": "0.2.1"
+            },
+            "toolCount": 11,
+            "close": {
+              "sessionId": "ses_T3IqLOSdXnwg",
+              "closed": true,
+              "reason": "client_close"
+            }
+          }
+        }
+      ],
+      "consecutivePass": true,
+      "blockerDurationMs": [
+        0,
+        0,
+        1,
+        1,
+        0
+      ]
+    }
+  },
+  "entrypoints": {
+    "new": {
+      "status": "PASS",
+      "cli": "wordspirit",
+      "mcpEntrypoint": "wordspirit-mcp",
+      "health": "0.2.1",
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "uniqueToolCount": 11,
+      "sessionClosed": true,
+      "mcpExit": {
+        "exitCode": 0,
+        "signalCode": null
+      },
+      "cleanExit": true
+    },
+    "legacy": {
+      "status": "PASS",
+      "cli": "skydive",
+      "mcpEntrypoint": "skydive-mcp",
+      "health": "0.2.1",
+      "serverInfo": {
+        "name": "wordspirit-node-bridge",
+        "version": "0.2.1"
+      },
+      "toolCount": 11,
+      "uniqueToolCount": 11,
+      "sessionClosed": true,
+      "mcpExit": {
+        "exitCode": 0,
+        "signalCode": null
+      },
+      "cleanExit": true
+    }
+  },
+  "persistence": {
+    "status": "PASS",
+    "checks": {
+      "runsJsonAtUserDataRuns": true,
+      "runsJsonMode0600": true,
+      "firstAuditDirectoryDiffersFromStableState": true,
+      "newPerStartAuditDirectory": true,
+      "completedRunQuery200Done": true,
+      "sameRunId": true,
+      "recoveredTrue": true,
+      "resultExactlyOneFinal": true,
+      "persistenceHealthy": true,
+      "runsJsonRemainsSamePath": true
+    },
+    "runId": "run_K9SXMBtXQQKY",
+    "runsFile": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/r2-port-blocker/rounds/run-restart/user-data/runs/runs.json",
+    "restored": {
+      "ok": true,
+      "runId": "run_K9SXMBtXQQKY",
+      "sessionId": "ses_F8YyGGR3dffV",
+      "status": "done",
+      "retained": true,
+      "persisted": true,
+      "recovered": true,
+      "interrupted": false,
+      "aborting": false,
+      "finalized": true,
+      "audio": {
+        "source": "wav-file",
+        "state": "released",
+        "released": true
+      },
+      "createdAt": 1797596861518,
+      "updatedAt": 1797596861888,
+      "startedAt": 1797596861518,
+      "finishedAt": 1797596861887,
+      "durationMs": 369,
+      "input": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/r2-port-blocker/rounds/run-restart/user-data/runtime/m1/demo.wav",
+      "wav": {
+        "durationMs": 2200,
+        "sampleRate": 16000,
+        "channels": 1
+      },
+      "abortReason": null,
+      "recovery": null,
+      "result": {
+        "sessionId": "ses_F8YyGGR3dffV",
+        "runId": "run_K9SXMBtXQQKY",
+        "status": "done",
+        "final": {
+          "turnId": null,
+          "listenId": "asr_mxsyrbgt",
+          "text": "删除下载目录里的演示文件",
+          "confidence": 0.95,
+          "isFinal": true,
+          "locale": "zh-CN",
+          "durationMs": 2200,
+          "partials": 7,
+          "segments": 1,
+          "source": "voice-streaming",
+          "sessionId": "ses_F8YyGGR3dffV",
+          "seq": 10,
+          "at": 1797596861683
+        },
+        "exactlyOneFinal": true,
+        "finals": 1,
+        "partials": 7,
+        "partialTexts": [
+          "删除",
+          "删除下",
+          "删除下载",
+          "删除下载目录",
+          "删除下载目录里的",
+          "删除下载目录里的演",
+          "删除下载目录里的演示文"
+        ],
+        "proposals": [
+          {
+            "type": "file.delete",
+            "params": {
+              "path": "下载目录里的演示文件"
+            },
+            "risk": "high",
+            "destructive": true,
+            "openWorld": false,
+            "summary": "删除 下载目录里的演示文件",
+            "policy": {
+              "effect": "allow",
+              "requireConfirm": true,
+              "policy": "confirm-high-risk",
+              "priority": 700,
+              "actionType": "file.delete",
+              "risk": "high",
+              "role": "agent",
+              "reason": "matched",
+              "source": "backend/app/policy.py 默认策略（deny-audio-export / confirm-text-submit / confirm-high-risk / allow-default）"
+            },
+            "backend": null
+          }
+        ],
+        "policy": [
+          {
+            "effect": "allow",
+            "requireConfirm": true,
+            "policy": "confirm-high-risk",
+            "priority": 700,
+            "actionType": "file.delete",
+            "risk": "high",
+            "role": "agent",
+            "reason": "matched",
+            "source": "backend/app/policy.py 默认策略（deny-audio-export / confirm-text-submit / confirm-high-risk / allow-default）"
+          }
+        ],
+        "actions": [
+          {
+            "actionId": "act_Z66w2DVOKHnD",
+            "seq": 1,
+            "sessionId": "ses_F8YyGGR3dffV",
+            "type": "file.delete",
+            "title": "删除文件",
+            "risk": "high",
+            "destructive": true,
+            "openWorld": false,
+            "summary": "删除 下载目录里的演示文件",
+            "params": {
+              "path": "下载目录里的演示文件",
+              "permanent": false
+            },
+            "status": "succeeded",
+            "result": {
+              "deleted": true,
+              "path": "下载目录里的演示文件",
+              "permanent": false
+            },
+            "error": null,
+            "createdAt": 1797596861769,
+            "startedAt": 1797596861830,
+            "finishedAt": 1797596861841
+          }
+        ],
+        "reply": "准备删除 下载目录里的演示文件，这是不可撤销操作，需要你确认。",
+        "aborted": false,
+        "abortReason": null,
+        "abortExtra": null,
+        "voiceStop": null,
+        "asr": {
+          "requested": "mock",
+          "active": "mock",
+          "fallback": false,
+          "reason": null,
+          "candidates": [],
+          "frontend": "none",
+          "glossary": "safe",
+          "glossaryAudits": []
+        },
+        "audio": {
+          "source": "wav-file",
+          "released": true
+        },
+        "feed": {
+          "mode": "streaming",
+          "frames": 110,
+          "bytes": null,
+          "durationMs": 2200,
+          "cancelled": false,
+          "frontend": "none",
+          "glossary": "safe"
+        },
+        "backend": null,
+        "auditHead": {
+          "seq": 16,
+          "hash": "8f47d07ab8d1b570ecd4033c9bbf680206c209f543ad77bf5bd97c7d3c4d7ea4",
+          "readOnly": false,
+          "tampered": false,
+          "fileFailed": false
+        },
+        "auditVerify": {
+          "ok": true,
+          "count": 16,
+          "firstSeq": 1,
+          "lastSeq": 16,
+          "complete": true,
+          "head": "8f47d07ab8d1b570ecd4033c9bbf680206c209f543ad77bf5bd97c7d3c4d7ea4",
+          "gaps": [],
+          "reason": null,
+          "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/r2-port-blocker/rounds/run-restart/user-data/runs/mxsyr8dt-5i0lit/audit.jsonl",
+          "readOnly": false,
+          "tampered": false,
+          "fileFailed": false,
+          "mode": "file",
+          "verifiedEvents": 16,
+          "checkpoint": {
+            "seq": 16
+          },
+          "segments": [
+            {
+              "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/r2-port-blocker/rounds/run-restart/user-data/runs/mxsyr8dt-5i0lit/audit.jsonl",
+              "count": 16,
+              "firstSeq": 1,
+              "lastSeq": 16,
+              "bytes": 10070
+            }
+          ]
+        },
+        "elapsedMs": 340,
+        "error": null,
+        "exportFile": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/r2-port-blocker/rounds/run-restart/user-data/runs/mxsyr8dt-5i0lit/exports/ses_F8YyGGR3dffV.json",
+        "exportMode": "background"
+      }
+    }
+  },
+  "scope": {
+    "checks": {
+      "asarFilesMatchPatchedSource": true,
+      "m1UnchangedFromPreviousPackage": true,
+      "m1FileCount170": true
+    },
+    "asar": [
+      {
+        "path": "test/smoke-controller.mjs",
+        "same": true,
+        "sha256": "7979f449ebdefa7db5e3cbe2e56a21add498b50c924d51915436de532380bbc7"
+      },
+      {
+        "path": "test/port-blocker.mjs",
+        "same": true,
+        "sha256": "dbf2520edccd7a56350c1969a972a0b2ed77b729d7cf32a9644a86108a6b1a82"
+      },
+      {
+        "path": "src/m1-supervisor.mjs",
+        "same": true,
+        "sha256": "d7a16c791f587f4ad05e7993d2cec9e85a76721345710039b08afc42c30bb5c5"
+      },
+      {
+        "path": "src/mcp-probe.mjs",
+        "same": true,
+        "sha256": "e612d4c9696987f82b542da6c49919a32efd8386bbbdcc2f9833690fa98b4a29"
+      },
+      {
+        "path": "src/main.mjs",
+        "same": true,
+        "sha256": "9ef491a7e10bea40de0788c1c625dc40e796a8c7ba857de8353b5f26d669348f"
+      }
+    ],
+    "newM1Files": 170,
+    "oldM1Files": 170,
+    "m1Added": [],
+    "m1Removed": [],
+    "m1Changed": [],
+    "pass": true
+  },
+  "patchApplyCheckExit": 0,
+  "desktopUnit": {
+    "tests": 28,
+    "pass": 28,
+    "fail": 0,
+    "skipped": 0
+  },
+  "portBlockerUnit": {
+    "tests": 2,
+    "pass": 2,
+    "fail": 0
+  },
+  "finalHashRecheck": "4/4 OK",
+  "blockers": [],
+  "pass": true
+}

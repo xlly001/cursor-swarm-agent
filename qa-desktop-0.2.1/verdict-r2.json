@@ -1,0 +1,68 @@
+{
+  "schema": "wordspirit-desktop-independent-qa-r2/v1",
+  "date": "2026-12-18",
+  "supersedes": "verdict.json for the previous AppImage cd5e4f26...; this sign-off applies only to a38faf52...",
+  "overall": "PASS",
+  "blockers": [],
+  "candidate": "/trae/shared/agv2_0ec865dcba09807984760bf35f190ed474a0e9a3/skydive/desktop-0.2.1",
+  "appImage": {
+    "bytes": 117236840,
+    "sha256": "a38faf523d7f4a0b183568889fad13253a1e8e87e3a82c1e4eda2f803b6700d9",
+    "buildInfoSha256": "93e0358df761f1b71f0586042d855e75cbb150d1817dc67f332808934a809cdf",
+    "artifactAndArtifactTxtSha256": "83ebc0feb821b5769b8b7725b4e91ebe0ca54b971ccbc93c5b7ffa6cd2e2a3c3",
+    "patchBytes": 711531,
+    "patchSha256": "c6b85b73dcbdb7b5b8209335b92f5e81dd5df8117522d2e5032695ac368426d4",
+    "sha256Sums": "4/4 OK before and after testing",
+    "metadata": "BUILD-INFO and ARTIFACT fields match; ARTIFACT equals ARTIFACT.txt"
+  },
+  "smokeSeries": {
+    "mode": "five consecutive fresh-user-data rounds per package form; no runtime injection, no automatic retry of a formal round",
+    "xvfbUnpacked": {
+      "pass": true,
+      "rounds": "5/5",
+      "checksPerRound": "24/24",
+      "trayPerRound": "6/6",
+      "blockerDurationMs": [0, 0, 0, 0, 1],
+      "electronExit": "0 in all rounds",
+      "timedOut": false,
+      "aliveObservedM1Pids": 0,
+      "evidence": "r2-port-blocker/rounds/xvfb-unpacked/run-01..05/qa-round-verdict.json"
+    },
+    "appImage": {
+      "pass": true,
+      "launchMode": "official --appimage-extract-and-run because /dev/fuse and libfuse.so.2 are unavailable; not direct FUSE execution",
+      "rounds": "5/5",
+      "checksPerRound": "24/24",
+      "trayPerRound": "6/6",
+      "blockerDurationMs": [0, 0, 1, 1, 0],
+      "electronExit": "0 in all rounds",
+      "timedOut": false,
+      "aliveObservedM1Pids": 0,
+      "evidence": "r2-port-blocker/rounds/appimage-body/run-01..05/qa-round-verdict.json"
+    },
+    "note": "Some unpacked rounds reported trackedSockets=1 in the server-close snapshot because socket close events follow the server close event. The listener was closed, closeError=null, retry succeeded, and a separate diagnostic immediately rebound the same port. This was not a residual process or listening port and was not an added acceptance requirement."
+  },
+  "spotChecks": {
+    "newEntrypoint": "PASS: wordspirit / wordspirit-mcp; health 0.2.1; wordspirit-node-bridge 0.2.1; 11 unique tools; session closed; clean exit",
+    "legacyFallback": "PASS after removing new entries in QA copy: skydive / skydive-mcp; same health/serverInfo/tool count and cleanup",
+    "persistence": "PASS: <userData>/runs/runs.json mode 0600; after real supervisor stop/start original run done, recovered=true, same runId and result exactlyOneFinal=true",
+    "patchApplyCheck": "PASS on clean fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201 archive/Git baseline, exit 0",
+    "desktopUnit": "28/28 pass, 0 fail/skipped; includes 2 new blocker tests",
+    "packagedScope": "app.asar smoke-controller and port-blocker match patched source; supervisor/MCP/main unchanged; all 170 bundled M1 files are byte-identical to the previous independently checked package"
+  },
+  "preflightDisclosure": [
+    "Initial QA validator required trackedSockets=0 at server-close time; this extra assertion was removed after confirming socket close events are asynchronous. Product result was already 24/24.",
+    "Early AppImage attempts failed before application startup because of FUSE launch environment and then a non-executable QA wrapper (EACCES). They were archived as QA preflights and excluded from the formal five-round series.",
+    "No formal product round was retried after an assertion failure."
+  ],
+  "notTested": [
+    "Windows/macOS",
+    "direct AppImage FUSE execution",
+    "Wayland and native tray residence/click",
+    "system install/upgrade/uninstall/rollback and auto-update",
+    "real external MCP hosts",
+    "full Electron quit/relaunch run recovery, kill-9 interrupted-run recovery and cross-restart audit continuity",
+    "real ASR/LLM/desktop actions"
+  ],
+  "evidenceRoot": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/desktop-0.2.1-qa/r2-port-blocker"
+}
