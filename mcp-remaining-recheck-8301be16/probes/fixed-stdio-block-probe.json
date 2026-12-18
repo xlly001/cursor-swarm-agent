@@ -1,0 +1,22 @@
+{
+  "pendingBeforeAbort": 1,
+  "abortWithin600ms": true,
+  "elapsedMs": 5,
+  "stateAfter": [
+    "aborted"
+  ],
+  "confirmStillPending": 0,
+  "responses": [
+    {
+      "id": "init",
+      "at": 1797590068599,
+      "error": null
+    },
+    {
+      "id": "abort",
+      "at": 1797590068804,
+      "error": null
+    }
+  ],
+  "conclusion": "not reproduced"
+}

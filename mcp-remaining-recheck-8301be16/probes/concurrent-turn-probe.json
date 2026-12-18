@@ -1,0 +1,17 @@
+[
+  {
+    "status": 200,
+    "id": "c1",
+    "error": null,
+    "isError": null
+  },
+  {
+    "status": 200,
+    "id": "c2",
+    "error": {
+      "code": -32002,
+      "message": "上一轮还在进行中"
+    },
+    "isError": null
+  }
+]

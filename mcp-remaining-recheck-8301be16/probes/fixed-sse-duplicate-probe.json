@@ -1,0 +1,9 @@
+{
+  "sid": "ses_EBNSz5jbjpWB",
+  "notificationCount": 2,
+  "counts": {
+    "session.aborted:2": 1,
+    "session.state:3": 1
+  },
+  "duplicate": false
+}

@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "endpoint": "/messages?sessionId=ses_CgS9zB7WD7xH",
+  "initStatus": 202,
+  "listStatus": 202,
+  "missingStatus": 404
+}

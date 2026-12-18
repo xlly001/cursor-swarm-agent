@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "endpoint": "/messages?sessionId=ses_I63R9VTc5OHM",
+  "initStatus": 202,
+  "listStatus": 202,
+  "missingStatus": 404,
+  "initProtocol": "2024-11-05",
+  "toolCount": 16
+}

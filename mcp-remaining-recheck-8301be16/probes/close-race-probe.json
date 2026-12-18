@@ -1,0 +1,18 @@
+{
+  "sessions": 0,
+  "ids": [
+    "init",
+    "close",
+    "hold",
+    "queued-status"
+  ],
+  "closeError": null,
+  "queuedError": {
+    "code": -32001,
+    "message": "会话不存在：ses_Oho3gMIPPCO2",
+    "data": {
+      "sessionId": "ses_Oho3gMIPPCO2"
+    }
+  },
+  "queuedSession": null
+}

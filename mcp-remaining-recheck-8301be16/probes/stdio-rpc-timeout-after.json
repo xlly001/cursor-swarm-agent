@@ -1,0 +1,1 @@
+{"elapsedMs":500,"responseIds":["init","hang"],"hangResponse":{"jsonrpc":"2.0","id":"hang","error":{"code":-32005,"message":"桥接服务请求失败：桥接服务请求超时（100ms）"}}}

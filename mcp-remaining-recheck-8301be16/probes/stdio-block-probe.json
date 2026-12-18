@@ -1,0 +1,17 @@
+{
+  "pendingBeforeAbort": 1,
+  "abortWithin600ms": false,
+  "elapsedMs": 601,
+  "stateAfter": [
+    "idle"
+  ],
+  "confirmStillPending": 1,
+  "responses": [
+    {
+      "id": "init",
+      "at": 1797589117289,
+      "error": null
+    }
+  ],
+  "conclusion": "REPRODUCED: abort is queued behind pending confirmation"
+}
