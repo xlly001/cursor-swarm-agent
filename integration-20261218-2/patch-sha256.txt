@@ -1,0 +1,7 @@
+76382d929a56944e6d08a9ca261bf1f729472ccc4b05faddc1a3a02864d1c01d  mcp/mcp-remaining-8301be16.patch
+1419505b2f921aac1b4f9f8817e1ef63be1f30cb8c32fbf8157718e686eea729  llm/openai-compatible-llm.patch
+b19ae01941f4ea27f62a68b9692c8488fa4df6923ac4679087e0e699aecf8a26  x11/x11-mcp-real-actions-fcf538f5.patch
+955753c7be8de1e48d12c755428661b9797e2eeaf78eff046db629b0e0cdfa8c  hotkey-mic/linux-p0-hotkey-mic.patch
+6493bb5d8a5af5e01cf79a82624a2b01d120a8ce2eb9dc83eb0503572071e7e4  rss/rss-audit-export-cache.patch
+6ddc502a2dba62b3761af3897be00a25fc0128c03ea5f25b9320173a2a458c23  windows-action/0001-feat-platform-harden-Windows-action-layer.patch
+a54b83f1909fa5d13b21c290694f6f86efef984e3f9fe3bc629d4b0e6536b7f3  windows-action/0002-fix-platform-verify-Win32-ABI-and-pre-injection-stat.patch

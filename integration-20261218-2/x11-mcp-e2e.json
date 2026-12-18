@@ -1,0 +1,102 @@
+{
+  "generatedAt": "2026-12-18T15:24:43.138Z",
+  "title": "WS_X11_MCP_E2E_21776_mxt52tjt",
+  "statePath": "/tmp/ws-x11-mcp-e2e-ZWUZ2a/state.json",
+  "base": "http://127.0.0.1:40709",
+  "total": 18,
+  "passed": 18,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "真实 X11 + AT-SPI 上下文",
+      "ok": true,
+      "detail": "{\"mode\":\"real\",\"title\":\"WS_X11_MCP_E2E_21776_mxt52tjt\",\"degraded\":[]}"
+    },
+    {
+      "name": "识别普通输入框/密码框/按钮",
+      "ok": true,
+      "detail": "{\"input\":\"ax-c6be741f51\",\"password\":{\"id\":\"ax-6d0573df66\",\"isPassword\":true},\"button\":\"ax-afb353c985\"}"
+    },
+    {
+      "name": "MCP 动作注册表含 x11.click/x11.type_text",
+      "ok": true,
+      "detail": "{\"count\":9,\"types\":[\"x11.click\",\"x11.type_text\",\"speak\",\"notify\",\"app.launch\",\"device.set_volume\",\"device.lock\",\"file.delete\",\"http.request\"]}"
+    },
+    {
+      "name": "缺 contextFingerprint 返回稳定 -32602",
+      "ok": true,
+      "detail": "{\"code\":-32602,\"message\":\"参数 contextFingerprint 必须是非空字符串\",\"data\":{\"field\":\"contextFingerprint\"}}"
+    },
+    {
+      "name": "Unicode 文本预览 allow",
+      "ok": true,
+      "detail": "{\"verdict\":\"allow\",\"error\":null}"
+    },
+    {
+      "name": "xdotool 真实输入完整到达控件",
+      "ok": true,
+      "detail": "{\"status\":\"succeeded\",\"expected\":\"真实X11中文😀Ω-mxt52vfm\",\"actual\":\"真实X11中文😀Ω-mxt52vfm\"}"
+    },
+    {
+      "name": "真实按钮坐标预览 require_confirm",
+      "ok": true,
+      "detail": "{\"ok\":true,\"previewId\":\"pv_bf46d80a25464bed\",\"error\":null,\"errorCode\":null,\"action\":\"click\",\"actionDigest\":\"[REDACTED:secret]\",\"risk\":\"medium\",\"verdict\":\"require_confirm\",\"ruleId\":\"POL-103\",\"reasons\":[\"policy.approval_required\"],\"warnings\":[],\"lines\":[\"点击「X11_CLICK_TARGET」\",\"目标：x11_control_target.py / WS_X11_MCP_E2E_21776_mxt52tjt / X11_CLICK_TARGET\",\"风险：中风险；结论：需要确认\",\"该动作风险为medium，需要人工确认\"],\"expectedEffect\":\"目标的默认动作将被触发（如按钮按下）\",\"target\":\"X11_CLICK_TARGET\",\"window\":\"31457283\",\"point\":{\"x\":172,\"y\":287},\"textMode\":\"paste\",\"chars\":0,\"fingerprint\":\"5cd9c0e5da1f6c41b0930e34d3591a7e\",\"fingerprintRequired\":true,\"expiresAt\":1797607494837,\"executable\":true,\"confirmation\":{\"required\":true,\"level\":\"normal\",\"ticketId\":\"[REDACTED:secret]\",\"noteKey\":\"confirmation.ticket_after_approval\"},\"status\":{\"name\":\"skydive-platform-bridge\",\"version\":\"0.1.0\",\"platform\":\"linux\",\"backend\":\"x11-xdotool\",\"provider\":{\"platform\":\"linux\",\"backend\":\"x11-xdotool\",\"available\":true,\"level\":\"ready\",\"degraded\":[],\"details\":{\"display\":\":99\",\"sessionType\":\"unknown\",\"xdotool\":\"xdotool\",\"atspi\":true,\"atspiReason\":\"\"}},\"previews\":1,\"epoch\":0,\"globalEpoch\":0,\"sessionEpochs\":{},\"abortedSessions\":[],\"python\":\"3.13.5\",\"mode\":\"real\",\"requestedMode\":\"real\",\"level\":\"ready\",\"realInjection\":true,\"unsupported\":false,\"degraded\":false,\"evidence\":\"measured\",\"injectionVerified\":true,\"sessionType\":\"x11\",\"reasons\":[],\"reasonKeys\":[],\"messageKey\":\"bridge.mode.real\",\"message\":\"真实注入：Linux X11 + xdotool（已实测）\"},\"sessionId\":\"ses_MfOQBYM-yUHQ\",\"actionType\":\"x11.click\",\"next\":\"action_confirm\"}"
+    },
+    {
+      "name": "无票据点击拒绝且零点击",
+      "ok": true,
+      "detail": "APPROVAL_REQUIRED"
+    },
+    {
+      "name": "确认后真实点击按钮并增加计数",
+      "ok": true,
+      "detail": "{\"status\":\"executed_unverified\",\"performed\":true,\"beforeClicks\":0,\"afterClicks\":1,\"notes\":[\"pointer-moved\",\"click-at:172,287\",\"verify.context_changed\"]}"
+    },
+    {
+      "name": "成功后票据/预览重放不重复点击",
+      "ok": true,
+      "detail": "{\"error\":\"PREVIEW_NOT_FOUND\",\"clicks\":1}"
+    },
+    {
+      "name": "密码框拒绝码 PASSWORD_TARGET 且零副作用",
+      "ok": true,
+      "detail": "{\"preview\":\"PASSWORD_TARGET\",\"confirm\":\"PASSWORD_TARGET\",\"execute\":\"PASSWORD_TARGET\",\"point\":{\"x\":180,\"y\":247}}"
+    },
+    {
+      "name": "空白区域拒绝码 BLIND_CLICK 且零副作用",
+      "ok": true,
+      "detail": "{\"preview\":\"BLIND_CLICK\",\"confirm\":\"BLIND_CLICK\",\"execute\":\"BLIND_CLICK\",\"point\":{\"x\":180,\"y\":361}}"
+    },
+    {
+      "name": "窗口外坐标拒绝码 CLICK_OUTSIDE_WINDOW 且零副作用",
+      "ok": true,
+      "detail": "{\"preview\":\"CLICK_OUTSIDE_WINDOW\",\"confirm\":\"CLICK_OUTSIDE_WINDOW\",\"execute\":\"CLICK_OUTSIDE_WINDOW\",\"point\":{\"x\":132,\"y\":112}}"
+    },
+    {
+      "name": "跨会话执行返回 -32009 且零点击",
+      "ok": true,
+      "detail": "{\"code\":-32009,\"message\":\"预览不属于当前会话\",\"data\":{\"previewId\":\"pv_68cca06c6135445a\"}}"
+    },
+    {
+      "name": "跨会话拒绝后原票据仍可由属主使用",
+      "ok": true,
+      "detail": "executed_unverified"
+    },
+    {
+      "name": "批准/拒绝/执行审计齐全",
+      "ok": true,
+      "detail": "[\"session.created\",\"action.previewed\",\"action.executed\",\"action.refused\",\"action.confirmed\",\"action.confirm_denied\"]"
+    },
+    {
+      "name": "审计不含输入正文/密码值",
+      "ok": true,
+      "detail": "input text absent"
+    },
+    {
+      "name": "审计哈希链完整",
+      "ok": true,
+      "detail": "{\"ok\":true,\"count\":26,\"firstSeq\":1,\"lastSeq\":26,\"complete\":true,\"head\":\"522d5b439417679276e64768026e4e8ec00cfbbb2be169aaa3be7bbe378c6713\",\"gaps\":[],\"mode\":\"full\",\"verifiedEvents\":26,\"readOnly\":false,\"tampered\":false,\"fileFailed\":false}"
+    }
+  ],
+  "notes": []
+}

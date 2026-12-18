@@ -1,0 +1,240 @@
+{
+  "ok": true,
+  "mode": "mock",
+  "startedAt": "2026-12-18T15:34:34.293Z",
+  "environment": {
+    "node": "v22.23.4",
+    "platform": "linux",
+    "arch": "x64",
+    "display": ":99",
+    "sessionType": "",
+    "wayland": ""
+  },
+  "passed": 31,
+  "failed": 0,
+  "blocked": 0,
+  "checks": [
+    {
+      "section": "mock",
+      "name": "mock 上下文可用",
+      "ok": true,
+      "detail": "app=Notes",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "mock 模式如实标注",
+      "ok": true,
+      "detail": "mock",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "上下文指纹非空",
+      "ok": true,
+      "detail": "2d17162a3369af336a6d72f7abaa21d3",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "低风险输入 succeeded + verified",
+      "ok": true,
+      "detail": "succeeded/verified",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "执行后读到输入内容",
+      "ok": true,
+      "detail": "",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "密码框预览 deny policy.password_target",
+      "ok": true,
+      "detail": "policy.password_target",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "密码框执行 refused 且内容/历史不变",
+      "ok": true,
+      "detail": "error=PASSWORD_TARGET",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "短文本提交 deny policy.submit_too_short",
+      "ok": true,
+      "detail": "policy.submit_too_short",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "短文本提交零副作用",
+      "ok": true,
+      "detail": "error=SUBMIT_TOO_SHORT",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "目标漂移执行 refused TARGET_CHANGED",
+      "ok": true,
+      "detail": "refused/TARGET_CHANGED",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "目标漂移零副作用",
+      "ok": true,
+      "detail": "body=目标漂移用例",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "提交预览 require_strong_confirm",
+      "ok": true,
+      "detail": "high/require_strong_confirm",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "拒绝确认不签发票据",
+      "ok": true,
+      "detail": "{\"ok\":true,\"approved\":false,\"previewId\":\"pv_6332d8d61739470f\",\"actionDigest\":\"bbf7f840b3591dc7d4e265d20a6aa922\",\"ticketId\":null,\"ticket\":null}",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "拒绝确认后执行 refused 且零副作用",
+      "ok": true,
+      "detail": "refused/APPROVAL_REQUIRED",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "强确认后提交 succeeded + verified",
+      "ok": true,
+      "detail": "succeeded/verified",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "提交内容落库且长度正确",
+      "ok": true,
+      "detail": "",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "票据重放 refused 零副作用",
+      "ok": true,
+      "detail": "refused/PREVIEW_NOT_FOUND",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "叫停作废预览并返回 ABORTED",
+      "ok": true,
+      "detail": "{\"marked\":3}",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "叫停后重新采集可恢复",
+      "ok": true,
+      "detail": "succeeded/verified",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "MCP 暴露 5 个平台工具",
+      "ok": true,
+      "detail": "bridge_status,voice_listen,voice_speak,action_enqueue,x11_click,x11_type_text,action_status,action_cancel,confirm_request,session_abort,session_close,turn_run,screen_context,screen_windows,action_preview,action_confirm,action_execute,action_abort,audit_query",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "MCP tools/call screen_context 可用",
+      "ok": true,
+      "detail": "mode=mock",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "审计哈希链完整",
+      "ok": true,
+      "detail": "{\"ok\":true,\"count\":33,\"firstSeq\":1,\"lastSeq\":33,\"complete\":true,\"head\":\"6a9ead8700a3c6a94360bc6af405c66cf604cd91ac0d505dcdb30563813a4716\",\"gaps\":[],\"mode\":\"full\",\"verifiedEvents\":33,\"readOnly\":false,\"tampered\":false,\"fileFailed\":false}",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "审计覆盖预览/确认/执行/拒绝",
+      "ok": true,
+      "detail": "missing=",
+      "evidence": "measured"
+    },
+    {
+      "section": "mock",
+      "name": "审计不含输入文本与密码明文",
+      "ok": true,
+      "detail": "leaks=",
+      "evidence": "measured"
+    },
+    {
+      "section": "fallback",
+      "name": "无显示时上下文仍可读取（mock）",
+      "ok": true,
+      "detail": "",
+      "evidence": "measured"
+    },
+    {
+      "section": "fallback",
+      "name": "模式标为 mock-fallback 而非 real",
+      "ok": true,
+      "detail": "mock-fallback",
+      "evidence": "measured"
+    },
+    {
+      "section": "fallback",
+      "name": "真实注入能力标 unsupported / realInjection=false",
+      "ok": true,
+      "detail": "level=unsupported",
+      "evidence": "measured"
+    },
+    {
+      "section": "fallback",
+      "name": "原因含 no-display 且带用户提示",
+      "ok": true,
+      "detail": "当前为 mock 回退，不产生真实键鼠注入；真实能力原因：没有 DISPLAY；AT-SPI 不可用，焦点/密码框/控件值读取降级",
+      "evidence": "measured"
+    },
+    {
+      "section": "fallback",
+      "name": "回退下仍可跑通 mock 流程",
+      "ok": true,
+      "detail": "allow/succeeded mode=mock-fallback",
+      "evidence": "measured"
+    },
+    {
+      "section": "fallback",
+      "name": "回退场景审计链完整",
+      "ok": true,
+      "detail": "{\"ok\":true,\"count\":4,\"firstSeq\":1,\"lastSeq\":4,\"complete\":true,\"head\":\"8de04b3c70e67dc2ec2ea8c06da5a3370fcdd6f1bff9b5349d77b665037f4e9e\",\"gaps\":[],\"mode\":\"full\",\"verifiedEvents\":4,\"readOnly\":false,\"tampered\":false,\"fileFailed\":false}",
+      "evidence": "measured"
+    },
+    {
+      "section": "fallback-wayland",
+      "name": "Wayland 会话回退 mock 且标注 wayland-unsupported",
+      "ok": true,
+      "detail": "mode=mock-fallback reasons=wayland-unsupported",
+      "evidence": "measured"
+    }
+  ],
+  "notes": [
+    "server stderr(mock)：[wordspirit][compat] WORDSPIRIT_SUBMIT_ALLOWLIST 与 SKYDIVE_SUBMIT_ALLOWLIST 同时存在且值不同；使用 WORDSPIRIT_SUBMIT_ALLOWLIST（新名优先）；不打印变量值",
+    "server stderr(auto)：[wordspirit][compat] WORDSPIRIT_SUBMIT_ALLOWLIST 与 SKYDIVE_SUBMIT_ALLOWLIST 同时存在且值不同；使用 WORDSPIRIT_SUBMIT_ALLOWLIST（新名优先）；不打印变量值",
+    "server stderr(auto)：[wordspirit][compat] WORDSPIRIT_SUBMIT_ALLOWLIST 与 SKYDIVE_SUBMIT_ALLOWLIST 同时存在且值不同；使用 WORDSPIRIT_SUBMIT_ALLOWLIST（新名优先）；不打印变量值"
+  ]
+}

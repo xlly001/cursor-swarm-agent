@@ -1,0 +1,239 @@
+{
+  "ok": true,
+  "mode": "real",
+  "startedAt": "2026-12-18T15:34:11.462Z",
+  "environment": {
+    "node": "v22.23.4",
+    "platform": "linux",
+    "arch": "x64",
+    "display": ":99",
+    "sessionType": "",
+    "wayland": ""
+  },
+  "passed": 31,
+  "failed": 0,
+  "blocked": 0,
+  "checks": [
+    {
+      "section": "real-x11",
+      "name": "screen.context 可用",
+      "ok": true,
+      "detail": "error=",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "走真实后端而非 mock",
+      "ok": true,
+      "detail": "\"real\"",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "真实注入标记 realInjection=true",
+      "ok": true,
+      "detail": "level=degraded",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "无 AT-SPI 时如实标 degraded",
+      "ok": true,
+      "detail": "degraded=atspi-unavailable",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "读到沙箱应用与窗口",
+      "ok": true,
+      "detail": "app=WordSpiritE2E-23738-mxt5es6g-A title=WordSpiritE2E-23738-mxt5es6g-A",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "上下文指纹非空",
+      "ok": true,
+      "detail": "49484bf8aac89298f31f8e9b129d6b66",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "打字预览为低风险 allow",
+      "ok": true,
+      "detail": "low/allow",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "预览携带与上下文一致的指纹",
+      "ok": true,
+      "detail": "49484bf8aac89298f31f8e9b129d6b66",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "真实按键事件到达沙箱窗口",
+      "ok": true,
+      "detail": "h,h,e,e,l,l,l,l,o,o,space,space,w,w,o,o,r,r,d,d,s,s,p,p,i,i,r,r,i,i,t,t",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "打字未自动按回车",
+      "ok": true,
+      "detail": "returns=0",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "读不到控件值时标 executed_unverified（不假成功）",
+      "ok": true,
+      "detail": "executed_unverified/unavailable notes=verify.no_value_access",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "点击预览为中风险 require_confirm",
+      "ok": true,
+      "detail": "medium/require_confirm",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "未确认点击被拒绝且无 ButtonPress",
+      "ok": true,
+      "detail": "refused/APPROVAL_REQUIRED clicks=0",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "确认后点击真实产生 ButtonPress",
+      "ok": true,
+      "detail": "clicks=1 status=executed_unverified",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "提交预览为高风险 require_strong_confirm",
+      "ok": true,
+      "detail": "high/require_strong_confirm",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "缺票据提交被拒绝且未按回车",
+      "ok": true,
+      "detail": "refused/APPROVAL_REQUIRED returns=0",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "拒绝确认不签发票据",
+      "ok": true,
+      "detail": "{\"ok\":true,\"approved\":false,\"previewId\":\"pv_c1e234f23ad24ada\",\"actionDigest\":\"17adf36bce2d31b6ef9ae3a1cfa94fe1\",\"ticketId\":null,\"ticket\":null}",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "hotkey 不足以满足强确认",
+      "ok": true,
+      "detail": "{\"ok\":false,\"approved\":false,\"previewId\":\"pv_c1e234f23ad24ada\",\"error\":\"CONFIRMATION_LEVEL_TOO_LOW\",\"detail\":\"强确认动作只接受 button 或 voice 渠道\",\"ticketId\":null}",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "强确认后真实按下 Return",
+      "ok": true,
+      "detail": "returns=2 status=executed_unverified",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "执行后校验仍如实标注 unavailable",
+      "ok": true,
+      "detail": "executed_unverified/unavailable notes=submit-key,verify.no_value_access",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "票据重放被拒绝且零副作用",
+      "ok": true,
+      "detail": "refused/PREVIEW_NOT_FOUND",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "预览后切换窗口：拒绝执行",
+      "ok": true,
+      "detail": "refused/TARGET_CHANGED",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "目标漂移零副作用（两窗口都没有新按键）",
+      "ok": true,
+      "detail": "A=0 B=0",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "叫停作废未执行预览",
+      "ok": true,
+      "detail": "{\"marked\":1,\"revoked\":0}",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "叫停后执行返回 ABORTED",
+      "ok": true,
+      "detail": "refused/ABORTED",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "叫停零副作用（无新按键/回车）",
+      "ok": true,
+      "detail": "keys=0",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "MCP 暴露 5 个平台工具",
+      "ok": true,
+      "detail": "bridge_status,voice_listen,voice_speak,action_enqueue,x11_click,x11_type_text,action_status,action_cancel,confirm_request,session_abort,session_close,turn_run,screen_context,screen_windows,action_preview,action_confirm,action_execute,action_abort,audit_query",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "MCP tools/call screen_context 可用",
+      "ok": true,
+      "detail": "mode=real",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "审计哈希链完整",
+      "ok": true,
+      "detail": "{\"ok\":true,\"count\":21,\"firstSeq\":1,\"lastSeq\":21,\"complete\":true,\"head\":\"1c459f7d61e6d7eb75f2e18b5f32cfd60abae97808dfb3afc174403050a60496\",\"gaps\":[],\"mode\":\"full\",\"verifiedEvents\":21,\"readOnly\":false,\"tampered\":false,\"fileFailed\":false}",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "审计覆盖预览/确认/执行/拒绝",
+      "ok": true,
+      "detail": "missing=",
+      "evidence": "measured"
+    },
+    {
+      "section": "real-x11",
+      "name": "审计不含输入文本与密码明文",
+      "ok": true,
+      "detail": "leaks=",
+      "evidence": "measured"
+    }
+  ],
+  "notes": [
+    "server stderr(real)：[wordspirit][compat] WORDSPIRIT_SUBMIT_ALLOWLIST 与 SKYDIVE_SUBMIT_ALLOWLIST 同时存在且值不同；使用 WORDSPIRIT_SUBMIT_ALLOWLIST（新名优先）；不打印变量值",
+    "server stderr(real)：[wordspirit][compat] WORDSPIRIT_SUBMIT_ALLOWLIST 与 SKYDIVE_SUBMIT_ALLOWLIST 同时存在且值不同；使用 WORDSPIRIT_SUBMIT_ALLOWLIST（新名优先）；不打印变量值"
+  ]
+}

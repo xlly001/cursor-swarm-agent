@@ -1,0 +1,14 @@
+b1c8295cc2faabc353330ea4894d9f8b7ca7afbf	fix(mcp): integrate remaining protocol and confirmation hardening
+3fa5468ec3754a7b28535ce5adbac9ff70a7371b	feat(llm): add OpenAI-compatible real model configuration and streaming
+12ea581e2b3c0e0552c0556062e41722f7852b69	feat(platform): bind real X11 MCP actions to preview tickets and policy
+8e446e69fef8df9d8c6e04d0279ffa91ba50fedd	feat(desktop): integrate 0.2.1 shell and runtime prerequisites
+8d341c59842d2b3ed36f7c81b7520a3cdb2ac682	fix(desktop): harden Linux hotkey and microphone run ownership
+b54159439d16b956cb88e2dcba2518cba8db0009	fix(audit): reuse verified export coverage without weakening strict full verification
+c59c049f2419a2d184b73bf23e85a6abfb8ccb40	feat(platform): harden Windows action layer
+08ef86d066780192fce9ee19f644ec3664d21928	fix(platform): verify Win32 ABI and pre-injection state
+2531cc84adeaff837926ec121256cd565d0c561f	fix(platform): sync hardened runtime into M1 vendor copies
+9e425ff2852313910353e78a294db27f2ad70f0d	test(platform): use accessible GTK target for real click E2E
+tag_object 47a24d5510af02de76f15cc939825c0216067407
+peeled_commit 9e425ff2852313910353e78a294db27f2ad70f0d
+tree 7aaef0fff33575640b9c8becc689a4705f4d5a1e
+ 339 files changed, 53266 insertions(+), 957 deletions(-)
