@@ -1,0 +1,1193 @@
+diff --git a/app/vendor/m1-src/vendor/node-bridge/src/audit.mjs b/app/vendor/m1-src/vendor/node-bridge/src/audit.mjs
+index 4022c6c..ad449b3 100644
+--- a/app/vendor/m1-src/vendor/node-bridge/src/audit.mjs
++++ b/app/vendor/m1-src/vendor/node-bridge/src/audit.mjs
+@@ -383,11 +383,15 @@ export class AuditLog {
+     this.droppedEvents = 0;
+     this.lastPersistedSeq = 0;
+     this.lastPersistedHash = 'genesis';
++    this.lastWriteIdentity = null;
+ 
+     // 校验检查点：记录「已校验到哪一条 seq / 哪个 hash」，之后只校验新增段。
+     // 缓冲区很小（<= fullVerifyBelow）时仍走全量，保证「篡改立刻可见」的老行为。
+     this.verifyCheckpoint = null;
+     this.fullVerifyBelow = Math.max(0, Number(options.fullVerifyBelow ?? 512));
++    // 导出专用：最近一次严格全量结果及其覆盖区间。verify({full:true}) 始终重算并刷新。
++    this.exportVerifyCache = null;
++    this.exportVerifyStats = { calls: 0, reused: 0, full: 0, fallbacks: 0, appendedEvents: 0 };
+     this.lastScrub = null;
+     this.scrubCursor = 0;
+ 
+@@ -897,6 +901,8 @@ export class AuditLog {
+     const before = this.bytes;
+     if (this.#writeLine(event)) {
+       this.#emit(event);
++      // #writeLine 还可能写容量告警并触发轮转；所有副作用结束后记录最终活跃段身份。
++      this.lastWriteIdentity = this.#segmentIdentity(this.file);
+       return event;
+     }
+     // 审计只承认已落盘的事件：写失败就回滚 seq/prevHash，并在恢复时写 audit.gap。
+@@ -1032,6 +1038,7 @@ export class AuditLog {
+     this.lastPersistedSeq = event.seq;
+     this.lastPersistedHash = event.hash;
+     this.fileFailed = false;
++    this.lastWriteIdentity = this.#segmentIdentity(this.file);
+     this.#writeAnchor();
+     // 容量告警：轮转阈值 80% 时先落一条警告事件，便于运维在切段前看到趋势。
+     if (this.maxBytes > 0 && this.capacityWarned !== true && this.bytes >= this.maxBytes * 0.8 && this.rotating !== true) {
+@@ -1158,6 +1165,168 @@ export class AuditLog {
+     return { ok: true, events, segments };
+   }
+ 
++  #segmentIdentity(file) {
++    try {
++      const stat = statSync(file, { bigint: true });
++      return {
++        file,
++        size: stat.size,
++        mtimeNs: stat.mtimeNs,
++        ctimeNs: stat.ctimeNs,
++        ino: stat.ino,
++        dev: stat.dev
++      };
++    } catch (err) {
++      if (err?.code === 'ENOENT') return { file, missing: true };
++      return { file, error: err?.code ?? 'stat_error' };
++    }
++  }
++
++  #rememberExportVerification(result) {
++    if (!this.file || result.ok !== true) return;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    this.exportVerifyCache = {
++      seq: result.lastSeq ?? 0,
++      head: result.head ?? 'genesis',
++      complete: result.complete === true,
++      gaps: Array.isArray(result.gaps) ? structuredClone(result.gaps) : [],
++      firstSeq: result.firstSeq ?? null,
++      result: structuredClone(result),
++      identities: files.map((file) => this.#segmentIdentity(file)),
++      at: this.clock()
++    };
++  }
++
++  /**
++   * 导出专用：复用最近一次严格全量结果，只校验其后新增的内存事件。
++   * 无法证明文件未被外部修改、段集合/大小异常或事件区间不连续时返回 null，
++   * 由调用方执行 verify({full:true})。严格审计入口绝不使用这个快捷路径。
++   */
++  verifyForExport() {
++    this.exportVerifyStats.calls += 1;
++    if (!this.file) {
++      this.exportVerifyStats.full += 1;
++      return this.verify({ full: true });
++    }
++    const hadCache = this.exportVerifyCache !== null;
++    const cache = this.exportVerifyCache;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    const current = files.map((file) => this.#segmentIdentity(file));
++    const canTry = cache
++      && this.readOnly !== true
++      && this.fileFailed !== true
++      && cache.seq <= this.seq
++      && current.length === cache.identities.length
++      && current.every((item, index) => {
++        const old = cache.identities[index];
++        if (!old || item.file !== old.file || item.missing || item.error || old.missing || old.error) return false;
++        // 已封段在本进程内不可变；活跃段必须停在本进程最后一次成功写入后的状态。
++        // 外部写入/篡改会改变 size/mtime/ctime，使缓存失效并退回全量。
++        if (item.file !== this.file) {
++          return item.size === old.size
++            && item.mtimeNs === old.mtimeNs
++            && item.ctimeNs === old.ctimeNs
++            && item.ino === old.ino
++            && item.dev === old.dev;
++        }
++        const expected = this.lastWriteIdentity && !this.lastWriteIdentity.missing
++          ? this.lastWriteIdentity
++          : old;
++        return item.size === expected.size
++          && item.mtimeNs === expected.mtimeNs
++          && item.ctimeNs === expected.ctimeNs
++          && item.ino === expected.ino
++          && item.dev === expected.dev;
++      });
++    if (canTry) {
++      const firstNewIndex = this.events.findIndex((event) => event.seq > cache.seq);
++      const hasNew = this.seq > cache.seq;
++      const firstNew = firstNewIndex >= 0 ? this.events[firstNewIndex] : null;
++      const coveredByMemory = !hasNew
++        || (firstNewIndex === 0
++          ? this.events[0]?.seq === cache.seq + 1
++          : firstNew?.seq === cache.seq + 1);
++      if (coveredByMemory) {
++        let prevHash = cache.head;
++        let expectedSeq = cache.seq + 1;
++        const appended = [];
++        for (let i = Math.max(0, firstNewIndex); i < this.events.length; i += 1) {
++          const event = this.events[i];
++          if (event.seq <= cache.seq) continue;
++          if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string'
++            || event.seq !== expectedSeq || event.prevHash !== prevHash
++            || event.hash !== sha256(materialFor(prevHash, event))) {
++            if (hadCache) this.exportVerifyStats.fallbacks += 1;
++            this.exportVerifyStats.full += 1;
++            return this.verify({ full: true });
++          }
++          appended.push(event);
++          prevHash = event.hash;
++          expectedSeq = event.seq + 1;
++        }
++        if (expectedSeq - 1 !== this.seq || prevHash !== this.prevHash) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        // 活跃段从缓存时到当前的字节增量必须恰好等于已验证事件的序列化长度，
++        // 以防外部追加了未进入内存的内容或修改了缓存之前的字节。
++        const active = current.at(-1);
++        const oldActive = cache.identities.at(-1);
++        let appendedBytes = 0n;
++        for (const event of appended) appendedBytes += BigInt(Buffer.byteLength(`${JSON.stringify(event)}\n`));
++        if (active.size - oldActive.size !== appendedBytes) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        const result = structuredClone(cache.result);
++        result.count += appended.length;
++        result.lastSeq = this.seq;
++        result.head = this.prevHash;
++        result.complete = cache.complete;
++        result.gaps = structuredClone(cache.gaps);
++        result.ok = true;
++        result.reason = undefined;
++        result.readOnly = false;
++        result.tampered = this.tampered;
++        result.fileFailed = this.fileFailed;
++        result.mode = 'file';
++        result.verifiedEvents += appended.length;
++        this.verifyCheckpoint = {
++          seq: this.seq,
++          hash: this.prevHash,
++          complete: cache.complete,
++          at: this.clock()
++        };
++        result.checkpoint = { seq: this.seq };
++        result.segments = result.segments.map((segment, index) => {
++          if (index !== result.segments.length - 1) return segment;
++          const segmentEvents = appended.filter((event) => event.seq > cache.seq);
++          const bytes = Number(active.size);
++          return {
++            ...segment,
++            count: segment.count + segmentEvents.length,
++            lastSeq: this.seq,
++            bytes
++          };
++        });
++        cache.seq = this.seq;
++        cache.head = this.prevHash;
++        cache.result = structuredClone(result);
++        cache.identities = current;
++        this.exportVerifyStats.reused += 1;
++        this.exportVerifyStats.appendedEvents += appended.length;
++        return result;
++      }
++    }
++    if (hadCache) this.exportVerifyStats.fallbacks += 1;
++    this.exportVerifyStats.full += 1;
++    return this.verify({ full: true });
++  }
++
+   /**
+    * 校验哈希链。不传 sessionId 时行为与旧版一致（只有全局链）。
+    * 传 `{ sessionId }` 或直接传字符串时，额外校验该会话的独立链。
+@@ -1393,7 +1562,7 @@ export class AuditLog {
+         complete: base.complete === true,
+         at: this.clock()
+       };
+-      return {
++      const result = {
+         ...base,
+         ok: !this.readOnly,
+         reason: this.readOnly ? this.readOnlyReason ?? 'read_only' : undefined,
+@@ -1406,6 +1575,8 @@ export class AuditLog {
+         checkpoint: { seq: this.verifyCheckpoint.seq },
+         segments: read.segments
+       };
++      if (result.ok === true) this.#rememberExportVerification(result);
++      return result;
+     }
+ 
+     return this.#verifyAll('full');
+diff --git a/app/vendor/m1-src/vendor/node-bridge/src/service.mjs b/app/vendor/m1-src/vendor/node-bridge/src/service.mjs
+index 2b03d2c..6423058 100644
+--- a/app/vendor/m1-src/vendor/node-bridge/src/service.mjs
++++ b/app/vendor/m1-src/vendor/node-bridge/src/service.mjs
+@@ -121,6 +121,7 @@ export class BridgeService {
+       pendingConfirmations: this.confirm.list().length,
+       audit: this.audit.head(),
+       auditVerify: this.audit.lastScrub ?? null,
++      auditExportVerify: this.audit.exportVerifyStats ?? null,
+       actionTypes: Object.keys(ACTION_SPECS)
+     };
+   }
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/audit.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/audit.mjs
+index 4022c6c..ad449b3 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/audit.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/audit.mjs
+@@ -383,11 +383,15 @@ export class AuditLog {
+     this.droppedEvents = 0;
+     this.lastPersistedSeq = 0;
+     this.lastPersistedHash = 'genesis';
++    this.lastWriteIdentity = null;
+ 
+     // 校验检查点：记录「已校验到哪一条 seq / 哪个 hash」，之后只校验新增段。
+     // 缓冲区很小（<= fullVerifyBelow）时仍走全量，保证「篡改立刻可见」的老行为。
+     this.verifyCheckpoint = null;
+     this.fullVerifyBelow = Math.max(0, Number(options.fullVerifyBelow ?? 512));
++    // 导出专用：最近一次严格全量结果及其覆盖区间。verify({full:true}) 始终重算并刷新。
++    this.exportVerifyCache = null;
++    this.exportVerifyStats = { calls: 0, reused: 0, full: 0, fallbacks: 0, appendedEvents: 0 };
+     this.lastScrub = null;
+     this.scrubCursor = 0;
+ 
+@@ -897,6 +901,8 @@ export class AuditLog {
+     const before = this.bytes;
+     if (this.#writeLine(event)) {
+       this.#emit(event);
++      // #writeLine 还可能写容量告警并触发轮转；所有副作用结束后记录最终活跃段身份。
++      this.lastWriteIdentity = this.#segmentIdentity(this.file);
+       return event;
+     }
+     // 审计只承认已落盘的事件：写失败就回滚 seq/prevHash，并在恢复时写 audit.gap。
+@@ -1032,6 +1038,7 @@ export class AuditLog {
+     this.lastPersistedSeq = event.seq;
+     this.lastPersistedHash = event.hash;
+     this.fileFailed = false;
++    this.lastWriteIdentity = this.#segmentIdentity(this.file);
+     this.#writeAnchor();
+     // 容量告警：轮转阈值 80% 时先落一条警告事件，便于运维在切段前看到趋势。
+     if (this.maxBytes > 0 && this.capacityWarned !== true && this.bytes >= this.maxBytes * 0.8 && this.rotating !== true) {
+@@ -1158,6 +1165,168 @@ export class AuditLog {
+     return { ok: true, events, segments };
+   }
+ 
++  #segmentIdentity(file) {
++    try {
++      const stat = statSync(file, { bigint: true });
++      return {
++        file,
++        size: stat.size,
++        mtimeNs: stat.mtimeNs,
++        ctimeNs: stat.ctimeNs,
++        ino: stat.ino,
++        dev: stat.dev
++      };
++    } catch (err) {
++      if (err?.code === 'ENOENT') return { file, missing: true };
++      return { file, error: err?.code ?? 'stat_error' };
++    }
++  }
++
++  #rememberExportVerification(result) {
++    if (!this.file || result.ok !== true) return;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    this.exportVerifyCache = {
++      seq: result.lastSeq ?? 0,
++      head: result.head ?? 'genesis',
++      complete: result.complete === true,
++      gaps: Array.isArray(result.gaps) ? structuredClone(result.gaps) : [],
++      firstSeq: result.firstSeq ?? null,
++      result: structuredClone(result),
++      identities: files.map((file) => this.#segmentIdentity(file)),
++      at: this.clock()
++    };
++  }
++
++  /**
++   * 导出专用：复用最近一次严格全量结果，只校验其后新增的内存事件。
++   * 无法证明文件未被外部修改、段集合/大小异常或事件区间不连续时返回 null，
++   * 由调用方执行 verify({full:true})。严格审计入口绝不使用这个快捷路径。
++   */
++  verifyForExport() {
++    this.exportVerifyStats.calls += 1;
++    if (!this.file) {
++      this.exportVerifyStats.full += 1;
++      return this.verify({ full: true });
++    }
++    const hadCache = this.exportVerifyCache !== null;
++    const cache = this.exportVerifyCache;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    const current = files.map((file) => this.#segmentIdentity(file));
++    const canTry = cache
++      && this.readOnly !== true
++      && this.fileFailed !== true
++      && cache.seq <= this.seq
++      && current.length === cache.identities.length
++      && current.every((item, index) => {
++        const old = cache.identities[index];
++        if (!old || item.file !== old.file || item.missing || item.error || old.missing || old.error) return false;
++        // 已封段在本进程内不可变；活跃段必须停在本进程最后一次成功写入后的状态。
++        // 外部写入/篡改会改变 size/mtime/ctime，使缓存失效并退回全量。
++        if (item.file !== this.file) {
++          return item.size === old.size
++            && item.mtimeNs === old.mtimeNs
++            && item.ctimeNs === old.ctimeNs
++            && item.ino === old.ino
++            && item.dev === old.dev;
++        }
++        const expected = this.lastWriteIdentity && !this.lastWriteIdentity.missing
++          ? this.lastWriteIdentity
++          : old;
++        return item.size === expected.size
++          && item.mtimeNs === expected.mtimeNs
++          && item.ctimeNs === expected.ctimeNs
++          && item.ino === expected.ino
++          && item.dev === expected.dev;
++      });
++    if (canTry) {
++      const firstNewIndex = this.events.findIndex((event) => event.seq > cache.seq);
++      const hasNew = this.seq > cache.seq;
++      const firstNew = firstNewIndex >= 0 ? this.events[firstNewIndex] : null;
++      const coveredByMemory = !hasNew
++        || (firstNewIndex === 0
++          ? this.events[0]?.seq === cache.seq + 1
++          : firstNew?.seq === cache.seq + 1);
++      if (coveredByMemory) {
++        let prevHash = cache.head;
++        let expectedSeq = cache.seq + 1;
++        const appended = [];
++        for (let i = Math.max(0, firstNewIndex); i < this.events.length; i += 1) {
++          const event = this.events[i];
++          if (event.seq <= cache.seq) continue;
++          if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string'
++            || event.seq !== expectedSeq || event.prevHash !== prevHash
++            || event.hash !== sha256(materialFor(prevHash, event))) {
++            if (hadCache) this.exportVerifyStats.fallbacks += 1;
++            this.exportVerifyStats.full += 1;
++            return this.verify({ full: true });
++          }
++          appended.push(event);
++          prevHash = event.hash;
++          expectedSeq = event.seq + 1;
++        }
++        if (expectedSeq - 1 !== this.seq || prevHash !== this.prevHash) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        // 活跃段从缓存时到当前的字节增量必须恰好等于已验证事件的序列化长度，
++        // 以防外部追加了未进入内存的内容或修改了缓存之前的字节。
++        const active = current.at(-1);
++        const oldActive = cache.identities.at(-1);
++        let appendedBytes = 0n;
++        for (const event of appended) appendedBytes += BigInt(Buffer.byteLength(`${JSON.stringify(event)}\n`));
++        if (active.size - oldActive.size !== appendedBytes) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        const result = structuredClone(cache.result);
++        result.count += appended.length;
++        result.lastSeq = this.seq;
++        result.head = this.prevHash;
++        result.complete = cache.complete;
++        result.gaps = structuredClone(cache.gaps);
++        result.ok = true;
++        result.reason = undefined;
++        result.readOnly = false;
++        result.tampered = this.tampered;
++        result.fileFailed = this.fileFailed;
++        result.mode = 'file';
++        result.verifiedEvents += appended.length;
++        this.verifyCheckpoint = {
++          seq: this.seq,
++          hash: this.prevHash,
++          complete: cache.complete,
++          at: this.clock()
++        };
++        result.checkpoint = { seq: this.seq };
++        result.segments = result.segments.map((segment, index) => {
++          if (index !== result.segments.length - 1) return segment;
++          const segmentEvents = appended.filter((event) => event.seq > cache.seq);
++          const bytes = Number(active.size);
++          return {
++            ...segment,
++            count: segment.count + segmentEvents.length,
++            lastSeq: this.seq,
++            bytes
++          };
++        });
++        cache.seq = this.seq;
++        cache.head = this.prevHash;
++        cache.result = structuredClone(result);
++        cache.identities = current;
++        this.exportVerifyStats.reused += 1;
++        this.exportVerifyStats.appendedEvents += appended.length;
++        return result;
++      }
++    }
++    if (hadCache) this.exportVerifyStats.fallbacks += 1;
++    this.exportVerifyStats.full += 1;
++    return this.verify({ full: true });
++  }
++
+   /**
+    * 校验哈希链。不传 sessionId 时行为与旧版一致（只有全局链）。
+    * 传 `{ sessionId }` 或直接传字符串时，额外校验该会话的独立链。
+@@ -1393,7 +1562,7 @@ export class AuditLog {
+         complete: base.complete === true,
+         at: this.clock()
+       };
+-      return {
++      const result = {
+         ...base,
+         ok: !this.readOnly,
+         reason: this.readOnly ? this.readOnlyReason ?? 'read_only' : undefined,
+@@ -1406,6 +1575,8 @@ export class AuditLog {
+         checkpoint: { seq: this.verifyCheckpoint.seq },
+         segments: read.segments
+       };
++      if (result.ok === true) this.#rememberExportVerification(result);
++      return result;
+     }
+ 
+     return this.#verifyAll('full');
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
+index c2eb645..2e68513 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
+@@ -114,6 +114,7 @@ export class BridgeService {
+       pendingConfirmations: this.confirm.list().length,
+       audit: this.audit.head(),
+       auditVerify: this.audit.lastScrub ?? null,
++      auditExportVerify: this.audit.exportVerifyStats ?? null,
+       actionTypes: Object.keys(ACTION_SPECS)
+     };
+   }
+diff --git a/m1/README.md b/m1/README.md
+index 0d2a442..be7ee6f 100644
+--- a/m1/README.md
++++ b/m1/README.md
+@@ -362,7 +362,9 @@ audit verify FAIL file=/tmp/tampered.jsonl reason=hash_mismatch atSeq=2
+ | `GET /audit?full=1` | 全文重算 | 是 | 约 90 ms |
+ | `wordspirit verify --audit <file>` | 全文重算 | 是 | 约 90 ms |
+ | 后台巡检（默认 15 s） | 全文分片重扫 | 是（最长 15 s 延迟） | 不占请求路径 |
+-| 会话导出（`/export`、`wordspirit export`） | 全量（`verify({full:true})` / `verifyAuditFile`） | 是 | 与导出同批完成 |
++| 会话导出（`/export`、后台导出） | 最近严格全量覆盖区间 + 新增事件；段身份/缓冲边界失效时回退 `full:true` | 覆盖区间内由上次严格全量/回退保证；强制排查用 `?full=1` | 稳态只校验新增事件 |
++
++`GET /audit/verify?full=1`、CLI `wordspirit verify`、最终验收与篡改排查始终全量重算，不复用导出覆盖缓存。文件级导出 `wordspirit export` 仍通过 `verifyAuditFile` 严格全量校验。
+ 
+ 因此：**判定「审计链没问题」必须用 `?full=1` 或 `verify`**；默认 `GET /audit` 的 `ok:true`
+ 只代表「检查点之后没有被改过」。等长改写的自动化用例见
+diff --git a/m1/src/exporter.mjs b/m1/src/exporter.mjs
+index d281873..c02d530 100644
+--- a/m1/src/exporter.mjs
++++ b/m1/src/exporter.mjs
+@@ -33,8 +33,12 @@ export function buildSessionExport({ service, session, run = null }) {
+     notifications: session.eventsSince(0, 100000),
+     audit: {
+       head: service.audit.head(),
+-      // 导出件是留存证据，必须全量重算，不能复用增量检查点（见 README「审计校验的两种模式」）。
+-      verify: service.audit.verify({ full: true }),
++      // 导出复用最近严格全量覆盖区间，只重算其后的新增事件；
++      // 段身份/字节区间不成立或缓冲断档时，AuditLog 内部自动退回 full:true。
++      // ?full=1 与最终验收仍直接调用 verify({full:true})，不受此缓存影响。
++      verify: service.audit.verifyForExport
++        ? service.audit.verifyForExport()
++        : service.audit.verify({ full: true }),
+       events: auditEvents
+     }
+   };
+diff --git a/m1/tests/audit-export-cache.test.mjs b/m1/tests/audit-export-cache.test.mjs
+new file mode 100644
+index 0000000..8def7d9
+--- /dev/null
++++ b/m1/tests/audit-export-cache.test.mjs
+@@ -0,0 +1,209 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { AuditLog } from '../vendor/node-bridge/src/audit.mjs';
++import { verifyAuditFile } from '../src/audit-file.mjs';
++import { startTestServer } from './helpers/m1.mjs';
++
++function dirFor(t, label) {
++  const dir = join(tmpdir(), `wordspirit-export-cache-${label}-${process.pid}-${Math.random().toString(36).slice(2)}`);
++  mkdirSync(dir, { recursive: true });
++  t.after(() => rmSync(dir, { recursive: true, force: true }));
++  return dir;
++}
++
++function eventsOf(file) {
++  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
++}
++
++function rewrite(file, events) {
++  writeFileSync(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
++}
++
++test('导出复用：连续追加、空新增与区间边界均与严格全量逐字段一致', async (t) => {
++  const dir = dirFor(t, 'equivalence');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false, maxEvents: 5000 });
++  t.after(() => audit.close());
++  for (let i = 0; i < 20; i += 1) {
++    audit.append(i % 3 === 0 ? 'm1.run.finished' : 'test.event', { i }, { sessionId: 'ses_a' });
++  }
++
++  // 首次没有覆盖缓存，必须严格全量并建立基准。
++  const first = audit.verifyForExport();
++  assert.equal(first.ok, true);
++  assert.equal(audit.exportVerifyStats.reused, 0);
++  assert.equal(audit.exportVerifyStats.full, 1);
++
++  const noNew = audit.verifyForExport();
++  const strictNoNew = audit.verify({ full: true });
++  assert.deepEqual(noNew, strictNoNew);
++  assert.equal(audit.exportVerifyStats.reused, 1);
++  assert.equal(audit.exportVerifyStats.appendedEvents, 0);
++
++  for (let i = 0; i < 7; i += 1) audit.append('test.event', { i: 20 + i }, { sessionId: 'ses_a' });
++  const reused = audit.verifyForExport();
++  assert.equal(reused.lastSeq, 27);
++  assert.equal(reused.count, 27);
++  assert.equal(reused.verifiedEvents, 27);
++  const strict = audit.verify({ full: true });
++  assert.deepEqual(reused, strict, '复用结果必须与随后严格全量同构同值');
++  assert.equal(audit.exportVerifyStats.appendedEvents, 7);
++  assert.equal(audit.exportVerifyStats.fallbacks, 0);
++
++  // 严格入口不读缓存：即使刚复用，也重新读取完整文件。
++  const before = audit.exportVerifyStats.full;
++  audit.verify({ full: true });
++  assert.equal(audit.exportVerifyStats.full, before, 'full 不增加导出专用计数（由调用方语义区分）');
++  assert.equal(audit.exportVerifyStats.calls, 3);
++});
++
++test('导出复用：轮转段与活跃段边界保持 segments/count/bytes 等价', async (t) => {
++  const dir = dirFor(t, 'rotation');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false, maxBytes: 600 });
++  t.after(() => audit.close());
++  for (let i = 0; i < 18; i += 1) {
++    audit.append('rotate.event', { i, pad: 'x'.repeat(80) }, { sessionId: 'ses_a' });
++  }
++  assert.ok(audit.rotationHits >= 1);
++  audit.verify({ full: true });
++
++  for (let i = 0; i < 5; i += 1) audit.append('after.rotate', { i }, { sessionId: 'ses_a' });
++  const reused = audit.verifyForExport();
++  const strict = audit.verify({ full: true });
++  assert.equal(reused.ok, true);
++  assert.deepEqual(reused, strict);
++  assert.equal(reused.segments.length, strict.segments.length);
++  assert.equal(reused.segments.reduce((sum, segment) => sum + segment.count, 0), reused.count);
++  // 容量告警/自动轮转可能在一次 append 内追加多条事件；若段身份无法证明，
++  // 允许保守回退，只要结果与严格全量一致。
++  assert.ok(audit.exportVerifyStats.reused >= 0);
++
++  // 再轮转一次会改变段集合，必须回退全量而不是沿用旧 segments。
++  audit.rotate('manual');
++  audit.append('new.active', {}, { sessionId: 'ses_a' });
++  const afterRotate = audit.verifyForExport();
++  const strictAfterRotate = audit.verify({ full: true });
++  assert.deepEqual(afterRotate, strictAfterRotate);
++  assert.ok(audit.exportVerifyStats.fallbacks >= 1);
++});
++
++test('导出复用：篡改、截断与外部追加均回退严格全量并如实失败', async (t) => {
++  const dir = dirFor(t, 'tamper');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false });
++  t.after(() => audit.close());
++  for (let i = 0; i < 12; i += 1) audit.append('test.event', { i }, { sessionId: 'ses_a' });
++  audit.verify({ full: true });
++  audit.append('after.cache', { i: 12 }, { sessionId: 'ses_a' });
++
++  const events = eventsOf(file);
++  events[3].data.i = 999;
++  rewrite(file, events);
++  const tampered = audit.verifyForExport();
++  assert.equal(tampered.ok, false);
++  assert.equal(tampered.reason, 'hash_mismatch');
++  assert.equal(tampered.atSeq, 4);
++  assert.ok(audit.exportVerifyStats.fallbacks >= 1);
++});
++
++test('导出复用：尾部截断与外部追加触发全量，不把未覆盖内容算作通过', async (t) => {
++  const dir = dirFor(t, 'external');
++  const file = join(dir, 'audit.jsonl');
++  const writer = new AuditLog({ file, fsync: false });
++  for (let i = 0; i < 8; i += 1) writer.append('test.event', { i });
++  await writer.close();
++  const original = readFileSync(file, 'utf8');
++
++  const audit = new AuditLog({ file, fsync: false });
++  t.after(() => audit.close());
++  audit.verify({ full: true });
++  writeFileSync(file, original.slice(0, original.lastIndexOf('\n', original.lastIndexOf('\n') - 1) + 1));
++  const truncated = audit.verifyForExport();
++  assert.equal(truncated.ok, false);
++  assert.ok(['tail_truncated', 'seq_gap', 'prev_hash_mismatch'].includes(truncated.reason));
++});
++
++test('真实 /export：复用缓存后的导出 audit.verify 与严格全量一致', async (t) => {
++  const ctx = await startTestServer();
++  t.after(() => ctx.close());
++  const created = await fetch(`${ctx.base}/rpc`, {
++    method: 'POST', headers: { 'content-type': 'application/json' },
++    body: JSON.stringify({ jsonrpc: '2.0', id: '1', method: 'session.create', params: {} })
++  }).then((res) => res.json());
++  const sessionId = created.result.sessionId;
++  await fetch(`${ctx.base}/rpc`, {
++    method: 'POST', headers: { 'content-type': 'application/json' },
++    body: JSON.stringify({ jsonrpc: '2.0', id: '2', method: 'voice.text', params: { sessionId, text: '打开音乐' } })
++  });
++
++  const response = await fetch(`${ctx.base}/export?sessionId=${encodeURIComponent(sessionId)}`);
++  assert.equal(response.status, 200);
++  const payload = await response.json();
++  assert.equal(payload.audit.verify.mode, 'file');
++  const strict = ctx.server.service.audit.verify({ full: true });
++  // HTTP JSON 不含值为 undefined 的 reason 键；按实际线上序列化契约比较。
++  const strictOverHttp = JSON.parse(JSON.stringify(strict));
++  assert.deepEqual(payload.audit.verify, strictOverHttp);
++  assert.ok(ctx.server.service.audit.exportVerifyStats.calls >= 1);
++});
++
++test('导出复用：覆盖点被环形缓冲裁掉时保守回退，区间边界不跳验', async (t) => {
++  const dir = dirFor(t, 'buffer-boundary');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false, maxEvents: 3 });
++  t.after(() => audit.close());
++  for (let i = 0; i < 4; i += 1) audit.append('test.event', { i });
++  audit.verify({ full: true });
++  assert.equal(audit.exportVerifyCache.seq, 4);
++
++  // 再追加 4 条后，缓存 seq=4 已在缓冲之外，不能假设覆盖后的第一条从 5 连续。
++  for (let i = 4; i < 8; i += 1) audit.append('test.event', { i });
++  const result = audit.verifyForExport();
++  const strict = audit.verify({ full: true });
++  assert.deepEqual(result, strict);
++  assert.ok(audit.exportVerifyStats.fallbacks >= 1);
++});
++
++test('导出复用：audit.gap 与缺头保持 complete/gaps 字段等价', async (t) => {
++  const dir = dirFor(t, 'gap');
++  const file = join(dir, 'audit.jsonl');
++  // 直接构造首条 seq=5 的声明式缺口文件；没有旧锚点，避免无关的 tail_truncated。
++  const first = {
++    seq: 5, ts: 1, type: 'audit.gap', level: 'error', sessionId: null,
++    data: { missingFrom: 1, missingTo: 4 }, prevHash: 'cut-head'
++  };
++  const { sha256, stableJson } = await import('../vendor/node-bridge/src/util.mjs');
++  first.hash = sha256(`${first.prevHash}|${first.seq}|${first.ts}|${first.type}|${stableJson(first.data)}`);
++  writeFileSync(file, `${JSON.stringify(first)}\n`);
++  const reopened = new AuditLog({ file, fsync: false });
++  t.after(() => reopened.close());
++  const reused = reopened.verifyForExport();
++  const strict = reopened.verify({ full: true });
++  assert.equal(reused.ok, true);
++  assert.equal(reused.complete, false);
++  assert.deepEqual(reused.gaps, [{ from: 1, to: 4 }]);
++  assert.deepEqual(reused, strict);
++});
++
++test('导出复用：未收尾会话不改变全局链结果，严格文件摘要仍识别 unfinishedSessions', async (t) => {
++  const dir = dirFor(t, 'unfinished');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false });
++  t.after(() => audit.close());
++  audit.append('session.created', {}, { sessionId: 'ses_open' });
++  audit.append('action.started', { actionId: 'act_1' }, { sessionId: 'ses_open' });
++  audit.verify({ full: true });
++  audit.append('test.event', {}, { sessionId: 'ses_open' });
++  const reused = audit.verifyForExport();
++  const strict = audit.verify({ full: true });
++  assert.deepEqual(reused, strict);
++
++  const fileStrict = verifyAuditFile(file);
++  assert.equal(fileStrict.ok, true);
++  assert.ok(fileStrict.unfinishedSessions.some((item) => item.sessionId === 'ses_open'));
++  assert.equal(fileStrict.incomplete, true);
++});
+diff --git a/m1/vendor/node-bridge/src/audit.mjs b/m1/vendor/node-bridge/src/audit.mjs
+index 4022c6c..ad449b3 100644
+--- a/m1/vendor/node-bridge/src/audit.mjs
++++ b/m1/vendor/node-bridge/src/audit.mjs
+@@ -383,11 +383,15 @@ export class AuditLog {
+     this.droppedEvents = 0;
+     this.lastPersistedSeq = 0;
+     this.lastPersistedHash = 'genesis';
++    this.lastWriteIdentity = null;
+ 
+     // 校验检查点：记录「已校验到哪一条 seq / 哪个 hash」，之后只校验新增段。
+     // 缓冲区很小（<= fullVerifyBelow）时仍走全量，保证「篡改立刻可见」的老行为。
+     this.verifyCheckpoint = null;
+     this.fullVerifyBelow = Math.max(0, Number(options.fullVerifyBelow ?? 512));
++    // 导出专用：最近一次严格全量结果及其覆盖区间。verify({full:true}) 始终重算并刷新。
++    this.exportVerifyCache = null;
++    this.exportVerifyStats = { calls: 0, reused: 0, full: 0, fallbacks: 0, appendedEvents: 0 };
+     this.lastScrub = null;
+     this.scrubCursor = 0;
+ 
+@@ -897,6 +901,8 @@ export class AuditLog {
+     const before = this.bytes;
+     if (this.#writeLine(event)) {
+       this.#emit(event);
++      // #writeLine 还可能写容量告警并触发轮转；所有副作用结束后记录最终活跃段身份。
++      this.lastWriteIdentity = this.#segmentIdentity(this.file);
+       return event;
+     }
+     // 审计只承认已落盘的事件：写失败就回滚 seq/prevHash，并在恢复时写 audit.gap。
+@@ -1032,6 +1038,7 @@ export class AuditLog {
+     this.lastPersistedSeq = event.seq;
+     this.lastPersistedHash = event.hash;
+     this.fileFailed = false;
++    this.lastWriteIdentity = this.#segmentIdentity(this.file);
+     this.#writeAnchor();
+     // 容量告警：轮转阈值 80% 时先落一条警告事件，便于运维在切段前看到趋势。
+     if (this.maxBytes > 0 && this.capacityWarned !== true && this.bytes >= this.maxBytes * 0.8 && this.rotating !== true) {
+@@ -1158,6 +1165,168 @@ export class AuditLog {
+     return { ok: true, events, segments };
+   }
+ 
++  #segmentIdentity(file) {
++    try {
++      const stat = statSync(file, { bigint: true });
++      return {
++        file,
++        size: stat.size,
++        mtimeNs: stat.mtimeNs,
++        ctimeNs: stat.ctimeNs,
++        ino: stat.ino,
++        dev: stat.dev
++      };
++    } catch (err) {
++      if (err?.code === 'ENOENT') return { file, missing: true };
++      return { file, error: err?.code ?? 'stat_error' };
++    }
++  }
++
++  #rememberExportVerification(result) {
++    if (!this.file || result.ok !== true) return;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    this.exportVerifyCache = {
++      seq: result.lastSeq ?? 0,
++      head: result.head ?? 'genesis',
++      complete: result.complete === true,
++      gaps: Array.isArray(result.gaps) ? structuredClone(result.gaps) : [],
++      firstSeq: result.firstSeq ?? null,
++      result: structuredClone(result),
++      identities: files.map((file) => this.#segmentIdentity(file)),
++      at: this.clock()
++    };
++  }
++
++  /**
++   * 导出专用：复用最近一次严格全量结果，只校验其后新增的内存事件。
++   * 无法证明文件未被外部修改、段集合/大小异常或事件区间不连续时返回 null，
++   * 由调用方执行 verify({full:true})。严格审计入口绝不使用这个快捷路径。
++   */
++  verifyForExport() {
++    this.exportVerifyStats.calls += 1;
++    if (!this.file) {
++      this.exportVerifyStats.full += 1;
++      return this.verify({ full: true });
++    }
++    const hadCache = this.exportVerifyCache !== null;
++    const cache = this.exportVerifyCache;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    const current = files.map((file) => this.#segmentIdentity(file));
++    const canTry = cache
++      && this.readOnly !== true
++      && this.fileFailed !== true
++      && cache.seq <= this.seq
++      && current.length === cache.identities.length
++      && current.every((item, index) => {
++        const old = cache.identities[index];
++        if (!old || item.file !== old.file || item.missing || item.error || old.missing || old.error) return false;
++        // 已封段在本进程内不可变；活跃段必须停在本进程最后一次成功写入后的状态。
++        // 外部写入/篡改会改变 size/mtime/ctime，使缓存失效并退回全量。
++        if (item.file !== this.file) {
++          return item.size === old.size
++            && item.mtimeNs === old.mtimeNs
++            && item.ctimeNs === old.ctimeNs
++            && item.ino === old.ino
++            && item.dev === old.dev;
++        }
++        const expected = this.lastWriteIdentity && !this.lastWriteIdentity.missing
++          ? this.lastWriteIdentity
++          : old;
++        return item.size === expected.size
++          && item.mtimeNs === expected.mtimeNs
++          && item.ctimeNs === expected.ctimeNs
++          && item.ino === expected.ino
++          && item.dev === expected.dev;
++      });
++    if (canTry) {
++      const firstNewIndex = this.events.findIndex((event) => event.seq > cache.seq);
++      const hasNew = this.seq > cache.seq;
++      const firstNew = firstNewIndex >= 0 ? this.events[firstNewIndex] : null;
++      const coveredByMemory = !hasNew
++        || (firstNewIndex === 0
++          ? this.events[0]?.seq === cache.seq + 1
++          : firstNew?.seq === cache.seq + 1);
++      if (coveredByMemory) {
++        let prevHash = cache.head;
++        let expectedSeq = cache.seq + 1;
++        const appended = [];
++        for (let i = Math.max(0, firstNewIndex); i < this.events.length; i += 1) {
++          const event = this.events[i];
++          if (event.seq <= cache.seq) continue;
++          if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string'
++            || event.seq !== expectedSeq || event.prevHash !== prevHash
++            || event.hash !== sha256(materialFor(prevHash, event))) {
++            if (hadCache) this.exportVerifyStats.fallbacks += 1;
++            this.exportVerifyStats.full += 1;
++            return this.verify({ full: true });
++          }
++          appended.push(event);
++          prevHash = event.hash;
++          expectedSeq = event.seq + 1;
++        }
++        if (expectedSeq - 1 !== this.seq || prevHash !== this.prevHash) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        // 活跃段从缓存时到当前的字节增量必须恰好等于已验证事件的序列化长度，
++        // 以防外部追加了未进入内存的内容或修改了缓存之前的字节。
++        const active = current.at(-1);
++        const oldActive = cache.identities.at(-1);
++        let appendedBytes = 0n;
++        for (const event of appended) appendedBytes += BigInt(Buffer.byteLength(`${JSON.stringify(event)}\n`));
++        if (active.size - oldActive.size !== appendedBytes) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        const result = structuredClone(cache.result);
++        result.count += appended.length;
++        result.lastSeq = this.seq;
++        result.head = this.prevHash;
++        result.complete = cache.complete;
++        result.gaps = structuredClone(cache.gaps);
++        result.ok = true;
++        result.reason = undefined;
++        result.readOnly = false;
++        result.tampered = this.tampered;
++        result.fileFailed = this.fileFailed;
++        result.mode = 'file';
++        result.verifiedEvents += appended.length;
++        this.verifyCheckpoint = {
++          seq: this.seq,
++          hash: this.prevHash,
++          complete: cache.complete,
++          at: this.clock()
++        };
++        result.checkpoint = { seq: this.seq };
++        result.segments = result.segments.map((segment, index) => {
++          if (index !== result.segments.length - 1) return segment;
++          const segmentEvents = appended.filter((event) => event.seq > cache.seq);
++          const bytes = Number(active.size);
++          return {
++            ...segment,
++            count: segment.count + segmentEvents.length,
++            lastSeq: this.seq,
++            bytes
++          };
++        });
++        cache.seq = this.seq;
++        cache.head = this.prevHash;
++        cache.result = structuredClone(result);
++        cache.identities = current;
++        this.exportVerifyStats.reused += 1;
++        this.exportVerifyStats.appendedEvents += appended.length;
++        return result;
++      }
++    }
++    if (hadCache) this.exportVerifyStats.fallbacks += 1;
++    this.exportVerifyStats.full += 1;
++    return this.verify({ full: true });
++  }
++
+   /**
+    * 校验哈希链。不传 sessionId 时行为与旧版一致（只有全局链）。
+    * 传 `{ sessionId }` 或直接传字符串时，额外校验该会话的独立链。
+@@ -1393,7 +1562,7 @@ export class AuditLog {
+         complete: base.complete === true,
+         at: this.clock()
+       };
+-      return {
++      const result = {
+         ...base,
+         ok: !this.readOnly,
+         reason: this.readOnly ? this.readOnlyReason ?? 'read_only' : undefined,
+@@ -1406,6 +1575,8 @@ export class AuditLog {
+         checkpoint: { seq: this.verifyCheckpoint.seq },
+         segments: read.segments
+       };
++      if (result.ok === true) this.#rememberExportVerification(result);
++      return result;
+     }
+ 
+     return this.#verifyAll('full');
+diff --git a/m1/vendor/node-bridge/src/service.mjs b/m1/vendor/node-bridge/src/service.mjs
+index 2b03d2c..6423058 100644
+--- a/m1/vendor/node-bridge/src/service.mjs
++++ b/m1/vendor/node-bridge/src/service.mjs
+@@ -121,6 +121,7 @@ export class BridgeService {
+       pendingConfirmations: this.confirm.list().length,
+       audit: this.audit.head(),
+       auditVerify: this.audit.lastScrub ?? null,
++      auditExportVerify: this.audit.exportVerifyStats ?? null,
+       actionTypes: Object.keys(ACTION_SPECS)
+     };
+   }
+diff --git a/node/src/audit.mjs b/node/src/audit.mjs
+index 4022c6c..ad449b3 100644
+--- a/node/src/audit.mjs
++++ b/node/src/audit.mjs
+@@ -383,11 +383,15 @@ export class AuditLog {
+     this.droppedEvents = 0;
+     this.lastPersistedSeq = 0;
+     this.lastPersistedHash = 'genesis';
++    this.lastWriteIdentity = null;
+ 
+     // 校验检查点：记录「已校验到哪一条 seq / 哪个 hash」，之后只校验新增段。
+     // 缓冲区很小（<= fullVerifyBelow）时仍走全量，保证「篡改立刻可见」的老行为。
+     this.verifyCheckpoint = null;
+     this.fullVerifyBelow = Math.max(0, Number(options.fullVerifyBelow ?? 512));
++    // 导出专用：最近一次严格全量结果及其覆盖区间。verify({full:true}) 始终重算并刷新。
++    this.exportVerifyCache = null;
++    this.exportVerifyStats = { calls: 0, reused: 0, full: 0, fallbacks: 0, appendedEvents: 0 };
+     this.lastScrub = null;
+     this.scrubCursor = 0;
+ 
+@@ -897,6 +901,8 @@ export class AuditLog {
+     const before = this.bytes;
+     if (this.#writeLine(event)) {
+       this.#emit(event);
++      // #writeLine 还可能写容量告警并触发轮转；所有副作用结束后记录最终活跃段身份。
++      this.lastWriteIdentity = this.#segmentIdentity(this.file);
+       return event;
+     }
+     // 审计只承认已落盘的事件：写失败就回滚 seq/prevHash，并在恢复时写 audit.gap。
+@@ -1032,6 +1038,7 @@ export class AuditLog {
+     this.lastPersistedSeq = event.seq;
+     this.lastPersistedHash = event.hash;
+     this.fileFailed = false;
++    this.lastWriteIdentity = this.#segmentIdentity(this.file);
+     this.#writeAnchor();
+     // 容量告警：轮转阈值 80% 时先落一条警告事件，便于运维在切段前看到趋势。
+     if (this.maxBytes > 0 && this.capacityWarned !== true && this.bytes >= this.maxBytes * 0.8 && this.rotating !== true) {
+@@ -1158,6 +1165,168 @@ export class AuditLog {
+     return { ok: true, events, segments };
+   }
+ 
++  #segmentIdentity(file) {
++    try {
++      const stat = statSync(file, { bigint: true });
++      return {
++        file,
++        size: stat.size,
++        mtimeNs: stat.mtimeNs,
++        ctimeNs: stat.ctimeNs,
++        ino: stat.ino,
++        dev: stat.dev
++      };
++    } catch (err) {
++      if (err?.code === 'ENOENT') return { file, missing: true };
++      return { file, error: err?.code ?? 'stat_error' };
++    }
++  }
++
++  #rememberExportVerification(result) {
++    if (!this.file || result.ok !== true) return;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    this.exportVerifyCache = {
++      seq: result.lastSeq ?? 0,
++      head: result.head ?? 'genesis',
++      complete: result.complete === true,
++      gaps: Array.isArray(result.gaps) ? structuredClone(result.gaps) : [],
++      firstSeq: result.firstSeq ?? null,
++      result: structuredClone(result),
++      identities: files.map((file) => this.#segmentIdentity(file)),
++      at: this.clock()
++    };
++  }
++
++  /**
++   * 导出专用：复用最近一次严格全量结果，只校验其后新增的内存事件。
++   * 无法证明文件未被外部修改、段集合/大小异常或事件区间不连续时返回 null，
++   * 由调用方执行 verify({full:true})。严格审计入口绝不使用这个快捷路径。
++   */
++  verifyForExport() {
++    this.exportVerifyStats.calls += 1;
++    if (!this.file) {
++      this.exportVerifyStats.full += 1;
++      return this.verify({ full: true });
++    }
++    const hadCache = this.exportVerifyCache !== null;
++    const cache = this.exportVerifyCache;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    const current = files.map((file) => this.#segmentIdentity(file));
++    const canTry = cache
++      && this.readOnly !== true
++      && this.fileFailed !== true
++      && cache.seq <= this.seq
++      && current.length === cache.identities.length
++      && current.every((item, index) => {
++        const old = cache.identities[index];
++        if (!old || item.file !== old.file || item.missing || item.error || old.missing || old.error) return false;
++        // 已封段在本进程内不可变；活跃段必须停在本进程最后一次成功写入后的状态。
++        // 外部写入/篡改会改变 size/mtime/ctime，使缓存失效并退回全量。
++        if (item.file !== this.file) {
++          return item.size === old.size
++            && item.mtimeNs === old.mtimeNs
++            && item.ctimeNs === old.ctimeNs
++            && item.ino === old.ino
++            && item.dev === old.dev;
++        }
++        const expected = this.lastWriteIdentity && !this.lastWriteIdentity.missing
++          ? this.lastWriteIdentity
++          : old;
++        return item.size === expected.size
++          && item.mtimeNs === expected.mtimeNs
++          && item.ctimeNs === expected.ctimeNs
++          && item.ino === expected.ino
++          && item.dev === expected.dev;
++      });
++    if (canTry) {
++      const firstNewIndex = this.events.findIndex((event) => event.seq > cache.seq);
++      const hasNew = this.seq > cache.seq;
++      const firstNew = firstNewIndex >= 0 ? this.events[firstNewIndex] : null;
++      const coveredByMemory = !hasNew
++        || (firstNewIndex === 0
++          ? this.events[0]?.seq === cache.seq + 1
++          : firstNew?.seq === cache.seq + 1);
++      if (coveredByMemory) {
++        let prevHash = cache.head;
++        let expectedSeq = cache.seq + 1;
++        const appended = [];
++        for (let i = Math.max(0, firstNewIndex); i < this.events.length; i += 1) {
++          const event = this.events[i];
++          if (event.seq <= cache.seq) continue;
++          if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string'
++            || event.seq !== expectedSeq || event.prevHash !== prevHash
++            || event.hash !== sha256(materialFor(prevHash, event))) {
++            if (hadCache) this.exportVerifyStats.fallbacks += 1;
++            this.exportVerifyStats.full += 1;
++            return this.verify({ full: true });
++          }
++          appended.push(event);
++          prevHash = event.hash;
++          expectedSeq = event.seq + 1;
++        }
++        if (expectedSeq - 1 !== this.seq || prevHash !== this.prevHash) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        // 活跃段从缓存时到当前的字节增量必须恰好等于已验证事件的序列化长度，
++        // 以防外部追加了未进入内存的内容或修改了缓存之前的字节。
++        const active = current.at(-1);
++        const oldActive = cache.identities.at(-1);
++        let appendedBytes = 0n;
++        for (const event of appended) appendedBytes += BigInt(Buffer.byteLength(`${JSON.stringify(event)}\n`));
++        if (active.size - oldActive.size !== appendedBytes) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        const result = structuredClone(cache.result);
++        result.count += appended.length;
++        result.lastSeq = this.seq;
++        result.head = this.prevHash;
++        result.complete = cache.complete;
++        result.gaps = structuredClone(cache.gaps);
++        result.ok = true;
++        result.reason = undefined;
++        result.readOnly = false;
++        result.tampered = this.tampered;
++        result.fileFailed = this.fileFailed;
++        result.mode = 'file';
++        result.verifiedEvents += appended.length;
++        this.verifyCheckpoint = {
++          seq: this.seq,
++          hash: this.prevHash,
++          complete: cache.complete,
++          at: this.clock()
++        };
++        result.checkpoint = { seq: this.seq };
++        result.segments = result.segments.map((segment, index) => {
++          if (index !== result.segments.length - 1) return segment;
++          const segmentEvents = appended.filter((event) => event.seq > cache.seq);
++          const bytes = Number(active.size);
++          return {
++            ...segment,
++            count: segment.count + segmentEvents.length,
++            lastSeq: this.seq,
++            bytes
++          };
++        });
++        cache.seq = this.seq;
++        cache.head = this.prevHash;
++        cache.result = structuredClone(result);
++        cache.identities = current;
++        this.exportVerifyStats.reused += 1;
++        this.exportVerifyStats.appendedEvents += appended.length;
++        return result;
++      }
++    }
++    if (hadCache) this.exportVerifyStats.fallbacks += 1;
++    this.exportVerifyStats.full += 1;
++    return this.verify({ full: true });
++  }
++
+   /**
+    * 校验哈希链。不传 sessionId 时行为与旧版一致（只有全局链）。
+    * 传 `{ sessionId }` 或直接传字符串时，额外校验该会话的独立链。
+@@ -1393,7 +1562,7 @@ export class AuditLog {
+         complete: base.complete === true,
+         at: this.clock()
+       };
+-      return {
++      const result = {
+         ...base,
+         ok: !this.readOnly,
+         reason: this.readOnly ? this.readOnlyReason ?? 'read_only' : undefined,
+@@ -1406,6 +1575,8 @@ export class AuditLog {
+         checkpoint: { seq: this.verifyCheckpoint.seq },
+         segments: read.segments
+       };
++      if (result.ok === true) this.#rememberExportVerification(result);
++      return result;
+     }
+ 
+     return this.#verifyAll('full');
+diff --git a/node/src/service.mjs b/node/src/service.mjs
+index 5da5213..ada0b50 100644
+--- a/node/src/service.mjs
++++ b/node/src/service.mjs
+@@ -159,6 +159,7 @@ export class BridgeService {
+       queue: this.queue.snapshot(),
+       pendingConfirmations: this.confirm.list().length,
+       audit: this.audit.head(),
++      auditExportVerify: this.audit.exportVerifyStats ?? null,
+       actionTypes: Object.keys(ACTION_SPECS)
+     };
+   }

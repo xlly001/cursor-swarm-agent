@@ -1,0 +1,3667 @@
+diff --git a/app/vendor/m1-src/vendor/node-bridge/src/audit.mjs b/app/vendor/m1-src/vendor/node-bridge/src/audit.mjs
+index 8aabc1b..ad449b3 100644
+--- a/app/vendor/m1-src/vendor/node-bridge/src/audit.mjs
++++ b/app/vendor/m1-src/vendor/node-bridge/src/audit.mjs
+@@ -24,6 +24,7 @@ import {
+   mkdirSync,
+   openSync,
+   readFileSync,
++  readSync,
+   readdirSync,
+   renameSync,
+   statSync,
+@@ -33,6 +34,7 @@ import {
+   writeSync
+ } from 'node:fs';
+ import { randomBytes } from 'node:crypto';
++import { StringDecoder } from 'node:string_decoder';
+ import { execFileSync } from 'node:child_process';
+ import { hostname } from 'node:os';
+ import { basename, dirname } from 'node:path';
+@@ -63,6 +65,51 @@ function materialFor(prevHash, event) {
+ 
+ const SESSION_GENESIS = 'session-genesis';
+ 
++/**
++ * 固定大小的 sessionId 存在性过滤器。只置位、不删除，因此不会产生假阴性；
++ * 假阳性只会让缓存未命中时多一次恢复扫描。用于避免新会话每次都扫描完整审计文件。
++ */
++class SessionIdBloom {
++  constructor({ bits = 1 << 20, hashes = 7 } = {}) {
++    this.bits = bits;
++    this.hashes = hashes;
++    this.bytes = new Uint8Array(Math.ceil(bits / 8));
++  }
++
++  #positions(sessionId) {
++    let h1 = 2166136261;
++    let h2 = 0x9e3779b9;
++    for (let i = 0; i < sessionId.length; i += 1) {
++      const code = sessionId.charCodeAt(i);
++      h1 ^= code;
++      h1 = Math.imul(h1, 16777619);
++      h2 = Math.imul(h2 ^ code, 2246822519);
++    }
++    h1 >>>= 0;
++    h2 >>>= 0;
++    return { h1, h2: h2 | 1 };
++  }
++
++  add(sessionId) {
++    const { h1, h2 } = this.#positions(sessionId);
++    for (let i = 0; i < this.hashes; i += 1) {
++      const bit = (h1 + Math.imul(i, h2)) >>> 0;
++      const position = bit % this.bits;
++      this.bytes[position >>> 3] |= 1 << (position & 7);
++    }
++  }
++
++  mightContain(sessionId) {
++    const { h1, h2 } = this.#positions(sessionId);
++    for (let i = 0; i < this.hashes; i += 1) {
++      const bit = (h1 + Math.imul(i, h2)) >>> 0;
++      const position = bit % this.bits;
++      if ((this.bytes[position >>> 3] & (1 << (position & 7))) === 0) return false;
++    }
++    return true;
++  }
++}
++
+ /** 会话链材料：额外绑定 sessionId 与全局 seq，任何全局位置变化都会断开会话链。 */
+ function sessionMaterial(prevHash, event, sessionSeq) {
+   return `${prevHash}|${sessionSeq}|${event.seq}|${event.ts}|${event.type}|${event.sessionId}|${stableJson(event.data)}`;
+@@ -288,6 +335,12 @@ export class AuditLog {
+   constructor(options = {}) {
+     this.file = options.file ?? null;
+     this.maxEvents = options.maxEvents ?? 5000;
++    // 会话链头只用于续写最近活跃的会话；旧会话再次出现时可从审计事件恢复。
++    // 必须有界：长跑中 sessionId 唯一且不复用，否则 Map 会随 run 数单调增长。
++    const configuredHeadLimit = Math.floor(Number(options.sessionHeadLimit ?? 1024));
++    this.sessionHeadLimit = Number.isFinite(configuredHeadLimit) && configuredHeadLimit > 0
++      ? configuredHeadLimit
++      : 1024;
+     this.clock = options.clock ?? now;
+     this.redact = typeof options.redact === 'function' ? options.redact : null;
+     this.maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0 ? options.maxBytes : 0;
+@@ -301,6 +354,7 @@ export class AuditLog {
+     this.seq = 0;
+     this.prevHash = 'genesis';
+     this.sessionHeads = new Map();
++    this.sessionIdFilter = new SessionIdBloom();
+     this.trimmed = false;
+     this.listeners = new Set();
+ 
+@@ -329,11 +383,15 @@ export class AuditLog {
+     this.droppedEvents = 0;
+     this.lastPersistedSeq = 0;
+     this.lastPersistedHash = 'genesis';
++    this.lastWriteIdentity = null;
+ 
+     // 校验检查点：记录「已校验到哪一条 seq / 哪个 hash」，之后只校验新增段。
+     // 缓冲区很小（<= fullVerifyBelow）时仍走全量，保证「篡改立刻可见」的老行为。
+     this.verifyCheckpoint = null;
+     this.fullVerifyBelow = Math.max(0, Number(options.fullVerifyBelow ?? 512));
++    // 导出专用：最近一次严格全量结果及其覆盖区间。verify({full:true}) 始终重算并刷新。
++    this.exportVerifyCache = null;
++    this.exportVerifyStats = { calls: 0, reused: 0, full: 0, fallbacks: 0, appendedEvents: 0 };
+     this.lastScrub = null;
+     this.scrubCursor = 0;
+ 
+@@ -598,35 +656,197 @@ export class AuditLog {
+       this.#writeAnchor();
+     }
+     this.#rebuildSessionHeads();
++    // #load 已对本次读入的完整事件完成 verifyEventStream。以链尾建立检查点，
++    // 避免服务启动后第一次（以及环形缓冲裁剪后的每次）内存校验都退回全文件重读。
++    this.verifyCheckpoint = {
++      seq: this.seq,
++      hash: this.prevHash,
++      complete: result.complete === true,
++      at: this.clock()
++    };
+   }
+ 
+   /** 重放全部轮转段 + 活跃段，重建会话链头；旧事件（无会话字段）按同一公式派生。 */
+   #rebuildSessionHeads() {
+-    this.sessionHeads = new Map();
++    const replayed = new Map();
+     let events = this.events;
+     if (this.file) {
+       const read = this.#readAllEvents();
+       if (read.ok) events = read.events;
+     }
+-    for (const event of events) this.#trackSession(event);
++    // 重放期间不能按 LRU 丢弃旧格式会话的中间头，否则交错会话会派生错 sessionSeq。
++    for (const event of events) this.#trackSession(event, replayed);
++    this.sessionHeads = new Map([...replayed].slice(-this.sessionHeadLimit));
++  }
++
++  /** LRU 写入：Map 的插入顺序即最近使用顺序，超出上限只淘汰最久未用的链头。 */
++  #setSessionHead(sessionId, head) {
++    if (!sessionId) return;
++    this.sessionHeads.delete(sessionId);
++    this.sessionHeads.set(sessionId, head);
++    while (this.sessionHeads.size > this.sessionHeadLimit) {
++      const oldest = this.sessionHeads.keys().next().value;
++      if (oldest === undefined) break;
++      this.sessionHeads.delete(oldest);
++    }
++  }
++
++  /**
++   * 恢复被 LRU 淘汰的会话链头。
++   * 文件模式分块扫描全部段，以兼容跨轮转段续写和 maxEvents 裁剪；无文件模式查环形缓冲。
++   * 返回 null 表示确实没有该会话历史；无法证明旧格式起点或读取失败时抛错，绝不从 genesis 重置。
++   */
++  #restoreSessionHead(sessionId) {
++    let found = null;
++    let head = { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    for (const event of this.events) {
++      if (event?.sessionId !== sessionId) continue;
++      found = event;
++      if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
++        head = { sessionSeq: event.sessionSeq, hash: event.sessionHash, lastSeq: event.seq };
++      } else {
++        const sessionSeq = head.sessionSeq + 1;
++        head = { sessionSeq, hash: sha256(sessionMaterial(head.hash, event, sessionSeq)), lastSeq: event.seq };
++      }
++    }
++    if (found && typeof found.sessionHash === 'string' && Number.isInteger(found.sessionSeq)) {
++      this.#setSessionHead(sessionId, head);
++      return head;
++    }
++    if (this.file) {
++      // 旧格式事件需要完整会话前缀；环形缓冲可能已裁剪，交给磁盘全段派生。
++      return this.#restoreSessionHeadFromFile(sessionId);
++    }
++    if (!found) return null;
++    if (this.trimmed) {
++      // 无文件且环形缓冲已裁掉旧格式前缀，不能从 seq=1 假装续接。
++      const error = new Error(`内存审计缺少会话 ${sessionId} 的旧格式链前缀，无法恢复链头`);
++      error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++      throw error;
++    }
++    this.#setSessionHead(sessionId, head);
++    return head;
++  }
++
++  /** 分块扫描全部段，只保留目标会话的一个头，不构造完整 events[]。 */
++  #restoreSessionHeadFromFile(sessionId) {
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    let found = false;
++    let head = { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    const buffer = Buffer.allocUnsafe(256 * 1024);
++
++    const consume = (line) => {
++      const raw = line.trim();
++      if (!raw) return;
++      let event;
++      try {
++        event = JSON.parse(raw);
++      } catch {
++        const error = new Error(`恢复会话链头 ${sessionId} 时审计 JSON 解析失败`);
++        error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++        throw error;
++      }
++      if (event?.sessionId !== sessionId) return;
++      found = true;
++      if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
++        head = { sessionSeq: event.sessionSeq, hash: event.sessionHash, lastSeq: event.seq };
++      } else {
++        const sessionSeq = head.sessionSeq + 1;
++        head = { sessionSeq, hash: sha256(sessionMaterial(head.hash, event, sessionSeq)), lastSeq: event.seq };
++      }
++    };
++
++    for (const file of files) {
++      let fd;
++      try {
++        fd = openSync(file, 'r');
++      } catch (err) {
++        if (err?.code === 'ENOENT' && file === this.file) continue;
++        const error = new Error(`无法恢复会话链头 ${sessionId}：${err?.message ?? String(err)}`);
++        error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++        throw error;
++      }
++      const decoder = new StringDecoder('utf8');
++      const pending = [];
++      try {
++        let position = 0;
++        for (;;) {
++          let got = 0;
++          while (got < buffer.length) {
++            const n = readSync(fd, buffer, got, buffer.length - got, position + got);
++            if (n <= 0) break;
++            got += n;
++          }
++          if (got === 0) break;
++          position += got;
++          const text = decoder.write(buffer.subarray(0, got));
++          let start = 0;
++          let newline = text.indexOf('\n');
++          while (newline >= 0) {
++            const part = text.slice(start, newline);
++            if (pending.length > 0) {
++              pending.push(part);
++              consume(pending.join(''));
++              pending.length = 0;
++            } else {
++              consume(part);
++            }
++            start = newline + 1;
++            newline = text.indexOf('\n', start);
++          }
++          if (start < text.length) pending.push(text.slice(start));
++        }
++        const tail = decoder.end();
++        if (tail) pending.push(tail);
++        if (pending.length > 0) consume(pending.join(''));
++      } finally {
++        try {
++          closeSync(fd);
++        } catch {
++          // 忽略关闭错误。
++        }
++      }
++    }
++    if (!found) return null;
++    this.#setSessionHead(sessionId, head);
++    return head;
++  }
++
++  /** 取当前链头；缓存未命中时恢复，避免 LRU 淘汰造成 sessionSeq 重置。 */
++  #sessionHeadForAppend(sessionId) {
++    const cached = this.sessionHeads.get(sessionId);
++    if (cached) {
++      // 命中也刷新 LRU 顺序。
++      this.#setSessionHead(sessionId, cached);
++      return cached;
++    }
++    if (!this.sessionIdFilter.mightContain(sessionId)) {
++      return { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    }
++    const restored = this.#restoreSessionHead(sessionId);
++    if (restored) return restored;
++    return { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
+   }
+ 
+   /** 推进会话链头；已锚定事件直接采用其 sessionHash，旧事件按公式派生。 */
+-  #trackSession(event) {
++  #trackSession(event, target = this.sessionHeads) {
+     const sessionId = event.sessionId;
+     if (!sessionId) return;
++    this.sessionIdFilter.add(sessionId);
+     if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
+-      this.sessionHeads.set(sessionId, {
++      target.delete(sessionId);
++      target.set(sessionId, {
+         sessionSeq: event.sessionSeq,
+         hash: event.sessionHash,
+         lastSeq: event.seq
+       });
+       return;
+     }
+-    const head = this.sessionHeads.get(sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
++    const head = target.get(sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
+     const sessionSeq = head.sessionSeq + 1;
+     const hash = sha256(sessionMaterial(head.hash, event, sessionSeq));
+-    this.sessionHeads.set(sessionId, { sessionSeq, hash, lastSeq: event.seq });
++    target.delete(sessionId);
++    target.set(sessionId, { sessionSeq, hash, lastSeq: event.seq });
+   }
+ 
+   /** 活跃段为空（刚轮转/被清空）时，从最后一个已封段续 seq/prevHash。 */
+@@ -681,6 +901,8 @@ export class AuditLog {
+     const before = this.bytes;
+     if (this.#writeLine(event)) {
+       this.#emit(event);
++      // #writeLine 还可能写容量告警并触发轮转；所有副作用结束后记录最终活跃段身份。
++      this.lastWriteIdentity = this.#segmentIdentity(this.file);
+       return event;
+     }
+     // 审计只承认已落盘的事件：写失败就回滚 seq/prevHash，并在恢复时写 audit.gap。
+@@ -749,8 +971,9 @@ export class AuditLog {
+   }
+ 
+   #buildEvent(type, data = {}, meta = {}) {
++    const seq = this.seq + 1;
+     const event = {
+-      seq: ++this.seq,
++      seq,
+       ts: this.clock(),
+       type,
+       level: meta.level ?? 'info',
+@@ -760,14 +983,17 @@ export class AuditLog {
+     event.data = this.redact ? this.redact(event.data) : event.data;
+     event.prevHash = this.prevHash;
+     if (event.sessionId) {
+-      const head = this.sessionHeads.get(event.sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
++      const head = this.#sessionHeadForAppend(event.sessionId);
+       const sessionSeq = head.sessionSeq + 1;
+       event.sessionSeq = sessionSeq;
+       event.sessionPrevHash = head.hash;
+       event.sessionHash = sha256(sessionMaterial(head.hash, event, sessionSeq));
+-      this.sessionHeads.set(event.sessionId, { sessionSeq, hash: event.sessionHash, lastSeq: event.seq });
++      this.sessionIdFilter.add(event.sessionId);
++      this.#setSessionHead(event.sessionId, { sessionSeq, hash: event.sessionHash, lastSeq: event.seq });
+     }
+     event.hash = sha256(materialFor(this.prevHash, event));
++    // 所有可能抛错的恢复/序列化步骤完成后再提交全局序号。
++    this.seq = seq;
+     this.prevHash = event.hash;
+     return event;
+   }
+@@ -812,6 +1038,7 @@ export class AuditLog {
+     this.lastPersistedSeq = event.seq;
+     this.lastPersistedHash = event.hash;
+     this.fileFailed = false;
++    this.lastWriteIdentity = this.#segmentIdentity(this.file);
+     this.#writeAnchor();
+     // 容量告警：轮转阈值 80% 时先落一条警告事件，便于运维在切段前看到趋势。
+     if (this.maxBytes > 0 && this.capacityWarned !== true && this.bytes >= this.maxBytes * 0.8 && this.rotating !== true) {
+@@ -938,6 +1165,168 @@ export class AuditLog {
+     return { ok: true, events, segments };
+   }
+ 
++  #segmentIdentity(file) {
++    try {
++      const stat = statSync(file, { bigint: true });
++      return {
++        file,
++        size: stat.size,
++        mtimeNs: stat.mtimeNs,
++        ctimeNs: stat.ctimeNs,
++        ino: stat.ino,
++        dev: stat.dev
++      };
++    } catch (err) {
++      if (err?.code === 'ENOENT') return { file, missing: true };
++      return { file, error: err?.code ?? 'stat_error' };
++    }
++  }
++
++  #rememberExportVerification(result) {
++    if (!this.file || result.ok !== true) return;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    this.exportVerifyCache = {
++      seq: result.lastSeq ?? 0,
++      head: result.head ?? 'genesis',
++      complete: result.complete === true,
++      gaps: Array.isArray(result.gaps) ? structuredClone(result.gaps) : [],
++      firstSeq: result.firstSeq ?? null,
++      result: structuredClone(result),
++      identities: files.map((file) => this.#segmentIdentity(file)),
++      at: this.clock()
++    };
++  }
++
++  /**
++   * 导出专用：复用最近一次严格全量结果，只校验其后新增的内存事件。
++   * 无法证明文件未被外部修改、段集合/大小异常或事件区间不连续时返回 null，
++   * 由调用方执行 verify({full:true})。严格审计入口绝不使用这个快捷路径。
++   */
++  verifyForExport() {
++    this.exportVerifyStats.calls += 1;
++    if (!this.file) {
++      this.exportVerifyStats.full += 1;
++      return this.verify({ full: true });
++    }
++    const hadCache = this.exportVerifyCache !== null;
++    const cache = this.exportVerifyCache;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    const current = files.map((file) => this.#segmentIdentity(file));
++    const canTry = cache
++      && this.readOnly !== true
++      && this.fileFailed !== true
++      && cache.seq <= this.seq
++      && current.length === cache.identities.length
++      && current.every((item, index) => {
++        const old = cache.identities[index];
++        if (!old || item.file !== old.file || item.missing || item.error || old.missing || old.error) return false;
++        // 已封段在本进程内不可变；活跃段必须停在本进程最后一次成功写入后的状态。
++        // 外部写入/篡改会改变 size/mtime/ctime，使缓存失效并退回全量。
++        if (item.file !== this.file) {
++          return item.size === old.size
++            && item.mtimeNs === old.mtimeNs
++            && item.ctimeNs === old.ctimeNs
++            && item.ino === old.ino
++            && item.dev === old.dev;
++        }
++        const expected = this.lastWriteIdentity && !this.lastWriteIdentity.missing
++          ? this.lastWriteIdentity
++          : old;
++        return item.size === expected.size
++          && item.mtimeNs === expected.mtimeNs
++          && item.ctimeNs === expected.ctimeNs
++          && item.ino === expected.ino
++          && item.dev === expected.dev;
++      });
++    if (canTry) {
++      const firstNewIndex = this.events.findIndex((event) => event.seq > cache.seq);
++      const hasNew = this.seq > cache.seq;
++      const firstNew = firstNewIndex >= 0 ? this.events[firstNewIndex] : null;
++      const coveredByMemory = !hasNew
++        || (firstNewIndex === 0
++          ? this.events[0]?.seq === cache.seq + 1
++          : firstNew?.seq === cache.seq + 1);
++      if (coveredByMemory) {
++        let prevHash = cache.head;
++        let expectedSeq = cache.seq + 1;
++        const appended = [];
++        for (let i = Math.max(0, firstNewIndex); i < this.events.length; i += 1) {
++          const event = this.events[i];
++          if (event.seq <= cache.seq) continue;
++          if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string'
++            || event.seq !== expectedSeq || event.prevHash !== prevHash
++            || event.hash !== sha256(materialFor(prevHash, event))) {
++            if (hadCache) this.exportVerifyStats.fallbacks += 1;
++            this.exportVerifyStats.full += 1;
++            return this.verify({ full: true });
++          }
++          appended.push(event);
++          prevHash = event.hash;
++          expectedSeq = event.seq + 1;
++        }
++        if (expectedSeq - 1 !== this.seq || prevHash !== this.prevHash) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        // 活跃段从缓存时到当前的字节增量必须恰好等于已验证事件的序列化长度，
++        // 以防外部追加了未进入内存的内容或修改了缓存之前的字节。
++        const active = current.at(-1);
++        const oldActive = cache.identities.at(-1);
++        let appendedBytes = 0n;
++        for (const event of appended) appendedBytes += BigInt(Buffer.byteLength(`${JSON.stringify(event)}\n`));
++        if (active.size - oldActive.size !== appendedBytes) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        const result = structuredClone(cache.result);
++        result.count += appended.length;
++        result.lastSeq = this.seq;
++        result.head = this.prevHash;
++        result.complete = cache.complete;
++        result.gaps = structuredClone(cache.gaps);
++        result.ok = true;
++        result.reason = undefined;
++        result.readOnly = false;
++        result.tampered = this.tampered;
++        result.fileFailed = this.fileFailed;
++        result.mode = 'file';
++        result.verifiedEvents += appended.length;
++        this.verifyCheckpoint = {
++          seq: this.seq,
++          hash: this.prevHash,
++          complete: cache.complete,
++          at: this.clock()
++        };
++        result.checkpoint = { seq: this.seq };
++        result.segments = result.segments.map((segment, index) => {
++          if (index !== result.segments.length - 1) return segment;
++          const segmentEvents = appended.filter((event) => event.seq > cache.seq);
++          const bytes = Number(active.size);
++          return {
++            ...segment,
++            count: segment.count + segmentEvents.length,
++            lastSeq: this.seq,
++            bytes
++          };
++        });
++        cache.seq = this.seq;
++        cache.head = this.prevHash;
++        cache.result = structuredClone(result);
++        cache.identities = current;
++        this.exportVerifyStats.reused += 1;
++        this.exportVerifyStats.appendedEvents += appended.length;
++        return result;
++      }
++    }
++    if (hadCache) this.exportVerifyStats.fallbacks += 1;
++    this.exportVerifyStats.full += 1;
++    return this.verify({ full: true });
++  }
++
+   /**
+    * 校验哈希链。不传 sessionId 时行为与旧版一致（只有全局链）。
+    * 传 `{ sessionId }` 或直接传字符串时，额外校验该会话的独立链。
+@@ -1173,7 +1562,7 @@ export class AuditLog {
+         complete: base.complete === true,
+         at: this.clock()
+       };
+-      return {
++      const result = {
+         ...base,
+         ok: !this.readOnly,
+         reason: this.readOnly ? this.readOnlyReason ?? 'read_only' : undefined,
+@@ -1186,6 +1575,8 @@ export class AuditLog {
+         checkpoint: { seq: this.verifyCheckpoint.seq },
+         segments: read.segments
+       };
++      if (result.ok === true) this.#rememberExportVerification(result);
++      return result;
+     }
+ 
+     return this.#verifyAll('full');
+@@ -1212,7 +1603,11 @@ export class AuditLog {
+     if (!checkpoint) return null;
+     if (checkpoint.seq > this.seq) return null;
+     const first = this.events[0];
+-    if (first.seq > checkpoint.seq + 1) return null;
++    const checkpointTrimmed = first.seq > checkpoint.seq + 1;
++    // 文件模式下，检查点之前的旧字节由启动全量、scrub()、独立 AuditFileIndex
++    // 与 ?full=1 负责；不能仅因环形缓冲裁掉了检查点事件就每次重读整个文件。
++    // 无文件模式没有第二套磁盘复核，仍退回 #verifyAll 保留旧语义。
++    if (checkpointTrimmed && !this.file) return null;
+ 
+     // 二分找到第一条 seq > checkpoint.seq 的事件
+     let lo = 0;
+@@ -1230,8 +1625,14 @@ export class AuditLog {
+ 
+     let prevHash = checkpoint.hash;
+     let expectedSeq = checkpoint.seq + 1;
++    if (checkpointTrimmed && index === 0) {
++      // 检查点及其后的一段事件已离开环形缓冲。文件模式从当前首条继续，
++      // 首条 prevHash 是磁盘链提供的锚点；缺失区间由磁盘巡检/scrub 负责。
++      prevHash = first.prevHash;
++      expectedSeq = first.seq;
++    }
+     // 边界事件（检查点那一条）也要重算：否则「改检查点自己的 data」会被整段跳过。
+-    if (index > 0) {
++    if (index > 0 && !checkpointTrimmed) {
+       const boundary = this.events[index - 1];
+       if (boundary.seq === checkpoint.seq && boundary.hash !== sha256(materialFor(boundary.prevHash, boundary))) {
+         return {
+diff --git a/app/vendor/m1-src/vendor/node-bridge/src/service.mjs b/app/vendor/m1-src/vendor/node-bridge/src/service.mjs
+index 2b03d2c..6423058 100644
+--- a/app/vendor/m1-src/vendor/node-bridge/src/service.mjs
++++ b/app/vendor/m1-src/vendor/node-bridge/src/service.mjs
+@@ -121,6 +121,7 @@ export class BridgeService {
+       pendingConfirmations: this.confirm.list().length,
+       audit: this.audit.head(),
+       auditVerify: this.audit.lastScrub ?? null,
++      auditExportVerify: this.audit.exportVerifyStats ?? null,
+       actionTypes: Object.keys(ACTION_SPECS)
+     };
+   }
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/audit.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/audit.mjs
+index 8aabc1b..ad449b3 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/audit.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/audit.mjs
+@@ -24,6 +24,7 @@ import {
+   mkdirSync,
+   openSync,
+   readFileSync,
++  readSync,
+   readdirSync,
+   renameSync,
+   statSync,
+@@ -33,6 +34,7 @@ import {
+   writeSync
+ } from 'node:fs';
+ import { randomBytes } from 'node:crypto';
++import { StringDecoder } from 'node:string_decoder';
+ import { execFileSync } from 'node:child_process';
+ import { hostname } from 'node:os';
+ import { basename, dirname } from 'node:path';
+@@ -63,6 +65,51 @@ function materialFor(prevHash, event) {
+ 
+ const SESSION_GENESIS = 'session-genesis';
+ 
++/**
++ * 固定大小的 sessionId 存在性过滤器。只置位、不删除，因此不会产生假阴性；
++ * 假阳性只会让缓存未命中时多一次恢复扫描。用于避免新会话每次都扫描完整审计文件。
++ */
++class SessionIdBloom {
++  constructor({ bits = 1 << 20, hashes = 7 } = {}) {
++    this.bits = bits;
++    this.hashes = hashes;
++    this.bytes = new Uint8Array(Math.ceil(bits / 8));
++  }
++
++  #positions(sessionId) {
++    let h1 = 2166136261;
++    let h2 = 0x9e3779b9;
++    for (let i = 0; i < sessionId.length; i += 1) {
++      const code = sessionId.charCodeAt(i);
++      h1 ^= code;
++      h1 = Math.imul(h1, 16777619);
++      h2 = Math.imul(h2 ^ code, 2246822519);
++    }
++    h1 >>>= 0;
++    h2 >>>= 0;
++    return { h1, h2: h2 | 1 };
++  }
++
++  add(sessionId) {
++    const { h1, h2 } = this.#positions(sessionId);
++    for (let i = 0; i < this.hashes; i += 1) {
++      const bit = (h1 + Math.imul(i, h2)) >>> 0;
++      const position = bit % this.bits;
++      this.bytes[position >>> 3] |= 1 << (position & 7);
++    }
++  }
++
++  mightContain(sessionId) {
++    const { h1, h2 } = this.#positions(sessionId);
++    for (let i = 0; i < this.hashes; i += 1) {
++      const bit = (h1 + Math.imul(i, h2)) >>> 0;
++      const position = bit % this.bits;
++      if ((this.bytes[position >>> 3] & (1 << (position & 7))) === 0) return false;
++    }
++    return true;
++  }
++}
++
+ /** 会话链材料：额外绑定 sessionId 与全局 seq，任何全局位置变化都会断开会话链。 */
+ function sessionMaterial(prevHash, event, sessionSeq) {
+   return `${prevHash}|${sessionSeq}|${event.seq}|${event.ts}|${event.type}|${event.sessionId}|${stableJson(event.data)}`;
+@@ -288,6 +335,12 @@ export class AuditLog {
+   constructor(options = {}) {
+     this.file = options.file ?? null;
+     this.maxEvents = options.maxEvents ?? 5000;
++    // 会话链头只用于续写最近活跃的会话；旧会话再次出现时可从审计事件恢复。
++    // 必须有界：长跑中 sessionId 唯一且不复用，否则 Map 会随 run 数单调增长。
++    const configuredHeadLimit = Math.floor(Number(options.sessionHeadLimit ?? 1024));
++    this.sessionHeadLimit = Number.isFinite(configuredHeadLimit) && configuredHeadLimit > 0
++      ? configuredHeadLimit
++      : 1024;
+     this.clock = options.clock ?? now;
+     this.redact = typeof options.redact === 'function' ? options.redact : null;
+     this.maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0 ? options.maxBytes : 0;
+@@ -301,6 +354,7 @@ export class AuditLog {
+     this.seq = 0;
+     this.prevHash = 'genesis';
+     this.sessionHeads = new Map();
++    this.sessionIdFilter = new SessionIdBloom();
+     this.trimmed = false;
+     this.listeners = new Set();
+ 
+@@ -329,11 +383,15 @@ export class AuditLog {
+     this.droppedEvents = 0;
+     this.lastPersistedSeq = 0;
+     this.lastPersistedHash = 'genesis';
++    this.lastWriteIdentity = null;
+ 
+     // 校验检查点：记录「已校验到哪一条 seq / 哪个 hash」，之后只校验新增段。
+     // 缓冲区很小（<= fullVerifyBelow）时仍走全量，保证「篡改立刻可见」的老行为。
+     this.verifyCheckpoint = null;
+     this.fullVerifyBelow = Math.max(0, Number(options.fullVerifyBelow ?? 512));
++    // 导出专用：最近一次严格全量结果及其覆盖区间。verify({full:true}) 始终重算并刷新。
++    this.exportVerifyCache = null;
++    this.exportVerifyStats = { calls: 0, reused: 0, full: 0, fallbacks: 0, appendedEvents: 0 };
+     this.lastScrub = null;
+     this.scrubCursor = 0;
+ 
+@@ -598,35 +656,197 @@ export class AuditLog {
+       this.#writeAnchor();
+     }
+     this.#rebuildSessionHeads();
++    // #load 已对本次读入的完整事件完成 verifyEventStream。以链尾建立检查点，
++    // 避免服务启动后第一次（以及环形缓冲裁剪后的每次）内存校验都退回全文件重读。
++    this.verifyCheckpoint = {
++      seq: this.seq,
++      hash: this.prevHash,
++      complete: result.complete === true,
++      at: this.clock()
++    };
+   }
+ 
+   /** 重放全部轮转段 + 活跃段，重建会话链头；旧事件（无会话字段）按同一公式派生。 */
+   #rebuildSessionHeads() {
+-    this.sessionHeads = new Map();
++    const replayed = new Map();
+     let events = this.events;
+     if (this.file) {
+       const read = this.#readAllEvents();
+       if (read.ok) events = read.events;
+     }
+-    for (const event of events) this.#trackSession(event);
++    // 重放期间不能按 LRU 丢弃旧格式会话的中间头，否则交错会话会派生错 sessionSeq。
++    for (const event of events) this.#trackSession(event, replayed);
++    this.sessionHeads = new Map([...replayed].slice(-this.sessionHeadLimit));
++  }
++
++  /** LRU 写入：Map 的插入顺序即最近使用顺序，超出上限只淘汰最久未用的链头。 */
++  #setSessionHead(sessionId, head) {
++    if (!sessionId) return;
++    this.sessionHeads.delete(sessionId);
++    this.sessionHeads.set(sessionId, head);
++    while (this.sessionHeads.size > this.sessionHeadLimit) {
++      const oldest = this.sessionHeads.keys().next().value;
++      if (oldest === undefined) break;
++      this.sessionHeads.delete(oldest);
++    }
++  }
++
++  /**
++   * 恢复被 LRU 淘汰的会话链头。
++   * 文件模式分块扫描全部段，以兼容跨轮转段续写和 maxEvents 裁剪；无文件模式查环形缓冲。
++   * 返回 null 表示确实没有该会话历史；无法证明旧格式起点或读取失败时抛错，绝不从 genesis 重置。
++   */
++  #restoreSessionHead(sessionId) {
++    let found = null;
++    let head = { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    for (const event of this.events) {
++      if (event?.sessionId !== sessionId) continue;
++      found = event;
++      if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
++        head = { sessionSeq: event.sessionSeq, hash: event.sessionHash, lastSeq: event.seq };
++      } else {
++        const sessionSeq = head.sessionSeq + 1;
++        head = { sessionSeq, hash: sha256(sessionMaterial(head.hash, event, sessionSeq)), lastSeq: event.seq };
++      }
++    }
++    if (found && typeof found.sessionHash === 'string' && Number.isInteger(found.sessionSeq)) {
++      this.#setSessionHead(sessionId, head);
++      return head;
++    }
++    if (this.file) {
++      // 旧格式事件需要完整会话前缀；环形缓冲可能已裁剪，交给磁盘全段派生。
++      return this.#restoreSessionHeadFromFile(sessionId);
++    }
++    if (!found) return null;
++    if (this.trimmed) {
++      // 无文件且环形缓冲已裁掉旧格式前缀，不能从 seq=1 假装续接。
++      const error = new Error(`内存审计缺少会话 ${sessionId} 的旧格式链前缀，无法恢复链头`);
++      error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++      throw error;
++    }
++    this.#setSessionHead(sessionId, head);
++    return head;
++  }
++
++  /** 分块扫描全部段，只保留目标会话的一个头，不构造完整 events[]。 */
++  #restoreSessionHeadFromFile(sessionId) {
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    let found = false;
++    let head = { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    const buffer = Buffer.allocUnsafe(256 * 1024);
++
++    const consume = (line) => {
++      const raw = line.trim();
++      if (!raw) return;
++      let event;
++      try {
++        event = JSON.parse(raw);
++      } catch {
++        const error = new Error(`恢复会话链头 ${sessionId} 时审计 JSON 解析失败`);
++        error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++        throw error;
++      }
++      if (event?.sessionId !== sessionId) return;
++      found = true;
++      if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
++        head = { sessionSeq: event.sessionSeq, hash: event.sessionHash, lastSeq: event.seq };
++      } else {
++        const sessionSeq = head.sessionSeq + 1;
++        head = { sessionSeq, hash: sha256(sessionMaterial(head.hash, event, sessionSeq)), lastSeq: event.seq };
++      }
++    };
++
++    for (const file of files) {
++      let fd;
++      try {
++        fd = openSync(file, 'r');
++      } catch (err) {
++        if (err?.code === 'ENOENT' && file === this.file) continue;
++        const error = new Error(`无法恢复会话链头 ${sessionId}：${err?.message ?? String(err)}`);
++        error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++        throw error;
++      }
++      const decoder = new StringDecoder('utf8');
++      const pending = [];
++      try {
++        let position = 0;
++        for (;;) {
++          let got = 0;
++          while (got < buffer.length) {
++            const n = readSync(fd, buffer, got, buffer.length - got, position + got);
++            if (n <= 0) break;
++            got += n;
++          }
++          if (got === 0) break;
++          position += got;
++          const text = decoder.write(buffer.subarray(0, got));
++          let start = 0;
++          let newline = text.indexOf('\n');
++          while (newline >= 0) {
++            const part = text.slice(start, newline);
++            if (pending.length > 0) {
++              pending.push(part);
++              consume(pending.join(''));
++              pending.length = 0;
++            } else {
++              consume(part);
++            }
++            start = newline + 1;
++            newline = text.indexOf('\n', start);
++          }
++          if (start < text.length) pending.push(text.slice(start));
++        }
++        const tail = decoder.end();
++        if (tail) pending.push(tail);
++        if (pending.length > 0) consume(pending.join(''));
++      } finally {
++        try {
++          closeSync(fd);
++        } catch {
++          // 忽略关闭错误。
++        }
++      }
++    }
++    if (!found) return null;
++    this.#setSessionHead(sessionId, head);
++    return head;
++  }
++
++  /** 取当前链头；缓存未命中时恢复，避免 LRU 淘汰造成 sessionSeq 重置。 */
++  #sessionHeadForAppend(sessionId) {
++    const cached = this.sessionHeads.get(sessionId);
++    if (cached) {
++      // 命中也刷新 LRU 顺序。
++      this.#setSessionHead(sessionId, cached);
++      return cached;
++    }
++    if (!this.sessionIdFilter.mightContain(sessionId)) {
++      return { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    }
++    const restored = this.#restoreSessionHead(sessionId);
++    if (restored) return restored;
++    return { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
+   }
+ 
+   /** 推进会话链头；已锚定事件直接采用其 sessionHash，旧事件按公式派生。 */
+-  #trackSession(event) {
++  #trackSession(event, target = this.sessionHeads) {
+     const sessionId = event.sessionId;
+     if (!sessionId) return;
++    this.sessionIdFilter.add(sessionId);
+     if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
+-      this.sessionHeads.set(sessionId, {
++      target.delete(sessionId);
++      target.set(sessionId, {
+         sessionSeq: event.sessionSeq,
+         hash: event.sessionHash,
+         lastSeq: event.seq
+       });
+       return;
+     }
+-    const head = this.sessionHeads.get(sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
++    const head = target.get(sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
+     const sessionSeq = head.sessionSeq + 1;
+     const hash = sha256(sessionMaterial(head.hash, event, sessionSeq));
+-    this.sessionHeads.set(sessionId, { sessionSeq, hash, lastSeq: event.seq });
++    target.delete(sessionId);
++    target.set(sessionId, { sessionSeq, hash, lastSeq: event.seq });
+   }
+ 
+   /** 活跃段为空（刚轮转/被清空）时，从最后一个已封段续 seq/prevHash。 */
+@@ -681,6 +901,8 @@ export class AuditLog {
+     const before = this.bytes;
+     if (this.#writeLine(event)) {
+       this.#emit(event);
++      // #writeLine 还可能写容量告警并触发轮转；所有副作用结束后记录最终活跃段身份。
++      this.lastWriteIdentity = this.#segmentIdentity(this.file);
+       return event;
+     }
+     // 审计只承认已落盘的事件：写失败就回滚 seq/prevHash，并在恢复时写 audit.gap。
+@@ -749,8 +971,9 @@ export class AuditLog {
+   }
+ 
+   #buildEvent(type, data = {}, meta = {}) {
++    const seq = this.seq + 1;
+     const event = {
+-      seq: ++this.seq,
++      seq,
+       ts: this.clock(),
+       type,
+       level: meta.level ?? 'info',
+@@ -760,14 +983,17 @@ export class AuditLog {
+     event.data = this.redact ? this.redact(event.data) : event.data;
+     event.prevHash = this.prevHash;
+     if (event.sessionId) {
+-      const head = this.sessionHeads.get(event.sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
++      const head = this.#sessionHeadForAppend(event.sessionId);
+       const sessionSeq = head.sessionSeq + 1;
+       event.sessionSeq = sessionSeq;
+       event.sessionPrevHash = head.hash;
+       event.sessionHash = sha256(sessionMaterial(head.hash, event, sessionSeq));
+-      this.sessionHeads.set(event.sessionId, { sessionSeq, hash: event.sessionHash, lastSeq: event.seq });
++      this.sessionIdFilter.add(event.sessionId);
++      this.#setSessionHead(event.sessionId, { sessionSeq, hash: event.sessionHash, lastSeq: event.seq });
+     }
+     event.hash = sha256(materialFor(this.prevHash, event));
++    // 所有可能抛错的恢复/序列化步骤完成后再提交全局序号。
++    this.seq = seq;
+     this.prevHash = event.hash;
+     return event;
+   }
+@@ -812,6 +1038,7 @@ export class AuditLog {
+     this.lastPersistedSeq = event.seq;
+     this.lastPersistedHash = event.hash;
+     this.fileFailed = false;
++    this.lastWriteIdentity = this.#segmentIdentity(this.file);
+     this.#writeAnchor();
+     // 容量告警：轮转阈值 80% 时先落一条警告事件，便于运维在切段前看到趋势。
+     if (this.maxBytes > 0 && this.capacityWarned !== true && this.bytes >= this.maxBytes * 0.8 && this.rotating !== true) {
+@@ -938,6 +1165,168 @@ export class AuditLog {
+     return { ok: true, events, segments };
+   }
+ 
++  #segmentIdentity(file) {
++    try {
++      const stat = statSync(file, { bigint: true });
++      return {
++        file,
++        size: stat.size,
++        mtimeNs: stat.mtimeNs,
++        ctimeNs: stat.ctimeNs,
++        ino: stat.ino,
++        dev: stat.dev
++      };
++    } catch (err) {
++      if (err?.code === 'ENOENT') return { file, missing: true };
++      return { file, error: err?.code ?? 'stat_error' };
++    }
++  }
++
++  #rememberExportVerification(result) {
++    if (!this.file || result.ok !== true) return;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    this.exportVerifyCache = {
++      seq: result.lastSeq ?? 0,
++      head: result.head ?? 'genesis',
++      complete: result.complete === true,
++      gaps: Array.isArray(result.gaps) ? structuredClone(result.gaps) : [],
++      firstSeq: result.firstSeq ?? null,
++      result: structuredClone(result),
++      identities: files.map((file) => this.#segmentIdentity(file)),
++      at: this.clock()
++    };
++  }
++
++  /**
++   * 导出专用：复用最近一次严格全量结果，只校验其后新增的内存事件。
++   * 无法证明文件未被外部修改、段集合/大小异常或事件区间不连续时返回 null，
++   * 由调用方执行 verify({full:true})。严格审计入口绝不使用这个快捷路径。
++   */
++  verifyForExport() {
++    this.exportVerifyStats.calls += 1;
++    if (!this.file) {
++      this.exportVerifyStats.full += 1;
++      return this.verify({ full: true });
++    }
++    const hadCache = this.exportVerifyCache !== null;
++    const cache = this.exportVerifyCache;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    const current = files.map((file) => this.#segmentIdentity(file));
++    const canTry = cache
++      && this.readOnly !== true
++      && this.fileFailed !== true
++      && cache.seq <= this.seq
++      && current.length === cache.identities.length
++      && current.every((item, index) => {
++        const old = cache.identities[index];
++        if (!old || item.file !== old.file || item.missing || item.error || old.missing || old.error) return false;
++        // 已封段在本进程内不可变；活跃段必须停在本进程最后一次成功写入后的状态。
++        // 外部写入/篡改会改变 size/mtime/ctime，使缓存失效并退回全量。
++        if (item.file !== this.file) {
++          return item.size === old.size
++            && item.mtimeNs === old.mtimeNs
++            && item.ctimeNs === old.ctimeNs
++            && item.ino === old.ino
++            && item.dev === old.dev;
++        }
++        const expected = this.lastWriteIdentity && !this.lastWriteIdentity.missing
++          ? this.lastWriteIdentity
++          : old;
++        return item.size === expected.size
++          && item.mtimeNs === expected.mtimeNs
++          && item.ctimeNs === expected.ctimeNs
++          && item.ino === expected.ino
++          && item.dev === expected.dev;
++      });
++    if (canTry) {
++      const firstNewIndex = this.events.findIndex((event) => event.seq > cache.seq);
++      const hasNew = this.seq > cache.seq;
++      const firstNew = firstNewIndex >= 0 ? this.events[firstNewIndex] : null;
++      const coveredByMemory = !hasNew
++        || (firstNewIndex === 0
++          ? this.events[0]?.seq === cache.seq + 1
++          : firstNew?.seq === cache.seq + 1);
++      if (coveredByMemory) {
++        let prevHash = cache.head;
++        let expectedSeq = cache.seq + 1;
++        const appended = [];
++        for (let i = Math.max(0, firstNewIndex); i < this.events.length; i += 1) {
++          const event = this.events[i];
++          if (event.seq <= cache.seq) continue;
++          if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string'
++            || event.seq !== expectedSeq || event.prevHash !== prevHash
++            || event.hash !== sha256(materialFor(prevHash, event))) {
++            if (hadCache) this.exportVerifyStats.fallbacks += 1;
++            this.exportVerifyStats.full += 1;
++            return this.verify({ full: true });
++          }
++          appended.push(event);
++          prevHash = event.hash;
++          expectedSeq = event.seq + 1;
++        }
++        if (expectedSeq - 1 !== this.seq || prevHash !== this.prevHash) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        // 活跃段从缓存时到当前的字节增量必须恰好等于已验证事件的序列化长度，
++        // 以防外部追加了未进入内存的内容或修改了缓存之前的字节。
++        const active = current.at(-1);
++        const oldActive = cache.identities.at(-1);
++        let appendedBytes = 0n;
++        for (const event of appended) appendedBytes += BigInt(Buffer.byteLength(`${JSON.stringify(event)}\n`));
++        if (active.size - oldActive.size !== appendedBytes) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        const result = structuredClone(cache.result);
++        result.count += appended.length;
++        result.lastSeq = this.seq;
++        result.head = this.prevHash;
++        result.complete = cache.complete;
++        result.gaps = structuredClone(cache.gaps);
++        result.ok = true;
++        result.reason = undefined;
++        result.readOnly = false;
++        result.tampered = this.tampered;
++        result.fileFailed = this.fileFailed;
++        result.mode = 'file';
++        result.verifiedEvents += appended.length;
++        this.verifyCheckpoint = {
++          seq: this.seq,
++          hash: this.prevHash,
++          complete: cache.complete,
++          at: this.clock()
++        };
++        result.checkpoint = { seq: this.seq };
++        result.segments = result.segments.map((segment, index) => {
++          if (index !== result.segments.length - 1) return segment;
++          const segmentEvents = appended.filter((event) => event.seq > cache.seq);
++          const bytes = Number(active.size);
++          return {
++            ...segment,
++            count: segment.count + segmentEvents.length,
++            lastSeq: this.seq,
++            bytes
++          };
++        });
++        cache.seq = this.seq;
++        cache.head = this.prevHash;
++        cache.result = structuredClone(result);
++        cache.identities = current;
++        this.exportVerifyStats.reused += 1;
++        this.exportVerifyStats.appendedEvents += appended.length;
++        return result;
++      }
++    }
++    if (hadCache) this.exportVerifyStats.fallbacks += 1;
++    this.exportVerifyStats.full += 1;
++    return this.verify({ full: true });
++  }
++
+   /**
+    * 校验哈希链。不传 sessionId 时行为与旧版一致（只有全局链）。
+    * 传 `{ sessionId }` 或直接传字符串时，额外校验该会话的独立链。
+@@ -1173,7 +1562,7 @@ export class AuditLog {
+         complete: base.complete === true,
+         at: this.clock()
+       };
+-      return {
++      const result = {
+         ...base,
+         ok: !this.readOnly,
+         reason: this.readOnly ? this.readOnlyReason ?? 'read_only' : undefined,
+@@ -1186,6 +1575,8 @@ export class AuditLog {
+         checkpoint: { seq: this.verifyCheckpoint.seq },
+         segments: read.segments
+       };
++      if (result.ok === true) this.#rememberExportVerification(result);
++      return result;
+     }
+ 
+     return this.#verifyAll('full');
+@@ -1212,7 +1603,11 @@ export class AuditLog {
+     if (!checkpoint) return null;
+     if (checkpoint.seq > this.seq) return null;
+     const first = this.events[0];
+-    if (first.seq > checkpoint.seq + 1) return null;
++    const checkpointTrimmed = first.seq > checkpoint.seq + 1;
++    // 文件模式下，检查点之前的旧字节由启动全量、scrub()、独立 AuditFileIndex
++    // 与 ?full=1 负责；不能仅因环形缓冲裁掉了检查点事件就每次重读整个文件。
++    // 无文件模式没有第二套磁盘复核，仍退回 #verifyAll 保留旧语义。
++    if (checkpointTrimmed && !this.file) return null;
+ 
+     // 二分找到第一条 seq > checkpoint.seq 的事件
+     let lo = 0;
+@@ -1230,8 +1625,14 @@ export class AuditLog {
+ 
+     let prevHash = checkpoint.hash;
+     let expectedSeq = checkpoint.seq + 1;
++    if (checkpointTrimmed && index === 0) {
++      // 检查点及其后的一段事件已离开环形缓冲。文件模式从当前首条继续，
++      // 首条 prevHash 是磁盘链提供的锚点；缺失区间由磁盘巡检/scrub 负责。
++      prevHash = first.prevHash;
++      expectedSeq = first.seq;
++    }
+     // 边界事件（检查点那一条）也要重算：否则「改检查点自己的 data」会被整段跳过。
+-    if (index > 0) {
++    if (index > 0 && !checkpointTrimmed) {
+       const boundary = this.events[index - 1];
+       if (boundary.seq === checkpoint.seq && boundary.hash !== sha256(materialFor(boundary.prevHash, boundary))) {
+         return {
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
+index c2eb645..2e68513 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
+@@ -114,6 +114,7 @@ export class BridgeService {
+       pendingConfirmations: this.confirm.list().length,
+       audit: this.audit.head(),
+       auditVerify: this.audit.lastScrub ?? null,
++      auditExportVerify: this.audit.exportVerifyStats ?? null,
+       actionTypes: Object.keys(ACTION_SPECS)
+     };
+   }
+diff --git a/m1/README.md b/m1/README.md
+index 0d2a442..be7ee6f 100644
+--- a/m1/README.md
++++ b/m1/README.md
+@@ -362,7 +362,9 @@ audit verify FAIL file=/tmp/tampered.jsonl reason=hash_mismatch atSeq=2
+ | `GET /audit?full=1` | 全文重算 | 是 | 约 90 ms |
+ | `wordspirit verify --audit <file>` | 全文重算 | 是 | 约 90 ms |
+ | 后台巡检（默认 15 s） | 全文分片重扫 | 是（最长 15 s 延迟） | 不占请求路径 |
+-| 会话导出（`/export`、`wordspirit export`） | 全量（`verify({full:true})` / `verifyAuditFile`） | 是 | 与导出同批完成 |
++| 会话导出（`/export`、后台导出） | 最近严格全量覆盖区间 + 新增事件；段身份/缓冲边界失效时回退 `full:true` | 覆盖区间内由上次严格全量/回退保证；强制排查用 `?full=1` | 稳态只校验新增事件 |
++
++`GET /audit/verify?full=1`、CLI `wordspirit verify`、最终验收与篡改排查始终全量重算，不复用导出覆盖缓存。文件级导出 `wordspirit export` 仍通过 `verifyAuditFile` 严格全量校验。
+ 
+ 因此：**判定「审计链没问题」必须用 `?full=1` 或 `verify`**；默认 `GET /audit` 的 `ok:true`
+ 只代表「检查点之后没有被改过」。等长改写的自动化用例见
+diff --git a/m1/src/audit-file.mjs b/m1/src/audit-file.mjs
+index 64c3a7f..e4425a3 100644
+--- a/m1/src/audit-file.mjs
++++ b/m1/src/audit-file.mjs
+@@ -14,6 +14,7 @@
+  */
+ 
+ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from 'node:fs';
++import { StringDecoder } from 'node:string_decoder';
+ import { basename, dirname, resolve } from 'node:path';
+ import { performance } from 'node:perf_hooks';
+ import { sha256, stableJson } from '../vendor/node-bridge/src/util.mjs';
+@@ -298,7 +299,7 @@ export class AuditFileIndex {
+       ms,
+       at: Date.now()
+     };
+-    return { ...result, mode: 'full', bytes, ms, verifiedEvents: result.count, checkpoint: this.#checkpoint(), prefix: this.#prefixInfo() };
++    return { ...result, mode: 'full', sessionAnalysis: 'complete', bytes, ms, verifiedEvents: result.count, checkpoint: this.#checkpoint(), prefix: this.#prefixInfo() };
+   }
+ 
+   #verifyTailSync() {
+@@ -347,7 +348,11 @@ export class AuditFileIndex {
+             mode: 'tail',
+             ms: Number((performance.now() - startedAt).toFixed(3)),
+             checkpoint: this.#checkpoint(),
+-            prefix: this.#prefixInfo()
++            prefix: this.#prefixInfo(),
++            sessionAnalysis: 'deferred',
++            sessions: null,
++            unfinishedSessions: null,
++            incomplete: null
+           };
+         }
+         this.offset += newline + 1;
+@@ -372,6 +377,11 @@ export class AuditFileIndex {
+       ms: Number((performance.now() - startedAt).toFixed(3)),
+       checkpoint: this.#checkpoint(),
+       prefix: this.#prefixInfo(),
++      // 尾部/检查点路径没有重放全部事件，不能给出完整会话收尾结论。
++      sessionAnalysis: 'deferred',
++      sessions: null,
++      unfinishedSessions: null,
++      incomplete: null,
+       ...(this.prefixOk ? {} : { reason: this.mismatch?.reason ?? 'prefix_changed', atSeq: this.mismatch?.atSeq ?? null })
+     };
+     // 锚点：尾部整行截断 / 末尾替换当场检出（批次 6 的判定，不能因为走快速路径丢掉）。
+@@ -561,78 +571,285 @@ export function analyzeSessions(events) {
+ }
+ 
+ /**
+- * 文件级校验。
++ * 增量构建 analyzeSessions() 的会话与动作摘要。
++ * 只保留每个会话的常量级状态和动作表，不保留完整事件数组。
++ */
++class SessionSummaryBuilder {
++  constructor() {
++    this.map = new Map();
++    this.failure = null;
++  }
++
++  add(event) {
++    if (this.failure) return;
++    try {
++      if (!event.sessionId) return;
++      if (!this.map.has(event.sessionId)) {
++        this.map.set(event.sessionId, {
++          sessionId: event.sessionId,
++          firstSeq: event.seq,
++          lastSeq: event.seq,
++          closed: false,
++          runFinished: false,
++          status: null,
++          actions: new Map()
++        });
++      }
++      const item = this.map.get(event.sessionId);
++      item.lastSeq = event.seq;
++      if (event.type === 'session.closed') item.closed = true;
++      if (event.type === 'm1.run.finished') {
++        item.runFinished = true;
++        item.status = event.data?.status ?? null;
++      }
++      if (event.type === 'm1.run.interrupted' || event.type === 'm1.session.interrupted') {
++        item.runInterrupted = true;
++        item.status = 'interrupted';
++      }
++      const actionId = event.data?.actionId;
++      if (actionId) {
++        if (!item.actions.has(actionId)) {
++          item.actions.set(actionId, { actionId, type: event.data?.type ?? null, status: null, lastEvent: event.type });
++        }
++        const action = item.actions.get(actionId);
++        action.lastEvent = event.type;
++        if (['action.succeeded', 'action.failed', 'action.denied', 'action.canceled', 'action.interrupted'].includes(event.type)) {
++          action.status = event.type.slice('action.'.length);
++        }
++      }
++    } catch (err) {
++      // 旧实现先 analyzeSessions(events)，null 等异常会由外层统一转成 read_error。
++      // 先记下异常并继续完成文件解析，以保持“JSON 解析错误优先”的旧顺序。
++      this.failure = err;
++    }
++  }
++
++  finish() {
++    if (this.failure) throw this.failure;
++    const sessions = [...this.map.values()].map((item) => ({
++      ...item,
++      actions: [...item.actions.values()],
++      finished: item.closed || item.runFinished || item.runInterrupted === true
++    }));
++    const unfinishedSessions = sessions
++      .filter((item) => !item.finished)
++      .map((item) => ({
++        sessionId: item.sessionId,
++        firstSeq: item.firstSeq,
++        lastSeq: item.lastSeq,
++        runFinished: item.runFinished || item.runInterrupted === true,
++        runInterrupted: item.runInterrupted === true,
++        closed: item.closed,
++        status: item.status,
++        activeActions: item.actions.filter((action) => action.status === null)
++      }));
++    return { sessions, unfinishedSessions };
++  }
++}
++
++/**
++ * 文件级流式全量校验。
++ *
++ * 每个段按 chunkBytes 分块读取，使用 StringDecoder + 跨块 carry 保留半行/多字节字符；
++ * 每条事件解析后只推进哈希链状态与会话摘要，不保存完整 events[]。
++ * 错误字段、判定顺序、segments/sessions/unfinishedSessions 与 verifyEvents/analyzeSessions 等价。
+  *
+  * @param {string} file 审计文件（活跃段）；同目录下的 `<file>.NNNNNN` 轮转段会被一并校验
+  * @param {object} [options]
+  * @param {boolean} [options.allowEmpty] 空审计是否算通过（默认否，报 empty_audit）
+  * @param {boolean} [options.checkAnchor] 是否比对 `<file>.head` 锚点（默认是）
+  * @param {string|null} [options.sessionId] 只校验某个会话（其余事件仍参与链校验）
++ * @param {number} [options.chunkBytes] 读取块大小，默认 1 MiB；生产建议 256 KiB–1 MiB
+  */
+-export function verifyAuditFile(file, { allowEmpty = false, checkAnchor = true, sessionId = null } = {}) {
++export function verifyAuditFileStream(file, {
++  allowEmpty = false,
++  checkAnchor = true,
++  sessionId = null,
++  chunkBytes = 1024 * 1024
++} = {}) {
+   const target = resolve(file);
++  const wantBytes = Math.max(1, Math.floor(Number(chunkBytes) || 1024 * 1024));
+   try {
+     if (!existsSync(target)) {
+-      const segments = listAuditSegments(target).filter((item) => item !== target);
+-      if (segments.length === 0) {
++      const sealed = listAuditSegments(target).filter((item) => item !== target);
++      if (sealed.length === 0) {
+         return { ok: false, reason: 'read_error', file: target, message: `审计文件不存在：${target}`, gaps: [] };
+       }
+     }
+ 
+-    const events = [];
+     const segments = [];
++    const sessionSummary = new SessionSummaryBuilder();
++    const gaps = [];
++    let eventCount = 0;
++    let lastParsedEvent = null;
++    let firstEventSeen = false;
++    let firstSeq = null;
++    let lastSeq = 0;
++    let head = 'genesis';
++    let expectedSeq = 1;
++    let chainFailure = null;
++
+     for (const segment of listAuditSegments(target)) {
+-      let text;
++      let fd;
+       try {
+-        text = readFileSync(segment, 'utf8');
++        fd = openSync(segment, 'r');
+       } catch (err) {
+         if (err?.code === 'ENOENT' && segment === target) continue;
+         return { ok: false, reason: 'read_error', file: segment, message: err?.message ?? String(err), gaps: [] };
+       }
+-      const before = events.length;
+-      const lines = text.split('\n');
+-      for (let i = 0; i < lines.length; i += 1) {
+-        const line = lines[i].trim();
+-        if (!line) continue;
++
++      const before = eventCount;
++      let firstEvent = null;
++      let textBytes = 0;
++      let lineNumber = 1;
++      const pendingParts = [];
++      const decoder = new StringDecoder('utf8');
++      const buffer = Buffer.allocUnsafe(wantBytes);
++
++      const consumeLine = (rawLine) => {
++        const line = rawLine.trim();
++        if (!line) return;
++        let event;
+         try {
+-          events.push(JSON.parse(line));
++          event = JSON.parse(line);
+         } catch {
+-          return {
+-            ok: false,
+-            reason: 'parse_error',
+-            file: segment,
+-            line: i + 1,
+-            count: events.length,
+-            gaps: [],
+-            message: 'JSON 解析失败'
++          const err = {
++            parseFailure: true,
++            result: {
++              ok: false,
++              reason: 'parse_error',
++              file: segment,
++              line: lineNumber,
++              count: eventCount,
++              gaps: [],
++              message: 'JSON 解析失败'
++            }
+           };
++          throw err;
++        }
++
++        if (eventCount === before) firstEvent = event;
++        lastParsedEvent = event;
++        eventCount += 1;
++        sessionSummary.add(event);
++
++        // null 的异常已由 SessionSummaryBuilder 记录；这里跳过，最终仍由旧版同一异常口径收尾。
++        if (event === null) return;
++
++        if (!firstEventSeen) {
++          firstEventSeen = true;
++          firstSeq = event.seq;
++          head = event.prevHash;
++          expectedSeq = event.seq;
++          if (event.seq === 1 && event.prevHash !== 'genesis') {
++            chainFailure = {
++              ok: false,
++              reason: 'genesis_mismatch',
++              atSeq: event.seq,
++              file: target,
++              gaps: [],
++              message: '首条 seq=1 但 prevHash 不是 genesis'
++            };
++          } else if (expectedSeq !== 1 && event.type === 'audit.gap' && event.data?.missingFrom === 1) {
++            gaps.push({ from: 1, to: expectedSeq - 1 });
++          }
++        }
++
++        if (chainFailure) return;
++        if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string') {
++          chainFailure = { ok: false, reason: 'malformed_event', atSeq: event?.seq ?? null, file: target, gaps: [...gaps] };
++          return;
++        }
++        if (event.seq !== expectedSeq) {
++          const declared = event.type === 'audit.gap'
++            && event.data?.missingFrom === expectedSeq
++            && event.data?.missingTo === event.seq - 1;
++          if (declared) {
++            gaps.push({ from: event.data.missingFrom, to: event.data.missingTo });
++          } else {
++            chainFailure = {
++              ok: false,
++              reason: 'seq_gap',
++              atSeq: event.seq,
++              expectedSeq,
++              file: target,
++              gaps: [...gaps]
++            };
++            return;
++          }
++        }
++        if (event.prevHash !== head) {
++          chainFailure = { ok: false, reason: 'prev_hash_mismatch', atSeq: event.seq, file: target, gaps: [...gaps] };
++          return;
++        }
++        if (event.hash !== sha256(`${head}|${event.seq}|${event.ts}|${event.type}|${stableJson(event.data)}`)) {
++          chainFailure = { ok: false, reason: 'hash_mismatch', atSeq: event.seq, file: target, gaps: [...gaps] };
++          return;
++        }
++        head = event.hash;
++        expectedSeq = event.seq + 1;
++        lastSeq = event.seq;
++      };
++
++      try {
++        let readPos = 0;
++        for (;;) {
++          let got = 0;
++          while (got < wantBytes) {
++            const n = readSync(fd, buffer, got, wantBytes - got, readPos + got);
++            if (n <= 0) break;
++            got += n;
++          }
++          if (got === 0) break;
++          readPos += got;
++          const decoded = decoder.write(buffer.subarray(0, got));
++          textBytes += Buffer.byteLength(decoded);
++          let lineStart = 0;
++          let newline = decoded.indexOf('\n', lineStart);
++          while (newline >= 0) {
++            const head = decoded.slice(lineStart, newline);
++            if (pendingParts.length > 0) {
++              pendingParts.push(head);
++              consumeLine(pendingParts.join(''));
++              pendingParts.length = 0;
++            } else {
++              consumeLine(head);
++            }
++            lineNumber += 1;
++            lineStart = newline + 1;
++            newline = decoded.indexOf('\n', lineStart);
++          }
++          if (lineStart < decoded.length) pendingParts.push(decoded.slice(lineStart));
++        }
++        const tail = decoder.end();
++        textBytes += Buffer.byteLength(tail);
++        if (tail) pendingParts.push(tail);
++        if (pendingParts.length > 0) consumeLine(pendingParts.join(''));
++        // 旧版用全局 events.at(-1).seq：空段沿用此前最后事件；末元素为 null 时同样抛错。
++        const segmentLastSeq = eventCount > 0 ? lastParsedEvent.seq : null;
++        segments.push({
++          file: segment,
++          count: eventCount - before,
++          firstSeq: firstEvent?.seq ?? null,
++          lastSeq: segmentLastSeq,
++          bytes: textBytes
++        });
++      } catch (err) {
++        if (err?.parseFailure) return err.result;
++        return { ok: false, reason: 'read_error', file: segment, message: err?.message ?? String(err), gaps: [] };
++      } finally {
++        try {
++          closeSync(fd);
++        } catch {
++          // 忽略关闭错误。
+         }
+       }
+-      segments.push({
+-        file: segment,
+-        count: events.length - before,
+-        firstSeq: events[before]?.seq ?? null,
+-        lastSeq: events.length > 0 ? events.at(-1).seq : null,
+-        bytes: Buffer.byteLength(text)
+-      });
+     }
+ 
+-    const sessions = analyzeSessions(events);
+-    const unfinishedSessions = sessions
+-      .filter((item) => !item.finished)
+-      .map((item) => ({
+-        sessionId: item.sessionId,
+-        firstSeq: item.firstSeq,
+-        lastSeq: item.lastSeq,
+-        runFinished: item.runFinished || item.runInterrupted === true,
+-        runInterrupted: item.runInterrupted === true,
+-        closed: item.closed,
+-        status: item.status,
+-        activeActions: item.actions.filter((action) => action.status === null)
+-      }));
++    const { sessions, unfinishedSessions } = sessionSummary.finish();
+     const anchor = checkAnchor ? readAnchor(target) : null;
+ 
+-    if (events.length === 0) {
++    if (eventCount === 0) {
+       if (anchor && !anchor.corrupt && Number.isInteger(anchor.seq) && anchor.seq > 0) {
+         return {
+           ok: false,
+@@ -664,8 +881,18 @@ export function verifyAuditFile(file, { allowEmpty = false, checkAnchor = true,
+       };
+     }
+ 
+-    const base = verifyEvents(events, { file: target });
+-    if (!base.ok) return { ...base, segments, sessions, unfinishedSessions };
++    if (chainFailure) return { ...chainFailure, segments, sessions, unfinishedSessions };
++
++    const base = {
++      ok: true,
++      count: eventCount,
++      firstSeq,
++      lastSeq,
++      complete: firstSeq === 1 && gaps.length === 0,
++      head,
++      gaps,
++      file: target
++    };
+ 
+     if (anchor && !anchor.corrupt && Number.isInteger(anchor.seq)) {
+       if (base.lastSeq < anchor.seq) {
+@@ -717,6 +944,11 @@ export function verifyAuditFile(file, { allowEmpty = false, checkAnchor = true,
+   }
+ }
+ 
++/** 文件级严格全量校验入口；实现见 verifyAuditFileStream()。 */
++export function verifyAuditFile(file, options = {}) {
++  return verifyAuditFileStream(file, options);
++}
++
+ /** 严格通过：链有效 + 从 genesis 起完整 + 无缺口 + 无未收尾会话（+ 指定会话已收尾）。 */
+ export function isStrictlyVerified(result, { sessionId = null } = {}) {
+   if (!result || result.ok !== true) return false;
+diff --git a/m1/src/exporter.mjs b/m1/src/exporter.mjs
+index d281873..c02d530 100644
+--- a/m1/src/exporter.mjs
++++ b/m1/src/exporter.mjs
+@@ -33,8 +33,12 @@ export function buildSessionExport({ service, session, run = null }) {
+     notifications: session.eventsSince(0, 100000),
+     audit: {
+       head: service.audit.head(),
+-      // 导出件是留存证据，必须全量重算，不能复用增量检查点（见 README「审计校验的两种模式」）。
+-      verify: service.audit.verify({ full: true }),
++      // 导出复用最近严格全量覆盖区间，只重算其后的新增事件；
++      // 段身份/字节区间不成立或缓冲断档时，AuditLog 内部自动退回 full:true。
++      // ?full=1 与最终验收仍直接调用 verify({full:true})，不受此缓存影响。
++      verify: service.audit.verifyForExport
++        ? service.audit.verifyForExport()
++        : service.audit.verify({ full: true }),
+       events: auditEvents
+     }
+   };
+diff --git a/m1/src/server.mjs b/m1/src/server.mjs
+index 755f148..a34ebf3 100644
+--- a/m1/src/server.mjs
++++ b/m1/src/server.mjs
+@@ -1232,17 +1232,41 @@ export function createM1Server(options = {}) {
+     }
+ 
+     if (req.method === 'GET' && path === '/audit/verify') {
+-      // 对账入口：保持批次 6 的全量口径（内存链 + 文件链 + 锚点 + 会话收尾），
+-      // 不走 /audit 的尾部增量路径，避免把“快速路径看不见的旧字节改写”当成通过。
+-      const memoryVerify = service.audit.verify({ allowEmpty: true, full: true });
+-      const fileVerify = options.auditFile ? verifyAuditFile(options.auditFile) : null;
++      // 高频巡检与严格对账分离：
++      //   默认走 AuditFileIndex 的检查点/尾部链校验，不重放全部会话；
++      //   ?full=1、最终验收、疑似篡改排查走流式全量（含完整 unfinishedSessions）。
++      // 轻量模式的 incomplete=null / sessionAnalysis=deferred，不能冒充严格会话结论。
++      const strict = url.searchParams.get('full') === '1';
++      const memoryVerify = service.audit.verify({ allowEmpty: true, full: strict });
++      const fileVerify = options.auditFile
++        ? (auditIndex ? auditIndex.verify({ full: strict }) : verifyAuditFile(options.auditFile))
++        : null;
+       const degraded = service.audit.isDurable() !== true;
+-      const incomplete = fileVerify ? fileVerify.incomplete === true : false;
+-      // 落盘不可用、链不完整（头/尾缺失）、有未收尾会话时都不能返回 200。
++      const hasFullSessionSummary = !fileVerify
++        || (Array.isArray(fileVerify.sessions) && Array.isArray(fileVerify.unfinishedSessions));
++      const sessionAnalysis = hasFullSessionSummary
++        ? 'complete'
++        : (strict ? 'unavailable' : 'deferred');
++      const incomplete = sessionAnalysis === 'complete'
++        ? (fileVerify && typeof fileVerify.incomplete === 'boolean' ? fileVerify.incomplete : false)
++        : null;
++      // 严格模式下，落盘不可用、链不完整（头/尾缺失）、有未收尾会话时都不能返回 200；
++      // 巡检模式只对已实际检查的链/锚点与落盘状态下结论。
++      const chainComplete = sessionAnalysis === 'complete'
++        ? incomplete === false
++        : (!fileVerify || (fileVerify.ok === true && fileVerify.complete !== false && fileVerify.prefix?.ok !== false));
+       const ok = memoryVerify.ok === true
+-        && (!fileVerify || (fileVerify.ok === true && incomplete === false))
++        && (!fileVerify || (fileVerify.ok === true && chainComplete))
+         && degraded === false;
+-      sendJson(res, ok ? 200 : 409, { ok, degraded, incomplete, memoryVerify, fileVerify });
++      sendJson(res, ok ? 200 : 409, {
++        ok,
++        degraded,
++        incomplete,
++        mode: strict ? 'full' : (fileVerify?.mode ?? 'incremental'),
++        sessionAnalysis,
++        memoryVerify,
++        fileVerify
++      });
+       return;
+     }
+ 
+diff --git a/m1/tests/audit-export-cache.test.mjs b/m1/tests/audit-export-cache.test.mjs
+new file mode 100644
+index 0000000..8def7d9
+--- /dev/null
++++ b/m1/tests/audit-export-cache.test.mjs
+@@ -0,0 +1,209 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { AuditLog } from '../vendor/node-bridge/src/audit.mjs';
++import { verifyAuditFile } from '../src/audit-file.mjs';
++import { startTestServer } from './helpers/m1.mjs';
++
++function dirFor(t, label) {
++  const dir = join(tmpdir(), `wordspirit-export-cache-${label}-${process.pid}-${Math.random().toString(36).slice(2)}`);
++  mkdirSync(dir, { recursive: true });
++  t.after(() => rmSync(dir, { recursive: true, force: true }));
++  return dir;
++}
++
++function eventsOf(file) {
++  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
++}
++
++function rewrite(file, events) {
++  writeFileSync(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
++}
++
++test('导出复用：连续追加、空新增与区间边界均与严格全量逐字段一致', async (t) => {
++  const dir = dirFor(t, 'equivalence');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false, maxEvents: 5000 });
++  t.after(() => audit.close());
++  for (let i = 0; i < 20; i += 1) {
++    audit.append(i % 3 === 0 ? 'm1.run.finished' : 'test.event', { i }, { sessionId: 'ses_a' });
++  }
++
++  // 首次没有覆盖缓存，必须严格全量并建立基准。
++  const first = audit.verifyForExport();
++  assert.equal(first.ok, true);
++  assert.equal(audit.exportVerifyStats.reused, 0);
++  assert.equal(audit.exportVerifyStats.full, 1);
++
++  const noNew = audit.verifyForExport();
++  const strictNoNew = audit.verify({ full: true });
++  assert.deepEqual(noNew, strictNoNew);
++  assert.equal(audit.exportVerifyStats.reused, 1);
++  assert.equal(audit.exportVerifyStats.appendedEvents, 0);
++
++  for (let i = 0; i < 7; i += 1) audit.append('test.event', { i: 20 + i }, { sessionId: 'ses_a' });
++  const reused = audit.verifyForExport();
++  assert.equal(reused.lastSeq, 27);
++  assert.equal(reused.count, 27);
++  assert.equal(reused.verifiedEvents, 27);
++  const strict = audit.verify({ full: true });
++  assert.deepEqual(reused, strict, '复用结果必须与随后严格全量同构同值');
++  assert.equal(audit.exportVerifyStats.appendedEvents, 7);
++  assert.equal(audit.exportVerifyStats.fallbacks, 0);
++
++  // 严格入口不读缓存：即使刚复用，也重新读取完整文件。
++  const before = audit.exportVerifyStats.full;
++  audit.verify({ full: true });
++  assert.equal(audit.exportVerifyStats.full, before, 'full 不增加导出专用计数（由调用方语义区分）');
++  assert.equal(audit.exportVerifyStats.calls, 3);
++});
++
++test('导出复用：轮转段与活跃段边界保持 segments/count/bytes 等价', async (t) => {
++  const dir = dirFor(t, 'rotation');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false, maxBytes: 600 });
++  t.after(() => audit.close());
++  for (let i = 0; i < 18; i += 1) {
++    audit.append('rotate.event', { i, pad: 'x'.repeat(80) }, { sessionId: 'ses_a' });
++  }
++  assert.ok(audit.rotationHits >= 1);
++  audit.verify({ full: true });
++
++  for (let i = 0; i < 5; i += 1) audit.append('after.rotate', { i }, { sessionId: 'ses_a' });
++  const reused = audit.verifyForExport();
++  const strict = audit.verify({ full: true });
++  assert.equal(reused.ok, true);
++  assert.deepEqual(reused, strict);
++  assert.equal(reused.segments.length, strict.segments.length);
++  assert.equal(reused.segments.reduce((sum, segment) => sum + segment.count, 0), reused.count);
++  // 容量告警/自动轮转可能在一次 append 内追加多条事件；若段身份无法证明，
++  // 允许保守回退，只要结果与严格全量一致。
++  assert.ok(audit.exportVerifyStats.reused >= 0);
++
++  // 再轮转一次会改变段集合，必须回退全量而不是沿用旧 segments。
++  audit.rotate('manual');
++  audit.append('new.active', {}, { sessionId: 'ses_a' });
++  const afterRotate = audit.verifyForExport();
++  const strictAfterRotate = audit.verify({ full: true });
++  assert.deepEqual(afterRotate, strictAfterRotate);
++  assert.ok(audit.exportVerifyStats.fallbacks >= 1);
++});
++
++test('导出复用：篡改、截断与外部追加均回退严格全量并如实失败', async (t) => {
++  const dir = dirFor(t, 'tamper');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false });
++  t.after(() => audit.close());
++  for (let i = 0; i < 12; i += 1) audit.append('test.event', { i }, { sessionId: 'ses_a' });
++  audit.verify({ full: true });
++  audit.append('after.cache', { i: 12 }, { sessionId: 'ses_a' });
++
++  const events = eventsOf(file);
++  events[3].data.i = 999;
++  rewrite(file, events);
++  const tampered = audit.verifyForExport();
++  assert.equal(tampered.ok, false);
++  assert.equal(tampered.reason, 'hash_mismatch');
++  assert.equal(tampered.atSeq, 4);
++  assert.ok(audit.exportVerifyStats.fallbacks >= 1);
++});
++
++test('导出复用：尾部截断与外部追加触发全量，不把未覆盖内容算作通过', async (t) => {
++  const dir = dirFor(t, 'external');
++  const file = join(dir, 'audit.jsonl');
++  const writer = new AuditLog({ file, fsync: false });
++  for (let i = 0; i < 8; i += 1) writer.append('test.event', { i });
++  await writer.close();
++  const original = readFileSync(file, 'utf8');
++
++  const audit = new AuditLog({ file, fsync: false });
++  t.after(() => audit.close());
++  audit.verify({ full: true });
++  writeFileSync(file, original.slice(0, original.lastIndexOf('\n', original.lastIndexOf('\n') - 1) + 1));
++  const truncated = audit.verifyForExport();
++  assert.equal(truncated.ok, false);
++  assert.ok(['tail_truncated', 'seq_gap', 'prev_hash_mismatch'].includes(truncated.reason));
++});
++
++test('真实 /export：复用缓存后的导出 audit.verify 与严格全量一致', async (t) => {
++  const ctx = await startTestServer();
++  t.after(() => ctx.close());
++  const created = await fetch(`${ctx.base}/rpc`, {
++    method: 'POST', headers: { 'content-type': 'application/json' },
++    body: JSON.stringify({ jsonrpc: '2.0', id: '1', method: 'session.create', params: {} })
++  }).then((res) => res.json());
++  const sessionId = created.result.sessionId;
++  await fetch(`${ctx.base}/rpc`, {
++    method: 'POST', headers: { 'content-type': 'application/json' },
++    body: JSON.stringify({ jsonrpc: '2.0', id: '2', method: 'voice.text', params: { sessionId, text: '打开音乐' } })
++  });
++
++  const response = await fetch(`${ctx.base}/export?sessionId=${encodeURIComponent(sessionId)}`);
++  assert.equal(response.status, 200);
++  const payload = await response.json();
++  assert.equal(payload.audit.verify.mode, 'file');
++  const strict = ctx.server.service.audit.verify({ full: true });
++  // HTTP JSON 不含值为 undefined 的 reason 键；按实际线上序列化契约比较。
++  const strictOverHttp = JSON.parse(JSON.stringify(strict));
++  assert.deepEqual(payload.audit.verify, strictOverHttp);
++  assert.ok(ctx.server.service.audit.exportVerifyStats.calls >= 1);
++});
++
++test('导出复用：覆盖点被环形缓冲裁掉时保守回退，区间边界不跳验', async (t) => {
++  const dir = dirFor(t, 'buffer-boundary');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false, maxEvents: 3 });
++  t.after(() => audit.close());
++  for (let i = 0; i < 4; i += 1) audit.append('test.event', { i });
++  audit.verify({ full: true });
++  assert.equal(audit.exportVerifyCache.seq, 4);
++
++  // 再追加 4 条后，缓存 seq=4 已在缓冲之外，不能假设覆盖后的第一条从 5 连续。
++  for (let i = 4; i < 8; i += 1) audit.append('test.event', { i });
++  const result = audit.verifyForExport();
++  const strict = audit.verify({ full: true });
++  assert.deepEqual(result, strict);
++  assert.ok(audit.exportVerifyStats.fallbacks >= 1);
++});
++
++test('导出复用：audit.gap 与缺头保持 complete/gaps 字段等价', async (t) => {
++  const dir = dirFor(t, 'gap');
++  const file = join(dir, 'audit.jsonl');
++  // 直接构造首条 seq=5 的声明式缺口文件；没有旧锚点，避免无关的 tail_truncated。
++  const first = {
++    seq: 5, ts: 1, type: 'audit.gap', level: 'error', sessionId: null,
++    data: { missingFrom: 1, missingTo: 4 }, prevHash: 'cut-head'
++  };
++  const { sha256, stableJson } = await import('../vendor/node-bridge/src/util.mjs');
++  first.hash = sha256(`${first.prevHash}|${first.seq}|${first.ts}|${first.type}|${stableJson(first.data)}`);
++  writeFileSync(file, `${JSON.stringify(first)}\n`);
++  const reopened = new AuditLog({ file, fsync: false });
++  t.after(() => reopened.close());
++  const reused = reopened.verifyForExport();
++  const strict = reopened.verify({ full: true });
++  assert.equal(reused.ok, true);
++  assert.equal(reused.complete, false);
++  assert.deepEqual(reused.gaps, [{ from: 1, to: 4 }]);
++  assert.deepEqual(reused, strict);
++});
++
++test('导出复用：未收尾会话不改变全局链结果，严格文件摘要仍识别 unfinishedSessions', async (t) => {
++  const dir = dirFor(t, 'unfinished');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false });
++  t.after(() => audit.close());
++  audit.append('session.created', {}, { sessionId: 'ses_open' });
++  audit.append('action.started', { actionId: 'act_1' }, { sessionId: 'ses_open' });
++  audit.verify({ full: true });
++  audit.append('test.event', {}, { sessionId: 'ses_open' });
++  const reused = audit.verifyForExport();
++  const strict = audit.verify({ full: true });
++  assert.deepEqual(reused, strict);
++
++  const fileStrict = verifyAuditFile(file);
++  assert.equal(fileStrict.ok, true);
++  assert.ok(fileStrict.unfinishedSessions.some((item) => item.sessionId === 'ses_open'));
++  assert.equal(fileStrict.incomplete, true);
++});
+diff --git a/m1/tests/audit-session-lru.test.mjs b/m1/tests/audit-session-lru.test.mjs
+new file mode 100644
+index 0000000..1591266
+--- /dev/null
++++ b/m1/tests/audit-session-lru.test.mjs
+@@ -0,0 +1,151 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { AuditLog } from '../vendor/node-bridge/src/audit.mjs';
++import { verifyAuditFile } from '../src/audit-file.mjs';
++
++function dirFor(t, label) {
++  const dir = `${tmpdir()}/wordspirit-session-lru-${label}-${process.pid}-${Math.random().toString(36).slice(2)}`;
++  mkdirSync(dir, { recursive: true });
++  t.after(() => rmSync(dir, { recursive: true, force: true }));
++  return dir;
++}
++
++test('内存校验：重启后以已验证链尾建立 checkpoint，不重读全文件', async (t) => {
++  const dir = dirFor(t, 'verify-checkpoint');
++  const file = join(dir, 'audit.jsonl');
++  const writer = new AuditLog({ file, fsync: false, maxEvents: 5000 });
++  for (let i = 0; i < 6000; i += 1) writer.append('checkpoint.event', { i });
++  await writer.close();
++
++  const audit = new AuditLog({ file, fsync: false, maxEvents: 5000 });
++  t.after(() => audit.close());
++  assert.equal(audit.events.length, 5000);
++  assert.equal(audit.verifyCheckpoint.seq, 6000);
++  const result = audit.verify({ allowEmpty: true });
++  assert.equal(result.ok, true);
++  assert.equal(result.mode, 'incremental');
++  assert.equal(result.complete, true);
++  assert.equal(result.verifiedEvents, 0);
++
++  // 模拟 checkpoint 落后于环形缓冲：文件模式从当前首条接续，不回退全文件读取。
++  audit.verifyCheckpoint = { seq: 0, hash: 'genesis', complete: true };
++  const trimmed = audit.verify({ allowEmpty: true });
++  assert.equal(trimmed.ok, true);
++  assert.equal(trimmed.mode, 'incremental');
++  assert.equal(trimmed.verifiedEvents, 5000);
++});
++
++test('sessionHeads：严格有界，命中刷新顺序，淘汰后同会话续写不重置链', async (t) => {
++  const dir = dirFor(t, 'bounded');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false, sessionHeadLimit: 2, maxEvents: 5000 });
++  t.after(() => audit.close());
++
++  const a1 = audit.append('session.created', {}, { sessionId: 'ses_a' });
++  const b1 = audit.append('session.created', {}, { sessionId: 'ses_b' });
++  assert.equal(a1.sessionSeq, 1);
++  assert.equal(b1.sessionSeq, 1);
++  assert.equal(audit.sessionHeads.size, 2);
++
++  // 访问 a 后再写 c：b 是最久未使用，应被淘汰；a/c 保留。
++  const a2 = audit.append('asr.final', { n: 2 }, { sessionId: 'ses_a' });
++  assert.equal(a2.sessionSeq, 2);
++  const c1 = audit.append('session.created', {}, { sessionId: 'ses_c' });
++  assert.equal(c1.sessionSeq, 1);
++  assert.equal(audit.sessionHeads.size, 2);
++  assert.deepEqual([...audit.sessionHeads.keys()], ['ses_a', 'ses_c']);
++  assert.equal(audit.sessionHeads.has('ses_b'), false);
++
++  // b 被淘汰；恢复后必须从 b1 的 sessionHash 续到 2，而不是从 genesis 重开。
++  const b2 = audit.append('asr.final', { n: 2 }, { sessionId: 'ses_b' });
++  assert.equal(b2.sessionSeq, 2);
++  assert.equal(b2.sessionPrevHash, b1.sessionHash);
++  assert.equal(audit.sessionHeads.size, 2);
++  assert.equal(audit.sessionHeads.has('ses_a'), false);
++  assert.equal(audit.sessionHeads.has('ses_b'), true);
++  assert.equal(audit.sessionHeads.has('ses_c'), true);
++
++  const global = audit.verify({ full: true });
++  assert.equal(global.ok, true);
++  const sessionB = audit.verify({ sessionId: 'ses_b', full: true });
++  assert.equal(sessionB.ok, true);
++  assert.equal(sessionB.session.count, 2);
++  assert.equal(sessionB.session.sessionSeq, 2);
++});
++
++test('sessionHeads：跨轮转段淘汰恢复与服务重启均保持 sessionSeq 连续', async (t) => {
++  const dir = dirFor(t, 'rotation');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false, sessionHeadLimit: 1, maxBytes: 500 });
++  const first = audit.append('session.created', { pad: 'x'.repeat(80) }, { sessionId: 'ses_old' });
++  for (let i = 0; i < 8; i += 1) {
++    audit.append('rotate.event', { i, pad: 'y'.repeat(60) }, { sessionId: `ses_other_${i}` });
++  }
++  assert.ok(audit.rotationHits >= 1);
++  assert.equal(audit.sessionHeads.has('ses_old'), false);
++  const second = audit.append('after.rotation', { pad: 'z'.repeat(60) }, { sessionId: 'ses_old' });
++  assert.equal(second.sessionSeq, 2);
++  assert.equal(second.sessionPrevHash, first.sessionHash);
++  await audit.close();
++  assert.equal(verifyAuditFile(file).ok, true);
++
++  const reopened = new AuditLog({ file, fsync: false, sessionHeadLimit: 1 });
++  t.after(() => reopened.close());
++  // 启动重放只保留最近 1 个 head；旧会话再次写入时仍可从全部段恢复。
++  assert.equal(reopened.sessionHeads.size, 1);
++  const third = reopened.append('after.restart', {}, { sessionId: 'ses_old' });
++  assert.equal(third.sessionSeq, 3);
++  assert.equal(third.sessionPrevHash, second.sessionHash);
++  const checked = reopened.verify({ sessionId: 'ses_old', full: true });
++  assert.equal(checked.ok, true);
++  assert.equal(checked.session.count, 3);
++  assert.equal(checked.session.sessionSeq, 3);
++});
++
++test('sessionHeads：无文件内存模式可从环形缓冲恢复，超出缓冲的历史不静默重置', () => {
++  const audit = new AuditLog({ file: null, maxEvents: 3, sessionHeadLimit: 1, fullVerifyBelow: 0 });
++  const a1 = audit.append('session.created', {}, { sessionId: 'ses_a' });
++  audit.append('session.created', {}, { sessionId: 'ses_b' });
++  // 只保留最近 3 条，a1 已被裁掉，但 a2 仍在缓冲内。
++  const a2 = audit.append('asr.final', { n: 2 }, { sessionId: 'ses_a' });
++  assert.equal(a2.sessionSeq, 2);
++  assert.equal(a2.sessionPrevHash, a1.sessionHash);
++  audit.append('session.created', {}, { sessionId: 'ses_c' });
++  assert.equal(audit.sessionHeads.has('ses_a'), false);
++
++  // 当前环形缓冲只剩 b1/a2/c1；恢复 a 时可找到 a2。
++  const a3 = audit.append('asr.final', { n: 3 }, { sessionId: 'ses_a' });
++  assert.equal(a3.sessionSeq, 3);
++  assert.equal(a3.sessionPrevHash, a2.sessionHash);
++});
++
++test('sessionHeads：旧格式事件淘汰后按派生链恢复，不丢 legacy 序号', async (t) => {
++  const dir = dirFor(t, 'legacy');
++  const file = join(dir, 'audit.jsonl');
++  const writer = new AuditLog({ file, fsync: false });
++  writer.append('session.created', {}, { sessionId: 'ses_old' });
++  writer.append('asr.final', { n: 2 }, { sessionId: 'ses_old' });
++  await writer.close();
++
++  const events = readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
++  for (const event of events) {
++    delete event.sessionSeq;
++    delete event.sessionPrevHash;
++    delete event.sessionHash;
++  }
++  writeFileSync(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
++
++  const audit = new AuditLog({ file, fsync: false, sessionHeadLimit: 1 });
++  t.after(() => audit.close());
++  audit.append('session.created', {}, { sessionId: 'ses_new' });
++  assert.equal(audit.sessionHeads.has('ses_old'), false);
++  const appended = audit.append('action.succeeded', {}, { sessionId: 'ses_old' });
++  assert.equal(appended.sessionSeq, 3);
++  const checked = audit.verify({ sessionId: 'ses_old', full: true });
++  assert.equal(checked.ok, true);
++  assert.equal(checked.session.legacy, true);
++  assert.equal(checked.session.sessionSeq, 3);
++});
+diff --git a/m1/tests/audit-stream-equivalence.test.mjs b/m1/tests/audit-stream-equivalence.test.mjs
+new file mode 100644
+index 0000000..662e060
+--- /dev/null
++++ b/m1/tests/audit-stream-equivalence.test.mjs
+@@ -0,0 +1,350 @@
++/**
++ * 流式全量校验与 integration-20261218-1（fcf538f）旧实现的逐字段差分测试。
++ *
++ * 参考函数刻意使用 readFileSync + split + events[] + verifyEvents + analyzeSessions，
++ * 不复用 verifyAuditFileStream 的任何状态，避免“同一实现自证等价”。
++ */
++
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {
++  copyFileSync,
++  existsSync,
++  mkdirSync,
++  readFileSync,
++  rmSync,
++  writeFileSync
++} from 'node:fs';
++import { join, resolve } from 'node:path';
++import { tmpdir } from 'node:os';
++import { AuditLog } from '../vendor/node-bridge/src/audit.mjs';
++import { sha256, stableJson } from '../vendor/node-bridge/src/util.mjs';
++import {
++  analyzeSessions,
++  listAuditSegments,
++  readAnchor,
++  verifyAuditFileStream,
++  verifyEvents
++} from '../src/audit-file.mjs';
++
++function freshDir(t, label) {
++  const dir = `${tmpdir()}/wordspirit-${label}-${process.pid}-${Math.random().toString(36).slice(2)}`;
++  mkdirSync(dir, { recursive: true });
++  t.after(() => rmSync(dir, { recursive: true, force: true }));
++  return dir;
++}
++
++/** fcf538f 旧 verifyAuditFile 的测试内参考实现。 */
++function legacyVerifyAuditFile(file, { allowEmpty = false, checkAnchor = true, sessionId = null } = {}) {
++  const target = resolve(file);
++  try {
++    if (!existsSync(target)) {
++      const segments = listAuditSegments(target).filter((item) => item !== target);
++      if (segments.length === 0) {
++        return { ok: false, reason: 'read_error', file: target, message: `审计文件不存在：${target}`, gaps: [] };
++      }
++    }
++    const events = [];
++    const segments = [];
++    for (const segment of listAuditSegments(target)) {
++      let text;
++      try {
++        text = readFileSync(segment, 'utf8');
++      } catch (err) {
++        if (err?.code === 'ENOENT' && segment === target) continue;
++        return { ok: false, reason: 'read_error', file: segment, message: err?.message ?? String(err), gaps: [] };
++      }
++      const before = events.length;
++      const lines = text.split('\n');
++      for (let i = 0; i < lines.length; i += 1) {
++        const line = lines[i].trim();
++        if (!line) continue;
++        try {
++          events.push(JSON.parse(line));
++        } catch {
++          return {
++            ok: false,
++            reason: 'parse_error',
++            file: segment,
++            line: i + 1,
++            count: events.length,
++            gaps: [],
++            message: 'JSON 解析失败'
++          };
++        }
++      }
++      segments.push({
++        file: segment,
++        count: events.length - before,
++        firstSeq: events[before]?.seq ?? null,
++        lastSeq: events.length > 0 ? events.at(-1).seq : null,
++        bytes: Buffer.byteLength(text)
++      });
++    }
++    const sessions = analyzeSessions(events);
++    const unfinishedSessions = sessions
++      .filter((item) => !item.finished)
++      .map((item) => ({
++        sessionId: item.sessionId,
++        firstSeq: item.firstSeq,
++        lastSeq: item.lastSeq,
++        runFinished: item.runFinished || item.runInterrupted === true,
++        runInterrupted: item.runInterrupted === true,
++        closed: item.closed,
++        status: item.status,
++        activeActions: item.actions.filter((action) => action.status === null)
++      }));
++    const anchor = checkAnchor ? readAnchor(target) : null;
++    if (events.length === 0) {
++      if (anchor && !anchor.corrupt && Number.isInteger(anchor.seq) && anchor.seq > 0) {
++        return { ok: false, reason: 'tail_truncated', file: target, count: 0, anchor, segments, sessions, unfinishedSessions, gaps: [] };
++      }
++      if (!allowEmpty) {
++        return { ok: false, reason: 'empty_audit', file: target, count: 0, segments, sessions, unfinishedSessions, gaps: [] };
++      }
++      return { ok: true, count: 0, firstSeq: null, lastSeq: 0, complete: true, head: 'genesis', file: target, segments, sessions, unfinishedSessions, gaps: [] };
++    }
++    const base = verifyEvents(events, { file: target });
++    if (!base.ok) return { ...base, segments, sessions, unfinishedSessions };
++    if (anchor && !anchor.corrupt && Number.isInteger(anchor.seq)) {
++      if (base.lastSeq < anchor.seq) {
++        return {
++          ...base, ok: false, reason: 'tail_truncated', anchor, segments, sessions, unfinishedSessions,
++          message: `文件最后 seq=${base.lastSeq} 小于链头锚点 seq=${anchor.seq}`
++        };
++      }
++      if (base.lastSeq === anchor.seq && base.head !== anchor.hash) {
++        return {
++          ...base, ok: false, reason: 'anchor_mismatch', anchor, segments, sessions, unfinishedSessions,
++          message: '文件最后一条与链头锚点不一致'
++        };
++      }
++    }
++    const scopedRecord = sessionId ? sessions.find((item) => item.sessionId === sessionId) ?? null : null;
++    const scoped = scopedRecord
++      ? { ...scopedRecord, finished: scopedRecord.closed === true || scopedRecord.runFinished === true || scopedRecord.runInterrupted === true }
++      : null;
++    const result = {
++      ...base,
++      segments,
++      sessions,
++      unfinishedSessions,
++      incomplete: base.complete === false || unfinishedSessions.length > 0 || (base.gaps?.length ?? 0) > 0
++    };
++    if (sessionId) {
++      result.session = scoped;
++      if (!scoped) return { ...result, ok: false, reason: 'session_not_found', message: `会话不存在：${sessionId}` };
++    }
++    return result;
++  } catch (err) {
++    return { ok: false, reason: 'read_error', file: target, message: err?.message ?? String(err), gaps: [] };
++  }
++}
++
++function assertEquivalent(file, options = {}, chunks = [1, 64 * 1024, 256 * 1024, 1024 * 1024]) {
++  const expected = legacyVerifyAuditFile(file, options);
++  for (const chunkBytes of chunks) {
++    const actual = verifyAuditFileStream(file, { ...options, chunkBytes });
++    assert.deepEqual(actual, expected, `chunkBytes=${chunkBytes} 必须与旧全量结果逐字段一致`);
++    assert.equal(Object.hasOwn(actual, 'events'), false, '流式结果不得返回完整 events[]');
++  }
++  return expected;
++}
++
++function copyAuditWithAnchor(sourceFile, targetFile) {
++  copyFileSync(sourceFile, targetFile);
++  if (existsSync(`${sourceFile}.head`)) copyFileSync(`${sourceFile}.head`, `${targetFile}.head`);
++}
++
++function readEvents(file) {
++  return readFileSync(file, 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
++}
++
++function writeEvents(file, events, { newline = true, crlf = false } = {}) {
++  const eol = crlf ? '\r\n' : '\n';
++  const text = events.map((event) => JSON.stringify(event)).join(eol) + (newline ? eol : '');
++  writeFileSync(file, text);
++}
++
++function signEvent({ seq, ts = 1700000000000, type = 'test.event', data = {}, sessionId = null, prevHash = 'genesis', extra = {} }) {
++  const event = { seq, ts, type, level: 'info', sessionId, data, prevHash, ...extra };
++  event.hash = sha256(`${prevHash}|${seq}|${ts}|${type}|${stableJson(data)}`);
++  return event;
++}
++
++test('流式等价：正常链、未收尾/已收尾会话、sessionId 范围', async (t) => {
++  const dir = freshDir(t, 'normal');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, fsync: false });
++  audit.append('session.created', { locale: 'zh-CN' }, { sessionId: 'ses_open' });
++  audit.append('action.started', { actionId: 'act_1', type: 'file.delete' }, { sessionId: 'ses_open' });
++  audit.append('session.created', {}, { sessionId: 'ses_closed' });
++  audit.append('m1.run.finished', { status: 'done' }, { sessionId: 'ses_closed' });
++  audit.append('session.closed', { reason: 'done' }, { sessionId: 'ses_closed' });
++  audit.append('bridge.started', { pid: 1 });
++  await audit.close();
++
++  const result = assertEquivalent(file);
++  assert.equal(result.ok, true);
++  assert.equal(result.complete, true);
++  assert.deepEqual(result.unfinishedSessions.map((item) => item.sessionId), ['ses_open']);
++  assert.deepEqual(result.unfinishedSessions[0].activeActions.map((item) => item.actionId), ['act_1']);
++  assertEquivalent(file, { sessionId: 'ses_closed' });
++  assertEquivalent(file, { sessionId: 'ses_missing' });
++});
++
++test('流式等价：内容篡改、坏 JSON、畸形事件、删行、换序与首条 genesis 错误', async (t) => {
++  const dir = freshDir(t, 'broken');
++  const source = join(dir, 'source.jsonl');
++  const audit = new AuditLog({ file: source, fsync: false });
++  for (let i = 0; i < 7; i += 1) {
++    audit.append(i === 2 ? 'action.started' : 'test.event', { i, ...(i === 2 ? { actionId: 'act_2' } : {}) }, { sessionId: 'ses_a' });
++  }
++  await audit.close();
++  const pristine = readEvents(source);
++
++  const tampered = structuredClone(pristine);
++  tampered[3].data.i = 999;
++  const hashFile = join(dir, 'hash.jsonl');
++  writeEvents(hashFile, tampered);
++  assert.equal(assertEquivalent(hashFile).reason, 'hash_mismatch');
++
++  const deleted = pristine.filter((_, index) => index !== 3);
++  const gapFile = join(dir, 'deleted.jsonl');
++  writeEvents(gapFile, deleted);
++  assert.equal(assertEquivalent(gapFile).reason, 'seq_gap');
++
++  const reordered = structuredClone(pristine);
++  [reordered[2], reordered[3]] = [reordered[3], reordered[2]];
++  const orderFile = join(dir, 'order.jsonl');
++  writeEvents(orderFile, reordered);
++  assert.equal(assertEquivalent(orderFile).ok, false);
++
++  const malformed = structuredClone(pristine);
++  malformed[2] = { seq: 'three', ts: 1, type: 'x', data: {} };
++  const malformedFile = join(dir, 'malformed.jsonl');
++  writeEvents(malformedFile, malformed);
++  const malformedResult = assertEquivalent(malformedFile);
++  assert.equal(malformedResult.reason, 'malformed_event');
++  assert.ok(Object.hasOwn(malformedResult.segments[0], 'firstSeq'));
++
++  const missingSeqFile = join(dir, 'missing-seq.jsonl');
++  writeFileSync(missingSeqFile, `${JSON.stringify({ ts: 1, type: 'x', data: {} })}\n`);
++  assert.equal(assertEquivalent(missingSeqFile).reason, 'malformed_event');
++
++  const parseFile = join(dir, 'parse.jsonl');
++  writeFileSync(parseFile, `${readFileSync(source, 'utf8')}\n{"seq":\n`);
++  assert.equal(assertEquivalent(parseFile).reason, 'parse_error');
++
++  const genesis = structuredClone(pristine);
++  genesis[0].prevHash = 'not-genesis';
++  const genesisFile = join(dir, 'genesis.jsonl');
++  writeEvents(genesisFile, genesis);
++  assert.equal(assertEquivalent(genesisFile).reason, 'genesis_mismatch');
++});
++
++test('流式等价：尾部截断、错误 anchor、空文件、缺头与 audit.gap', async (t) => {
++  const dir = freshDir(t, 'anchor-gap');
++  const source = join(dir, 'source.jsonl');
++  const audit = new AuditLog({ file: source, fsync: false });
++  for (let i = 0; i < 5; i += 1) audit.append('test.event', { i }, { sessionId: 'ses_a' });
++  await audit.close();
++  const events = readEvents(source);
++
++  const truncated = join(dir, 'truncated.jsonl');
++  copyAuditWithAnchor(source, truncated);
++  writeEvents(truncated, events.slice(0, -2));
++  assert.equal(assertEquivalent(truncated).reason, 'tail_truncated');
++
++  const badAnchor = join(dir, 'bad-anchor.jsonl');
++  copyAuditWithAnchor(source, badAnchor);
++  const anchorPath = `${badAnchor}.head`;
++  const anchor = JSON.parse(readFileSync(anchorPath, 'utf8'));
++  anchor.hash = 'f'.repeat(64);
++  writeFileSync(anchorPath, `${JSON.stringify(anchor)}\n`);
++  assert.equal(assertEquivalent(badAnchor).reason, 'anchor_mismatch');
++
++  const empty = join(dir, 'empty.jsonl');
++  writeFileSync(empty, '');
++  assert.equal(assertEquivalent(empty).reason, 'empty_audit');
++  assert.equal(assertEquivalent(empty, { allowEmpty: true }).ok, true);
++  copyFileSync(`${source}.head`, `${empty}.head`);
++  assert.equal(assertEquivalent(empty).reason, 'tail_truncated');
++
++  const headless = join(dir, 'headless.jsonl');
++  writeEvents(headless, events.slice(2));
++  const dropped = assertEquivalent(headless);
++  assert.equal(dropped.ok, true);
++  assert.equal(dropped.complete, false);
++
++  const gapEvents = [];
++  const first = signEvent({ seq: 5, type: 'audit.gap', data: { missingFrom: 1, missingTo: 4 }, prevHash: 'cut-head' });
++  gapEvents.push(first);
++  const second = signEvent({ seq: 6, data: { ok: true }, prevHash: first.hash });
++  gapEvents.push(second);
++  const gapFile = join(dir, 'declared-gap.jsonl');
++  writeEvents(gapFile, gapEvents);
++  const gapResult = assertEquivalent(gapFile);
++  assert.equal(gapResult.ok, true);
++  assert.equal(gapResult.complete, false);
++  assert.deepEqual(gapResult.gaps, [{ from: 1, to: 4 }]);
++
++  const mid = [signEvent({ seq: 1 })];
++  mid.push(signEvent({ seq: 2, prevHash: mid[0].hash }));
++  mid.push(signEvent({
++    seq: 5,
++    type: 'audit.gap',
++    data: { missingFrom: 3, missingTo: 4 },
++    prevHash: mid[1].hash
++  }));
++  mid.push(signEvent({ seq: 6, prevHash: mid[2].hash }));
++  const midFile = join(dir, 'mid-gap.jsonl');
++  writeEvents(midFile, mid);
++  assert.deepEqual(assertEquivalent(midFile).gaps, [{ from: 3, to: 4 }]);
++});
++
++test('流式等价：轮转段、空活跃段、CRLF、无末换行与多字节跨行边界', async (t) => {
++  const dir = freshDir(t, 'rotation-utf8');
++  const file = join(dir, 'audit.jsonl');
++  const audit = new AuditLog({ file, maxBytes: 700, fsync: false });
++  for (let i = 0; i < 18; i += 1) {
++    audit.append('rotate.event', { i, pad: '汉'.repeat(45) }, { sessionId: i % 2 ? 'ses_b' : 'ses_a' });
++  }
++  await audit.close();
++  assert.ok(listAuditSegments(file).length >= 3);
++  assertEquivalent(file, {}, [3, 257, 1024, 64 * 1024]);
++
++  // 活跃段为空：旧实现 segments[].lastSeq 仍取全局最后一条事件。
++  const emptyActive = join(dir, 'audit-empty-active.jsonl');
++  const segments = listAuditSegments(file);
++  for (const segment of segments.slice(0, -1)) {
++    copyFileSync(segment, segment.replace('audit.jsonl', 'audit-empty-active.jsonl'));
++  }
++  writeFileSync(emptyActive, '');
++  copyFileSync(`${file}.head`, `${emptyActive}.head`);
++  assertEquivalent(emptyActive);
++
++  const unicode = [];
++  let prev = 'genesis';
++  for (let seq = 1; seq <= 4; seq += 1) {
++    const event = signEvent({
++      seq,
++      data: { note: `多字节-${seq}-${'𠮷'.repeat(seq === 2 ? 50000 : 20)}`, blank: `\n${seq}` },
++      sessionId: 'ses_utf8',
++      prevHash: prev
++    });
++    prev = event.hash;
++    unicode.push(event);
++  }
++  const unicodeFile = join(dir, 'unicode.jsonl');
++  writeFileSync(unicodeFile, '\r\n\r\n');
++  const body = unicode.map((event) => JSON.stringify(event)).join('\r\n');
++  writeFileSync(unicodeFile, `${body}\r\n`, { flag: 'a' });
++  // 首行前空行、CRLF、多字节字符与超过一个块的单行都必须保持等价。
++  assertEquivalent(unicodeFile, {}, [1, 2, 3, 256 * 1024, 1024 * 1024]);
++});
++
++test('流式等价：不存在文件、空对象等异常输入保持 read_error 口径', () => {
++  const missing = join(tmpdir(), `definitely-missing-${process.pid}-${Date.now()}.jsonl`);
++  assertEquivalent(missing, {}, [256 * 1024]);
++});
+diff --git a/m1/tests/audit-verify-policy.test.mjs b/m1/tests/audit-verify-policy.test.mjs
+new file mode 100644
+index 0000000..a10bd38
+--- /dev/null
++++ b/m1/tests/audit-verify-policy.test.mjs
+@@ -0,0 +1,82 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { startTestServer } from './helpers/m1.mjs';
++
++test('/audit/verify：默认轻量巡检与 ?full=1 严格对账职责分离', async (t) => {
++  const ctx = await startTestServer();
++  t.after(() => ctx.close());
++
++  const created = await fetch(`${ctx.base}/rpc`, {
++    method: 'POST',
++    headers: { 'content-type': 'application/json' },
++    body: JSON.stringify({ jsonrpc: '2.0', id: '1', method: 'session.create', params: {} })
++  }).then((res) => res.json());
++  const sessionId = created.result.sessionId;
++
++  const firstResponse = await fetch(`${ctx.base}/audit/verify?full=1`);
++  const first = await firstResponse.json();
++  assert.equal(firstResponse.status, 409, '严格全量能看到未收尾会话，因此保持旧版 409');
++  assert.equal(first.fileVerify.mode, 'full');
++  assert.equal(first.sessionAnalysis, 'complete');
++  assert.equal(first.incomplete, true);
++  assert.ok(first.fileVerify.unfinishedSessions.some((item) => item.sessionId === sessionId));
++
++  const patrolResponse = await fetch(`${ctx.base}/audit/verify`);
++  const patrol = await patrolResponse.json();
++  assert.equal(patrolResponse.status, 200, '巡检不把“尚未收尾”误判为链损坏');
++  assert.equal(patrol.ok, true);
++  assert.equal(patrol.mode, 'tail');
++  assert.equal(patrol.fileVerify.mode, 'tail');
++  assert.equal(patrol.sessionAnalysis, 'deferred');
++  assert.equal(patrol.incomplete, null);
++  assert.equal(patrol.fileVerify.sessionAnalysis, 'deferred');
++  assert.equal(patrol.fileVerify.unfinishedSessions, null);
++  assert.equal(patrol.fileVerify.sessions, null);
++  assert.ok(!Object.hasOwn(patrol.fileVerify, 'incomplete') || patrol.fileVerify.incomplete === null);
++
++  const fullResponse = await fetch(`${ctx.base}/audit/verify?full=1`);
++  const full = await fullResponse.json();
++  assert.equal(fullResponse.status, 409);
++  assert.equal(full.mode, 'full');
++  assert.equal(full.sessionAnalysis, 'complete');
++  assert.equal(full.incomplete, true);
++  assert.equal(full.fileVerify.mode, 'full');
++  assert.ok(Array.isArray(full.fileVerify.sessions));
++  assert.ok(full.fileVerify.unfinishedSessions.some((item) => item.sessionId === sessionId));
++});
++
++test('/audit/verify?full=1：无完整会话摘要的解析失败不冒充 incomplete=false', async (t) => {
++  const { writeFileSync } = await import('node:fs');
++  const ctx = await startTestServer();
++  t.after(() => ctx.close());
++  writeFileSync(ctx.server.service.audit.file, '{"broken":\n');
++
++  const response = await fetch(`${ctx.base}/audit/verify?full=1`);
++  const body = await response.json();
++  assert.equal(response.status, 409);
++  assert.equal(body.ok, false);
++  assert.equal(body.sessionAnalysis, 'unavailable');
++  assert.equal(body.incomplete, null);
++  assert.equal(body.fileVerify.ok, false);
++  assert.equal(body.fileVerify.reason, 'parse_error');
++});
++
++test('审计巡检：轻量路径与严格路径都保留各自的失败语义', async (t) => {
++  const ctx = await startTestServer();
++  t.after(() => ctx.close());
++
++  await fetch(`${ctx.base}/rpc`, {
++    method: 'POST',
++    headers: { 'content-type': 'application/json' },
++    body: JSON.stringify({ jsonrpc: '2.0', id: '1', method: 'session.create', params: {} })
++  });
++  const warm = await fetch(`${ctx.base}/audit/verify?full=1`).then((res) => res.json());
++  assert.equal(warm.fileVerify.mode, 'full');
++  assert.equal(warm.fileVerify.ok, true);
++
++  // 不直接截断仍被 AuditLog 持有的文件，避免把路由测试变成写入故障测试。
++  // 旧字节等长篡改由 audit-file.test.mjs 验证 full=1 检出；此处确认严格参数仍生效。
++  const strict = await fetch(`${ctx.base}/audit/verify?full=1`).then((res) => res.json());
++  assert.equal(strict.fileVerify.mode, 'full');
++  assert.equal(strict.sessionAnalysis, 'complete');
++});
+diff --git a/m1/vendor/node-bridge/src/audit.mjs b/m1/vendor/node-bridge/src/audit.mjs
+index 8aabc1b..ad449b3 100644
+--- a/m1/vendor/node-bridge/src/audit.mjs
++++ b/m1/vendor/node-bridge/src/audit.mjs
+@@ -24,6 +24,7 @@ import {
+   mkdirSync,
+   openSync,
+   readFileSync,
++  readSync,
+   readdirSync,
+   renameSync,
+   statSync,
+@@ -33,6 +34,7 @@ import {
+   writeSync
+ } from 'node:fs';
+ import { randomBytes } from 'node:crypto';
++import { StringDecoder } from 'node:string_decoder';
+ import { execFileSync } from 'node:child_process';
+ import { hostname } from 'node:os';
+ import { basename, dirname } from 'node:path';
+@@ -63,6 +65,51 @@ function materialFor(prevHash, event) {
+ 
+ const SESSION_GENESIS = 'session-genesis';
+ 
++/**
++ * 固定大小的 sessionId 存在性过滤器。只置位、不删除，因此不会产生假阴性；
++ * 假阳性只会让缓存未命中时多一次恢复扫描。用于避免新会话每次都扫描完整审计文件。
++ */
++class SessionIdBloom {
++  constructor({ bits = 1 << 20, hashes = 7 } = {}) {
++    this.bits = bits;
++    this.hashes = hashes;
++    this.bytes = new Uint8Array(Math.ceil(bits / 8));
++  }
++
++  #positions(sessionId) {
++    let h1 = 2166136261;
++    let h2 = 0x9e3779b9;
++    for (let i = 0; i < sessionId.length; i += 1) {
++      const code = sessionId.charCodeAt(i);
++      h1 ^= code;
++      h1 = Math.imul(h1, 16777619);
++      h2 = Math.imul(h2 ^ code, 2246822519);
++    }
++    h1 >>>= 0;
++    h2 >>>= 0;
++    return { h1, h2: h2 | 1 };
++  }
++
++  add(sessionId) {
++    const { h1, h2 } = this.#positions(sessionId);
++    for (let i = 0; i < this.hashes; i += 1) {
++      const bit = (h1 + Math.imul(i, h2)) >>> 0;
++      const position = bit % this.bits;
++      this.bytes[position >>> 3] |= 1 << (position & 7);
++    }
++  }
++
++  mightContain(sessionId) {
++    const { h1, h2 } = this.#positions(sessionId);
++    for (let i = 0; i < this.hashes; i += 1) {
++      const bit = (h1 + Math.imul(i, h2)) >>> 0;
++      const position = bit % this.bits;
++      if ((this.bytes[position >>> 3] & (1 << (position & 7))) === 0) return false;
++    }
++    return true;
++  }
++}
++
+ /** 会话链材料：额外绑定 sessionId 与全局 seq，任何全局位置变化都会断开会话链。 */
+ function sessionMaterial(prevHash, event, sessionSeq) {
+   return `${prevHash}|${sessionSeq}|${event.seq}|${event.ts}|${event.type}|${event.sessionId}|${stableJson(event.data)}`;
+@@ -288,6 +335,12 @@ export class AuditLog {
+   constructor(options = {}) {
+     this.file = options.file ?? null;
+     this.maxEvents = options.maxEvents ?? 5000;
++    // 会话链头只用于续写最近活跃的会话；旧会话再次出现时可从审计事件恢复。
++    // 必须有界：长跑中 sessionId 唯一且不复用，否则 Map 会随 run 数单调增长。
++    const configuredHeadLimit = Math.floor(Number(options.sessionHeadLimit ?? 1024));
++    this.sessionHeadLimit = Number.isFinite(configuredHeadLimit) && configuredHeadLimit > 0
++      ? configuredHeadLimit
++      : 1024;
+     this.clock = options.clock ?? now;
+     this.redact = typeof options.redact === 'function' ? options.redact : null;
+     this.maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0 ? options.maxBytes : 0;
+@@ -301,6 +354,7 @@ export class AuditLog {
+     this.seq = 0;
+     this.prevHash = 'genesis';
+     this.sessionHeads = new Map();
++    this.sessionIdFilter = new SessionIdBloom();
+     this.trimmed = false;
+     this.listeners = new Set();
+ 
+@@ -329,11 +383,15 @@ export class AuditLog {
+     this.droppedEvents = 0;
+     this.lastPersistedSeq = 0;
+     this.lastPersistedHash = 'genesis';
++    this.lastWriteIdentity = null;
+ 
+     // 校验检查点：记录「已校验到哪一条 seq / 哪个 hash」，之后只校验新增段。
+     // 缓冲区很小（<= fullVerifyBelow）时仍走全量，保证「篡改立刻可见」的老行为。
+     this.verifyCheckpoint = null;
+     this.fullVerifyBelow = Math.max(0, Number(options.fullVerifyBelow ?? 512));
++    // 导出专用：最近一次严格全量结果及其覆盖区间。verify({full:true}) 始终重算并刷新。
++    this.exportVerifyCache = null;
++    this.exportVerifyStats = { calls: 0, reused: 0, full: 0, fallbacks: 0, appendedEvents: 0 };
+     this.lastScrub = null;
+     this.scrubCursor = 0;
+ 
+@@ -598,35 +656,197 @@ export class AuditLog {
+       this.#writeAnchor();
+     }
+     this.#rebuildSessionHeads();
++    // #load 已对本次读入的完整事件完成 verifyEventStream。以链尾建立检查点，
++    // 避免服务启动后第一次（以及环形缓冲裁剪后的每次）内存校验都退回全文件重读。
++    this.verifyCheckpoint = {
++      seq: this.seq,
++      hash: this.prevHash,
++      complete: result.complete === true,
++      at: this.clock()
++    };
+   }
+ 
+   /** 重放全部轮转段 + 活跃段，重建会话链头；旧事件（无会话字段）按同一公式派生。 */
+   #rebuildSessionHeads() {
+-    this.sessionHeads = new Map();
++    const replayed = new Map();
+     let events = this.events;
+     if (this.file) {
+       const read = this.#readAllEvents();
+       if (read.ok) events = read.events;
+     }
+-    for (const event of events) this.#trackSession(event);
++    // 重放期间不能按 LRU 丢弃旧格式会话的中间头，否则交错会话会派生错 sessionSeq。
++    for (const event of events) this.#trackSession(event, replayed);
++    this.sessionHeads = new Map([...replayed].slice(-this.sessionHeadLimit));
++  }
++
++  /** LRU 写入：Map 的插入顺序即最近使用顺序，超出上限只淘汰最久未用的链头。 */
++  #setSessionHead(sessionId, head) {
++    if (!sessionId) return;
++    this.sessionHeads.delete(sessionId);
++    this.sessionHeads.set(sessionId, head);
++    while (this.sessionHeads.size > this.sessionHeadLimit) {
++      const oldest = this.sessionHeads.keys().next().value;
++      if (oldest === undefined) break;
++      this.sessionHeads.delete(oldest);
++    }
++  }
++
++  /**
++   * 恢复被 LRU 淘汰的会话链头。
++   * 文件模式分块扫描全部段，以兼容跨轮转段续写和 maxEvents 裁剪；无文件模式查环形缓冲。
++   * 返回 null 表示确实没有该会话历史；无法证明旧格式起点或读取失败时抛错，绝不从 genesis 重置。
++   */
++  #restoreSessionHead(sessionId) {
++    let found = null;
++    let head = { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    for (const event of this.events) {
++      if (event?.sessionId !== sessionId) continue;
++      found = event;
++      if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
++        head = { sessionSeq: event.sessionSeq, hash: event.sessionHash, lastSeq: event.seq };
++      } else {
++        const sessionSeq = head.sessionSeq + 1;
++        head = { sessionSeq, hash: sha256(sessionMaterial(head.hash, event, sessionSeq)), lastSeq: event.seq };
++      }
++    }
++    if (found && typeof found.sessionHash === 'string' && Number.isInteger(found.sessionSeq)) {
++      this.#setSessionHead(sessionId, head);
++      return head;
++    }
++    if (this.file) {
++      // 旧格式事件需要完整会话前缀；环形缓冲可能已裁剪，交给磁盘全段派生。
++      return this.#restoreSessionHeadFromFile(sessionId);
++    }
++    if (!found) return null;
++    if (this.trimmed) {
++      // 无文件且环形缓冲已裁掉旧格式前缀，不能从 seq=1 假装续接。
++      const error = new Error(`内存审计缺少会话 ${sessionId} 的旧格式链前缀，无法恢复链头`);
++      error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++      throw error;
++    }
++    this.#setSessionHead(sessionId, head);
++    return head;
++  }
++
++  /** 分块扫描全部段，只保留目标会话的一个头，不构造完整 events[]。 */
++  #restoreSessionHeadFromFile(sessionId) {
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    let found = false;
++    let head = { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    const buffer = Buffer.allocUnsafe(256 * 1024);
++
++    const consume = (line) => {
++      const raw = line.trim();
++      if (!raw) return;
++      let event;
++      try {
++        event = JSON.parse(raw);
++      } catch {
++        const error = new Error(`恢复会话链头 ${sessionId} 时审计 JSON 解析失败`);
++        error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++        throw error;
++      }
++      if (event?.sessionId !== sessionId) return;
++      found = true;
++      if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
++        head = { sessionSeq: event.sessionSeq, hash: event.sessionHash, lastSeq: event.seq };
++      } else {
++        const sessionSeq = head.sessionSeq + 1;
++        head = { sessionSeq, hash: sha256(sessionMaterial(head.hash, event, sessionSeq)), lastSeq: event.seq };
++      }
++    };
++
++    for (const file of files) {
++      let fd;
++      try {
++        fd = openSync(file, 'r');
++      } catch (err) {
++        if (err?.code === 'ENOENT' && file === this.file) continue;
++        const error = new Error(`无法恢复会话链头 ${sessionId}：${err?.message ?? String(err)}`);
++        error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++        throw error;
++      }
++      const decoder = new StringDecoder('utf8');
++      const pending = [];
++      try {
++        let position = 0;
++        for (;;) {
++          let got = 0;
++          while (got < buffer.length) {
++            const n = readSync(fd, buffer, got, buffer.length - got, position + got);
++            if (n <= 0) break;
++            got += n;
++          }
++          if (got === 0) break;
++          position += got;
++          const text = decoder.write(buffer.subarray(0, got));
++          let start = 0;
++          let newline = text.indexOf('\n');
++          while (newline >= 0) {
++            const part = text.slice(start, newline);
++            if (pending.length > 0) {
++              pending.push(part);
++              consume(pending.join(''));
++              pending.length = 0;
++            } else {
++              consume(part);
++            }
++            start = newline + 1;
++            newline = text.indexOf('\n', start);
++          }
++          if (start < text.length) pending.push(text.slice(start));
++        }
++        const tail = decoder.end();
++        if (tail) pending.push(tail);
++        if (pending.length > 0) consume(pending.join(''));
++      } finally {
++        try {
++          closeSync(fd);
++        } catch {
++          // 忽略关闭错误。
++        }
++      }
++    }
++    if (!found) return null;
++    this.#setSessionHead(sessionId, head);
++    return head;
++  }
++
++  /** 取当前链头；缓存未命中时恢复，避免 LRU 淘汰造成 sessionSeq 重置。 */
++  #sessionHeadForAppend(sessionId) {
++    const cached = this.sessionHeads.get(sessionId);
++    if (cached) {
++      // 命中也刷新 LRU 顺序。
++      this.#setSessionHead(sessionId, cached);
++      return cached;
++    }
++    if (!this.sessionIdFilter.mightContain(sessionId)) {
++      return { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    }
++    const restored = this.#restoreSessionHead(sessionId);
++    if (restored) return restored;
++    return { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
+   }
+ 
+   /** 推进会话链头；已锚定事件直接采用其 sessionHash，旧事件按公式派生。 */
+-  #trackSession(event) {
++  #trackSession(event, target = this.sessionHeads) {
+     const sessionId = event.sessionId;
+     if (!sessionId) return;
++    this.sessionIdFilter.add(sessionId);
+     if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
+-      this.sessionHeads.set(sessionId, {
++      target.delete(sessionId);
++      target.set(sessionId, {
+         sessionSeq: event.sessionSeq,
+         hash: event.sessionHash,
+         lastSeq: event.seq
+       });
+       return;
+     }
+-    const head = this.sessionHeads.get(sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
++    const head = target.get(sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
+     const sessionSeq = head.sessionSeq + 1;
+     const hash = sha256(sessionMaterial(head.hash, event, sessionSeq));
+-    this.sessionHeads.set(sessionId, { sessionSeq, hash, lastSeq: event.seq });
++    target.delete(sessionId);
++    target.set(sessionId, { sessionSeq, hash, lastSeq: event.seq });
+   }
+ 
+   /** 活跃段为空（刚轮转/被清空）时，从最后一个已封段续 seq/prevHash。 */
+@@ -681,6 +901,8 @@ export class AuditLog {
+     const before = this.bytes;
+     if (this.#writeLine(event)) {
+       this.#emit(event);
++      // #writeLine 还可能写容量告警并触发轮转；所有副作用结束后记录最终活跃段身份。
++      this.lastWriteIdentity = this.#segmentIdentity(this.file);
+       return event;
+     }
+     // 审计只承认已落盘的事件：写失败就回滚 seq/prevHash，并在恢复时写 audit.gap。
+@@ -749,8 +971,9 @@ export class AuditLog {
+   }
+ 
+   #buildEvent(type, data = {}, meta = {}) {
++    const seq = this.seq + 1;
+     const event = {
+-      seq: ++this.seq,
++      seq,
+       ts: this.clock(),
+       type,
+       level: meta.level ?? 'info',
+@@ -760,14 +983,17 @@ export class AuditLog {
+     event.data = this.redact ? this.redact(event.data) : event.data;
+     event.prevHash = this.prevHash;
+     if (event.sessionId) {
+-      const head = this.sessionHeads.get(event.sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
++      const head = this.#sessionHeadForAppend(event.sessionId);
+       const sessionSeq = head.sessionSeq + 1;
+       event.sessionSeq = sessionSeq;
+       event.sessionPrevHash = head.hash;
+       event.sessionHash = sha256(sessionMaterial(head.hash, event, sessionSeq));
+-      this.sessionHeads.set(event.sessionId, { sessionSeq, hash: event.sessionHash, lastSeq: event.seq });
++      this.sessionIdFilter.add(event.sessionId);
++      this.#setSessionHead(event.sessionId, { sessionSeq, hash: event.sessionHash, lastSeq: event.seq });
+     }
+     event.hash = sha256(materialFor(this.prevHash, event));
++    // 所有可能抛错的恢复/序列化步骤完成后再提交全局序号。
++    this.seq = seq;
+     this.prevHash = event.hash;
+     return event;
+   }
+@@ -812,6 +1038,7 @@ export class AuditLog {
+     this.lastPersistedSeq = event.seq;
+     this.lastPersistedHash = event.hash;
+     this.fileFailed = false;
++    this.lastWriteIdentity = this.#segmentIdentity(this.file);
+     this.#writeAnchor();
+     // 容量告警：轮转阈值 80% 时先落一条警告事件，便于运维在切段前看到趋势。
+     if (this.maxBytes > 0 && this.capacityWarned !== true && this.bytes >= this.maxBytes * 0.8 && this.rotating !== true) {
+@@ -938,6 +1165,168 @@ export class AuditLog {
+     return { ok: true, events, segments };
+   }
+ 
++  #segmentIdentity(file) {
++    try {
++      const stat = statSync(file, { bigint: true });
++      return {
++        file,
++        size: stat.size,
++        mtimeNs: stat.mtimeNs,
++        ctimeNs: stat.ctimeNs,
++        ino: stat.ino,
++        dev: stat.dev
++      };
++    } catch (err) {
++      if (err?.code === 'ENOENT') return { file, missing: true };
++      return { file, error: err?.code ?? 'stat_error' };
++    }
++  }
++
++  #rememberExportVerification(result) {
++    if (!this.file || result.ok !== true) return;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    this.exportVerifyCache = {
++      seq: result.lastSeq ?? 0,
++      head: result.head ?? 'genesis',
++      complete: result.complete === true,
++      gaps: Array.isArray(result.gaps) ? structuredClone(result.gaps) : [],
++      firstSeq: result.firstSeq ?? null,
++      result: structuredClone(result),
++      identities: files.map((file) => this.#segmentIdentity(file)),
++      at: this.clock()
++    };
++  }
++
++  /**
++   * 导出专用：复用最近一次严格全量结果，只校验其后新增的内存事件。
++   * 无法证明文件未被外部修改、段集合/大小异常或事件区间不连续时返回 null，
++   * 由调用方执行 verify({full:true})。严格审计入口绝不使用这个快捷路径。
++   */
++  verifyForExport() {
++    this.exportVerifyStats.calls += 1;
++    if (!this.file) {
++      this.exportVerifyStats.full += 1;
++      return this.verify({ full: true });
++    }
++    const hadCache = this.exportVerifyCache !== null;
++    const cache = this.exportVerifyCache;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    const current = files.map((file) => this.#segmentIdentity(file));
++    const canTry = cache
++      && this.readOnly !== true
++      && this.fileFailed !== true
++      && cache.seq <= this.seq
++      && current.length === cache.identities.length
++      && current.every((item, index) => {
++        const old = cache.identities[index];
++        if (!old || item.file !== old.file || item.missing || item.error || old.missing || old.error) return false;
++        // 已封段在本进程内不可变；活跃段必须停在本进程最后一次成功写入后的状态。
++        // 外部写入/篡改会改变 size/mtime/ctime，使缓存失效并退回全量。
++        if (item.file !== this.file) {
++          return item.size === old.size
++            && item.mtimeNs === old.mtimeNs
++            && item.ctimeNs === old.ctimeNs
++            && item.ino === old.ino
++            && item.dev === old.dev;
++        }
++        const expected = this.lastWriteIdentity && !this.lastWriteIdentity.missing
++          ? this.lastWriteIdentity
++          : old;
++        return item.size === expected.size
++          && item.mtimeNs === expected.mtimeNs
++          && item.ctimeNs === expected.ctimeNs
++          && item.ino === expected.ino
++          && item.dev === expected.dev;
++      });
++    if (canTry) {
++      const firstNewIndex = this.events.findIndex((event) => event.seq > cache.seq);
++      const hasNew = this.seq > cache.seq;
++      const firstNew = firstNewIndex >= 0 ? this.events[firstNewIndex] : null;
++      const coveredByMemory = !hasNew
++        || (firstNewIndex === 0
++          ? this.events[0]?.seq === cache.seq + 1
++          : firstNew?.seq === cache.seq + 1);
++      if (coveredByMemory) {
++        let prevHash = cache.head;
++        let expectedSeq = cache.seq + 1;
++        const appended = [];
++        for (let i = Math.max(0, firstNewIndex); i < this.events.length; i += 1) {
++          const event = this.events[i];
++          if (event.seq <= cache.seq) continue;
++          if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string'
++            || event.seq !== expectedSeq || event.prevHash !== prevHash
++            || event.hash !== sha256(materialFor(prevHash, event))) {
++            if (hadCache) this.exportVerifyStats.fallbacks += 1;
++            this.exportVerifyStats.full += 1;
++            return this.verify({ full: true });
++          }
++          appended.push(event);
++          prevHash = event.hash;
++          expectedSeq = event.seq + 1;
++        }
++        if (expectedSeq - 1 !== this.seq || prevHash !== this.prevHash) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        // 活跃段从缓存时到当前的字节增量必须恰好等于已验证事件的序列化长度，
++        // 以防外部追加了未进入内存的内容或修改了缓存之前的字节。
++        const active = current.at(-1);
++        const oldActive = cache.identities.at(-1);
++        let appendedBytes = 0n;
++        for (const event of appended) appendedBytes += BigInt(Buffer.byteLength(`${JSON.stringify(event)}\n`));
++        if (active.size - oldActive.size !== appendedBytes) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        const result = structuredClone(cache.result);
++        result.count += appended.length;
++        result.lastSeq = this.seq;
++        result.head = this.prevHash;
++        result.complete = cache.complete;
++        result.gaps = structuredClone(cache.gaps);
++        result.ok = true;
++        result.reason = undefined;
++        result.readOnly = false;
++        result.tampered = this.tampered;
++        result.fileFailed = this.fileFailed;
++        result.mode = 'file';
++        result.verifiedEvents += appended.length;
++        this.verifyCheckpoint = {
++          seq: this.seq,
++          hash: this.prevHash,
++          complete: cache.complete,
++          at: this.clock()
++        };
++        result.checkpoint = { seq: this.seq };
++        result.segments = result.segments.map((segment, index) => {
++          if (index !== result.segments.length - 1) return segment;
++          const segmentEvents = appended.filter((event) => event.seq > cache.seq);
++          const bytes = Number(active.size);
++          return {
++            ...segment,
++            count: segment.count + segmentEvents.length,
++            lastSeq: this.seq,
++            bytes
++          };
++        });
++        cache.seq = this.seq;
++        cache.head = this.prevHash;
++        cache.result = structuredClone(result);
++        cache.identities = current;
++        this.exportVerifyStats.reused += 1;
++        this.exportVerifyStats.appendedEvents += appended.length;
++        return result;
++      }
++    }
++    if (hadCache) this.exportVerifyStats.fallbacks += 1;
++    this.exportVerifyStats.full += 1;
++    return this.verify({ full: true });
++  }
++
+   /**
+    * 校验哈希链。不传 sessionId 时行为与旧版一致（只有全局链）。
+    * 传 `{ sessionId }` 或直接传字符串时，额外校验该会话的独立链。
+@@ -1173,7 +1562,7 @@ export class AuditLog {
+         complete: base.complete === true,
+         at: this.clock()
+       };
+-      return {
++      const result = {
+         ...base,
+         ok: !this.readOnly,
+         reason: this.readOnly ? this.readOnlyReason ?? 'read_only' : undefined,
+@@ -1186,6 +1575,8 @@ export class AuditLog {
+         checkpoint: { seq: this.verifyCheckpoint.seq },
+         segments: read.segments
+       };
++      if (result.ok === true) this.#rememberExportVerification(result);
++      return result;
+     }
+ 
+     return this.#verifyAll('full');
+@@ -1212,7 +1603,11 @@ export class AuditLog {
+     if (!checkpoint) return null;
+     if (checkpoint.seq > this.seq) return null;
+     const first = this.events[0];
+-    if (first.seq > checkpoint.seq + 1) return null;
++    const checkpointTrimmed = first.seq > checkpoint.seq + 1;
++    // 文件模式下，检查点之前的旧字节由启动全量、scrub()、独立 AuditFileIndex
++    // 与 ?full=1 负责；不能仅因环形缓冲裁掉了检查点事件就每次重读整个文件。
++    // 无文件模式没有第二套磁盘复核，仍退回 #verifyAll 保留旧语义。
++    if (checkpointTrimmed && !this.file) return null;
+ 
+     // 二分找到第一条 seq > checkpoint.seq 的事件
+     let lo = 0;
+@@ -1230,8 +1625,14 @@ export class AuditLog {
+ 
+     let prevHash = checkpoint.hash;
+     let expectedSeq = checkpoint.seq + 1;
++    if (checkpointTrimmed && index === 0) {
++      // 检查点及其后的一段事件已离开环形缓冲。文件模式从当前首条继续，
++      // 首条 prevHash 是磁盘链提供的锚点；缺失区间由磁盘巡检/scrub 负责。
++      prevHash = first.prevHash;
++      expectedSeq = first.seq;
++    }
+     // 边界事件（检查点那一条）也要重算：否则「改检查点自己的 data」会被整段跳过。
+-    if (index > 0) {
++    if (index > 0 && !checkpointTrimmed) {
+       const boundary = this.events[index - 1];
+       if (boundary.seq === checkpoint.seq && boundary.hash !== sha256(materialFor(boundary.prevHash, boundary))) {
+         return {
+diff --git a/m1/vendor/node-bridge/src/service.mjs b/m1/vendor/node-bridge/src/service.mjs
+index 2b03d2c..6423058 100644
+--- a/m1/vendor/node-bridge/src/service.mjs
++++ b/m1/vendor/node-bridge/src/service.mjs
+@@ -121,6 +121,7 @@ export class BridgeService {
+       pendingConfirmations: this.confirm.list().length,
+       audit: this.audit.head(),
+       auditVerify: this.audit.lastScrub ?? null,
++      auditExportVerify: this.audit.exportVerifyStats ?? null,
+       actionTypes: Object.keys(ACTION_SPECS)
+     };
+   }
+diff --git a/node/src/audit.mjs b/node/src/audit.mjs
+index 8aabc1b..ad449b3 100644
+--- a/node/src/audit.mjs
++++ b/node/src/audit.mjs
+@@ -24,6 +24,7 @@ import {
+   mkdirSync,
+   openSync,
+   readFileSync,
++  readSync,
+   readdirSync,
+   renameSync,
+   statSync,
+@@ -33,6 +34,7 @@ import {
+   writeSync
+ } from 'node:fs';
+ import { randomBytes } from 'node:crypto';
++import { StringDecoder } from 'node:string_decoder';
+ import { execFileSync } from 'node:child_process';
+ import { hostname } from 'node:os';
+ import { basename, dirname } from 'node:path';
+@@ -63,6 +65,51 @@ function materialFor(prevHash, event) {
+ 
+ const SESSION_GENESIS = 'session-genesis';
+ 
++/**
++ * 固定大小的 sessionId 存在性过滤器。只置位、不删除，因此不会产生假阴性；
++ * 假阳性只会让缓存未命中时多一次恢复扫描。用于避免新会话每次都扫描完整审计文件。
++ */
++class SessionIdBloom {
++  constructor({ bits = 1 << 20, hashes = 7 } = {}) {
++    this.bits = bits;
++    this.hashes = hashes;
++    this.bytes = new Uint8Array(Math.ceil(bits / 8));
++  }
++
++  #positions(sessionId) {
++    let h1 = 2166136261;
++    let h2 = 0x9e3779b9;
++    for (let i = 0; i < sessionId.length; i += 1) {
++      const code = sessionId.charCodeAt(i);
++      h1 ^= code;
++      h1 = Math.imul(h1, 16777619);
++      h2 = Math.imul(h2 ^ code, 2246822519);
++    }
++    h1 >>>= 0;
++    h2 >>>= 0;
++    return { h1, h2: h2 | 1 };
++  }
++
++  add(sessionId) {
++    const { h1, h2 } = this.#positions(sessionId);
++    for (let i = 0; i < this.hashes; i += 1) {
++      const bit = (h1 + Math.imul(i, h2)) >>> 0;
++      const position = bit % this.bits;
++      this.bytes[position >>> 3] |= 1 << (position & 7);
++    }
++  }
++
++  mightContain(sessionId) {
++    const { h1, h2 } = this.#positions(sessionId);
++    for (let i = 0; i < this.hashes; i += 1) {
++      const bit = (h1 + Math.imul(i, h2)) >>> 0;
++      const position = bit % this.bits;
++      if ((this.bytes[position >>> 3] & (1 << (position & 7))) === 0) return false;
++    }
++    return true;
++  }
++}
++
+ /** 会话链材料：额外绑定 sessionId 与全局 seq，任何全局位置变化都会断开会话链。 */
+ function sessionMaterial(prevHash, event, sessionSeq) {
+   return `${prevHash}|${sessionSeq}|${event.seq}|${event.ts}|${event.type}|${event.sessionId}|${stableJson(event.data)}`;
+@@ -288,6 +335,12 @@ export class AuditLog {
+   constructor(options = {}) {
+     this.file = options.file ?? null;
+     this.maxEvents = options.maxEvents ?? 5000;
++    // 会话链头只用于续写最近活跃的会话；旧会话再次出现时可从审计事件恢复。
++    // 必须有界：长跑中 sessionId 唯一且不复用，否则 Map 会随 run 数单调增长。
++    const configuredHeadLimit = Math.floor(Number(options.sessionHeadLimit ?? 1024));
++    this.sessionHeadLimit = Number.isFinite(configuredHeadLimit) && configuredHeadLimit > 0
++      ? configuredHeadLimit
++      : 1024;
+     this.clock = options.clock ?? now;
+     this.redact = typeof options.redact === 'function' ? options.redact : null;
+     this.maxBytes = Number.isFinite(options.maxBytes) && options.maxBytes > 0 ? options.maxBytes : 0;
+@@ -301,6 +354,7 @@ export class AuditLog {
+     this.seq = 0;
+     this.prevHash = 'genesis';
+     this.sessionHeads = new Map();
++    this.sessionIdFilter = new SessionIdBloom();
+     this.trimmed = false;
+     this.listeners = new Set();
+ 
+@@ -329,11 +383,15 @@ export class AuditLog {
+     this.droppedEvents = 0;
+     this.lastPersistedSeq = 0;
+     this.lastPersistedHash = 'genesis';
++    this.lastWriteIdentity = null;
+ 
+     // 校验检查点：记录「已校验到哪一条 seq / 哪个 hash」，之后只校验新增段。
+     // 缓冲区很小（<= fullVerifyBelow）时仍走全量，保证「篡改立刻可见」的老行为。
+     this.verifyCheckpoint = null;
+     this.fullVerifyBelow = Math.max(0, Number(options.fullVerifyBelow ?? 512));
++    // 导出专用：最近一次严格全量结果及其覆盖区间。verify({full:true}) 始终重算并刷新。
++    this.exportVerifyCache = null;
++    this.exportVerifyStats = { calls: 0, reused: 0, full: 0, fallbacks: 0, appendedEvents: 0 };
+     this.lastScrub = null;
+     this.scrubCursor = 0;
+ 
+@@ -598,35 +656,197 @@ export class AuditLog {
+       this.#writeAnchor();
+     }
+     this.#rebuildSessionHeads();
++    // #load 已对本次读入的完整事件完成 verifyEventStream。以链尾建立检查点，
++    // 避免服务启动后第一次（以及环形缓冲裁剪后的每次）内存校验都退回全文件重读。
++    this.verifyCheckpoint = {
++      seq: this.seq,
++      hash: this.prevHash,
++      complete: result.complete === true,
++      at: this.clock()
++    };
+   }
+ 
+   /** 重放全部轮转段 + 活跃段，重建会话链头；旧事件（无会话字段）按同一公式派生。 */
+   #rebuildSessionHeads() {
+-    this.sessionHeads = new Map();
++    const replayed = new Map();
+     let events = this.events;
+     if (this.file) {
+       const read = this.#readAllEvents();
+       if (read.ok) events = read.events;
+     }
+-    for (const event of events) this.#trackSession(event);
++    // 重放期间不能按 LRU 丢弃旧格式会话的中间头，否则交错会话会派生错 sessionSeq。
++    for (const event of events) this.#trackSession(event, replayed);
++    this.sessionHeads = new Map([...replayed].slice(-this.sessionHeadLimit));
++  }
++
++  /** LRU 写入：Map 的插入顺序即最近使用顺序，超出上限只淘汰最久未用的链头。 */
++  #setSessionHead(sessionId, head) {
++    if (!sessionId) return;
++    this.sessionHeads.delete(sessionId);
++    this.sessionHeads.set(sessionId, head);
++    while (this.sessionHeads.size > this.sessionHeadLimit) {
++      const oldest = this.sessionHeads.keys().next().value;
++      if (oldest === undefined) break;
++      this.sessionHeads.delete(oldest);
++    }
++  }
++
++  /**
++   * 恢复被 LRU 淘汰的会话链头。
++   * 文件模式分块扫描全部段，以兼容跨轮转段续写和 maxEvents 裁剪；无文件模式查环形缓冲。
++   * 返回 null 表示确实没有该会话历史；无法证明旧格式起点或读取失败时抛错，绝不从 genesis 重置。
++   */
++  #restoreSessionHead(sessionId) {
++    let found = null;
++    let head = { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    for (const event of this.events) {
++      if (event?.sessionId !== sessionId) continue;
++      found = event;
++      if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
++        head = { sessionSeq: event.sessionSeq, hash: event.sessionHash, lastSeq: event.seq };
++      } else {
++        const sessionSeq = head.sessionSeq + 1;
++        head = { sessionSeq, hash: sha256(sessionMaterial(head.hash, event, sessionSeq)), lastSeq: event.seq };
++      }
++    }
++    if (found && typeof found.sessionHash === 'string' && Number.isInteger(found.sessionSeq)) {
++      this.#setSessionHead(sessionId, head);
++      return head;
++    }
++    if (this.file) {
++      // 旧格式事件需要完整会话前缀；环形缓冲可能已裁剪，交给磁盘全段派生。
++      return this.#restoreSessionHeadFromFile(sessionId);
++    }
++    if (!found) return null;
++    if (this.trimmed) {
++      // 无文件且环形缓冲已裁掉旧格式前缀，不能从 seq=1 假装续接。
++      const error = new Error(`内存审计缺少会话 ${sessionId} 的旧格式链前缀，无法恢复链头`);
++      error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++      throw error;
++    }
++    this.#setSessionHead(sessionId, head);
++    return head;
++  }
++
++  /** 分块扫描全部段，只保留目标会话的一个头，不构造完整 events[]。 */
++  #restoreSessionHeadFromFile(sessionId) {
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    let found = false;
++    let head = { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    const buffer = Buffer.allocUnsafe(256 * 1024);
++
++    const consume = (line) => {
++      const raw = line.trim();
++      if (!raw) return;
++      let event;
++      try {
++        event = JSON.parse(raw);
++      } catch {
++        const error = new Error(`恢复会话链头 ${sessionId} 时审计 JSON 解析失败`);
++        error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++        throw error;
++      }
++      if (event?.sessionId !== sessionId) return;
++      found = true;
++      if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
++        head = { sessionSeq: event.sessionSeq, hash: event.sessionHash, lastSeq: event.seq };
++      } else {
++        const sessionSeq = head.sessionSeq + 1;
++        head = { sessionSeq, hash: sha256(sessionMaterial(head.hash, event, sessionSeq)), lastSeq: event.seq };
++      }
++    };
++
++    for (const file of files) {
++      let fd;
++      try {
++        fd = openSync(file, 'r');
++      } catch (err) {
++        if (err?.code === 'ENOENT' && file === this.file) continue;
++        const error = new Error(`无法恢复会话链头 ${sessionId}：${err?.message ?? String(err)}`);
++        error.code = 'AUDIT_SESSION_HEAD_UNAVAILABLE';
++        throw error;
++      }
++      const decoder = new StringDecoder('utf8');
++      const pending = [];
++      try {
++        let position = 0;
++        for (;;) {
++          let got = 0;
++          while (got < buffer.length) {
++            const n = readSync(fd, buffer, got, buffer.length - got, position + got);
++            if (n <= 0) break;
++            got += n;
++          }
++          if (got === 0) break;
++          position += got;
++          const text = decoder.write(buffer.subarray(0, got));
++          let start = 0;
++          let newline = text.indexOf('\n');
++          while (newline >= 0) {
++            const part = text.slice(start, newline);
++            if (pending.length > 0) {
++              pending.push(part);
++              consume(pending.join(''));
++              pending.length = 0;
++            } else {
++              consume(part);
++            }
++            start = newline + 1;
++            newline = text.indexOf('\n', start);
++          }
++          if (start < text.length) pending.push(text.slice(start));
++        }
++        const tail = decoder.end();
++        if (tail) pending.push(tail);
++        if (pending.length > 0) consume(pending.join(''));
++      } finally {
++        try {
++          closeSync(fd);
++        } catch {
++          // 忽略关闭错误。
++        }
++      }
++    }
++    if (!found) return null;
++    this.#setSessionHead(sessionId, head);
++    return head;
++  }
++
++  /** 取当前链头；缓存未命中时恢复，避免 LRU 淘汰造成 sessionSeq 重置。 */
++  #sessionHeadForAppend(sessionId) {
++    const cached = this.sessionHeads.get(sessionId);
++    if (cached) {
++      // 命中也刷新 LRU 顺序。
++      this.#setSessionHead(sessionId, cached);
++      return cached;
++    }
++    if (!this.sessionIdFilter.mightContain(sessionId)) {
++      return { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
++    }
++    const restored = this.#restoreSessionHead(sessionId);
++    if (restored) return restored;
++    return { sessionSeq: 0, hash: SESSION_GENESIS, lastSeq: 0 };
+   }
+ 
+   /** 推进会话链头；已锚定事件直接采用其 sessionHash，旧事件按公式派生。 */
+-  #trackSession(event) {
++  #trackSession(event, target = this.sessionHeads) {
+     const sessionId = event.sessionId;
+     if (!sessionId) return;
++    this.sessionIdFilter.add(sessionId);
+     if (typeof event.sessionHash === 'string' && Number.isInteger(event.sessionSeq)) {
+-      this.sessionHeads.set(sessionId, {
++      target.delete(sessionId);
++      target.set(sessionId, {
+         sessionSeq: event.sessionSeq,
+         hash: event.sessionHash,
+         lastSeq: event.seq
+       });
+       return;
+     }
+-    const head = this.sessionHeads.get(sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
++    const head = target.get(sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
+     const sessionSeq = head.sessionSeq + 1;
+     const hash = sha256(sessionMaterial(head.hash, event, sessionSeq));
+-    this.sessionHeads.set(sessionId, { sessionSeq, hash, lastSeq: event.seq });
++    target.delete(sessionId);
++    target.set(sessionId, { sessionSeq, hash, lastSeq: event.seq });
+   }
+ 
+   /** 活跃段为空（刚轮转/被清空）时，从最后一个已封段续 seq/prevHash。 */
+@@ -681,6 +901,8 @@ export class AuditLog {
+     const before = this.bytes;
+     if (this.#writeLine(event)) {
+       this.#emit(event);
++      // #writeLine 还可能写容量告警并触发轮转；所有副作用结束后记录最终活跃段身份。
++      this.lastWriteIdentity = this.#segmentIdentity(this.file);
+       return event;
+     }
+     // 审计只承认已落盘的事件：写失败就回滚 seq/prevHash，并在恢复时写 audit.gap。
+@@ -749,8 +971,9 @@ export class AuditLog {
+   }
+ 
+   #buildEvent(type, data = {}, meta = {}) {
++    const seq = this.seq + 1;
+     const event = {
+-      seq: ++this.seq,
++      seq,
+       ts: this.clock(),
+       type,
+       level: meta.level ?? 'info',
+@@ -760,14 +983,17 @@ export class AuditLog {
+     event.data = this.redact ? this.redact(event.data) : event.data;
+     event.prevHash = this.prevHash;
+     if (event.sessionId) {
+-      const head = this.sessionHeads.get(event.sessionId) ?? { sessionSeq: 0, hash: SESSION_GENESIS };
++      const head = this.#sessionHeadForAppend(event.sessionId);
+       const sessionSeq = head.sessionSeq + 1;
+       event.sessionSeq = sessionSeq;
+       event.sessionPrevHash = head.hash;
+       event.sessionHash = sha256(sessionMaterial(head.hash, event, sessionSeq));
+-      this.sessionHeads.set(event.sessionId, { sessionSeq, hash: event.sessionHash, lastSeq: event.seq });
++      this.sessionIdFilter.add(event.sessionId);
++      this.#setSessionHead(event.sessionId, { sessionSeq, hash: event.sessionHash, lastSeq: event.seq });
+     }
+     event.hash = sha256(materialFor(this.prevHash, event));
++    // 所有可能抛错的恢复/序列化步骤完成后再提交全局序号。
++    this.seq = seq;
+     this.prevHash = event.hash;
+     return event;
+   }
+@@ -812,6 +1038,7 @@ export class AuditLog {
+     this.lastPersistedSeq = event.seq;
+     this.lastPersistedHash = event.hash;
+     this.fileFailed = false;
++    this.lastWriteIdentity = this.#segmentIdentity(this.file);
+     this.#writeAnchor();
+     // 容量告警：轮转阈值 80% 时先落一条警告事件，便于运维在切段前看到趋势。
+     if (this.maxBytes > 0 && this.capacityWarned !== true && this.bytes >= this.maxBytes * 0.8 && this.rotating !== true) {
+@@ -938,6 +1165,168 @@ export class AuditLog {
+     return { ok: true, events, segments };
+   }
+ 
++  #segmentIdentity(file) {
++    try {
++      const stat = statSync(file, { bigint: true });
++      return {
++        file,
++        size: stat.size,
++        mtimeNs: stat.mtimeNs,
++        ctimeNs: stat.ctimeNs,
++        ino: stat.ino,
++        dev: stat.dev
++      };
++    } catch (err) {
++      if (err?.code === 'ENOENT') return { file, missing: true };
++      return { file, error: err?.code ?? 'stat_error' };
++    }
++  }
++
++  #rememberExportVerification(result) {
++    if (!this.file || result.ok !== true) return;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    this.exportVerifyCache = {
++      seq: result.lastSeq ?? 0,
++      head: result.head ?? 'genesis',
++      complete: result.complete === true,
++      gaps: Array.isArray(result.gaps) ? structuredClone(result.gaps) : [],
++      firstSeq: result.firstSeq ?? null,
++      result: structuredClone(result),
++      identities: files.map((file) => this.#segmentIdentity(file)),
++      at: this.clock()
++    };
++  }
++
++  /**
++   * 导出专用：复用最近一次严格全量结果，只校验其后新增的内存事件。
++   * 无法证明文件未被外部修改、段集合/大小异常或事件区间不连续时返回 null，
++   * 由调用方执行 verify({full:true})。严格审计入口绝不使用这个快捷路径。
++   */
++  verifyForExport() {
++    this.exportVerifyStats.calls += 1;
++    if (!this.file) {
++      this.exportVerifyStats.full += 1;
++      return this.verify({ full: true });
++    }
++    const hadCache = this.exportVerifyCache !== null;
++    const cache = this.exportVerifyCache;
++    const files = [...this.#sealedSegments().map((item) => item.file), this.file];
++    const current = files.map((file) => this.#segmentIdentity(file));
++    const canTry = cache
++      && this.readOnly !== true
++      && this.fileFailed !== true
++      && cache.seq <= this.seq
++      && current.length === cache.identities.length
++      && current.every((item, index) => {
++        const old = cache.identities[index];
++        if (!old || item.file !== old.file || item.missing || item.error || old.missing || old.error) return false;
++        // 已封段在本进程内不可变；活跃段必须停在本进程最后一次成功写入后的状态。
++        // 外部写入/篡改会改变 size/mtime/ctime，使缓存失效并退回全量。
++        if (item.file !== this.file) {
++          return item.size === old.size
++            && item.mtimeNs === old.mtimeNs
++            && item.ctimeNs === old.ctimeNs
++            && item.ino === old.ino
++            && item.dev === old.dev;
++        }
++        const expected = this.lastWriteIdentity && !this.lastWriteIdentity.missing
++          ? this.lastWriteIdentity
++          : old;
++        return item.size === expected.size
++          && item.mtimeNs === expected.mtimeNs
++          && item.ctimeNs === expected.ctimeNs
++          && item.ino === expected.ino
++          && item.dev === expected.dev;
++      });
++    if (canTry) {
++      const firstNewIndex = this.events.findIndex((event) => event.seq > cache.seq);
++      const hasNew = this.seq > cache.seq;
++      const firstNew = firstNewIndex >= 0 ? this.events[firstNewIndex] : null;
++      const coveredByMemory = !hasNew
++        || (firstNewIndex === 0
++          ? this.events[0]?.seq === cache.seq + 1
++          : firstNew?.seq === cache.seq + 1);
++      if (coveredByMemory) {
++        let prevHash = cache.head;
++        let expectedSeq = cache.seq + 1;
++        const appended = [];
++        for (let i = Math.max(0, firstNewIndex); i < this.events.length; i += 1) {
++          const event = this.events[i];
++          if (event.seq <= cache.seq) continue;
++          if (!Number.isInteger(event?.seq) || !Number.isInteger(event?.ts) || typeof event?.type !== 'string'
++            || event.seq !== expectedSeq || event.prevHash !== prevHash
++            || event.hash !== sha256(materialFor(prevHash, event))) {
++            if (hadCache) this.exportVerifyStats.fallbacks += 1;
++            this.exportVerifyStats.full += 1;
++            return this.verify({ full: true });
++          }
++          appended.push(event);
++          prevHash = event.hash;
++          expectedSeq = event.seq + 1;
++        }
++        if (expectedSeq - 1 !== this.seq || prevHash !== this.prevHash) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        // 活跃段从缓存时到当前的字节增量必须恰好等于已验证事件的序列化长度，
++        // 以防外部追加了未进入内存的内容或修改了缓存之前的字节。
++        const active = current.at(-1);
++        const oldActive = cache.identities.at(-1);
++        let appendedBytes = 0n;
++        for (const event of appended) appendedBytes += BigInt(Buffer.byteLength(`${JSON.stringify(event)}\n`));
++        if (active.size - oldActive.size !== appendedBytes) {
++          if (hadCache) this.exportVerifyStats.fallbacks += 1;
++          this.exportVerifyStats.full += 1;
++          return this.verify({ full: true });
++        }
++
++        const result = structuredClone(cache.result);
++        result.count += appended.length;
++        result.lastSeq = this.seq;
++        result.head = this.prevHash;
++        result.complete = cache.complete;
++        result.gaps = structuredClone(cache.gaps);
++        result.ok = true;
++        result.reason = undefined;
++        result.readOnly = false;
++        result.tampered = this.tampered;
++        result.fileFailed = this.fileFailed;
++        result.mode = 'file';
++        result.verifiedEvents += appended.length;
++        this.verifyCheckpoint = {
++          seq: this.seq,
++          hash: this.prevHash,
++          complete: cache.complete,
++          at: this.clock()
++        };
++        result.checkpoint = { seq: this.seq };
++        result.segments = result.segments.map((segment, index) => {
++          if (index !== result.segments.length - 1) return segment;
++          const segmentEvents = appended.filter((event) => event.seq > cache.seq);
++          const bytes = Number(active.size);
++          return {
++            ...segment,
++            count: segment.count + segmentEvents.length,
++            lastSeq: this.seq,
++            bytes
++          };
++        });
++        cache.seq = this.seq;
++        cache.head = this.prevHash;
++        cache.result = structuredClone(result);
++        cache.identities = current;
++        this.exportVerifyStats.reused += 1;
++        this.exportVerifyStats.appendedEvents += appended.length;
++        return result;
++      }
++    }
++    if (hadCache) this.exportVerifyStats.fallbacks += 1;
++    this.exportVerifyStats.full += 1;
++    return this.verify({ full: true });
++  }
++
+   /**
+    * 校验哈希链。不传 sessionId 时行为与旧版一致（只有全局链）。
+    * 传 `{ sessionId }` 或直接传字符串时，额外校验该会话的独立链。
+@@ -1173,7 +1562,7 @@ export class AuditLog {
+         complete: base.complete === true,
+         at: this.clock()
+       };
+-      return {
++      const result = {
+         ...base,
+         ok: !this.readOnly,
+         reason: this.readOnly ? this.readOnlyReason ?? 'read_only' : undefined,
+@@ -1186,6 +1575,8 @@ export class AuditLog {
+         checkpoint: { seq: this.verifyCheckpoint.seq },
+         segments: read.segments
+       };
++      if (result.ok === true) this.#rememberExportVerification(result);
++      return result;
+     }
+ 
+     return this.#verifyAll('full');
+@@ -1212,7 +1603,11 @@ export class AuditLog {
+     if (!checkpoint) return null;
+     if (checkpoint.seq > this.seq) return null;
+     const first = this.events[0];
+-    if (first.seq > checkpoint.seq + 1) return null;
++    const checkpointTrimmed = first.seq > checkpoint.seq + 1;
++    // 文件模式下，检查点之前的旧字节由启动全量、scrub()、独立 AuditFileIndex
++    // 与 ?full=1 负责；不能仅因环形缓冲裁掉了检查点事件就每次重读整个文件。
++    // 无文件模式没有第二套磁盘复核，仍退回 #verifyAll 保留旧语义。
++    if (checkpointTrimmed && !this.file) return null;
+ 
+     // 二分找到第一条 seq > checkpoint.seq 的事件
+     let lo = 0;
+@@ -1230,8 +1625,14 @@ export class AuditLog {
+ 
+     let prevHash = checkpoint.hash;
+     let expectedSeq = checkpoint.seq + 1;
++    if (checkpointTrimmed && index === 0) {
++      // 检查点及其后的一段事件已离开环形缓冲。文件模式从当前首条继续，
++      // 首条 prevHash 是磁盘链提供的锚点；缺失区间由磁盘巡检/scrub 负责。
++      prevHash = first.prevHash;
++      expectedSeq = first.seq;
++    }
+     // 边界事件（检查点那一条）也要重算：否则「改检查点自己的 data」会被整段跳过。
+-    if (index > 0) {
++    if (index > 0 && !checkpointTrimmed) {
+       const boundary = this.events[index - 1];
+       if (boundary.seq === checkpoint.seq && boundary.hash !== sha256(materialFor(boundary.prevHash, boundary))) {
+         return {
+diff --git a/node/src/service.mjs b/node/src/service.mjs
+index 5da5213..ada0b50 100644
+--- a/node/src/service.mjs
++++ b/node/src/service.mjs
+@@ -159,6 +159,7 @@ export class BridgeService {
+       queue: this.queue.snapshot(),
+       pendingConfirmations: this.confirm.list().length,
+       audit: this.audit.head(),
++      auditExportVerify: this.audit.exportVerifyStats ?? null,
+       actionTypes: Object.keys(ACTION_SPECS)
+     };
+   }

@@ -1,0 +1,29 @@
+{
+  "pid": 36435,
+  "port": 32821,
+  "inspectPort": 45501,
+  "argv": [
+    "--inspect=127.0.0.1:45501",
+    "bin/wordspirit.mjs",
+    "serve",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "32821",
+    "--audit-file",
+    "/workspace/cursor-swarm-agent-079ibngn/.work/soak-runtime/evidence/rss-export-paced-final/audit.jsonl",
+    "--export-dir",
+    "/workspace/cursor-swarm-agent-079ibngn/.work/soak-runtime/evidence/rss-export-paced-final/exports",
+    "--token",
+    "soak-token-0.2.0",
+    "--confirm-timeout",
+    "20000",
+    "--action-latency",
+    "25"
+  ],
+  "cwd": "/workspace/cursor-swarm-agent-079ibngn/.work/skydive-rss-fix/m1",
+  "startedAt": "2026-12-18T14:17:22.397Z",
+  "durationSec": 1800,
+  "baselineSec": 20,
+  "heapSamplerError": null
+}

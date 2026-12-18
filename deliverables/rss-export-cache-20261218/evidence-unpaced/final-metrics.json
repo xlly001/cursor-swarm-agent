@@ -1,0 +1,919 @@
+{
+  "ok": true,
+  "runs": [],
+  "runsRunning": 0,
+  "runsRetained": 200,
+  "runsTotal": 6044,
+  "runsEvicted": 5844,
+  "runEventsDropped": 20562,
+  "runStore": {
+    "file": "/workspace/cursor-swarm-agent-079ibngn/.work/soak-runtime/evidence/rss-export-cache-final/runs.json",
+    "enabled": true,
+    "durable": true,
+    "loaded": true,
+    "records": 2200,
+    "readOnly": false,
+    "loadError": null,
+    "lastError": null,
+    "writeFailures": 0,
+    "writes": 22610,
+    "recoveredRunning": 0
+  },
+  "recoveryAuditsPending": 0,
+  "exports": {
+    "queued": 6044,
+    "written": 6044,
+    "failed": 0,
+    "pending": 0,
+    "maxPending": 6,
+    "buildMsTotal": 7555.800838003375,
+    "writeMsTotal": 1192018.4629910053,
+    "lastError": null
+  },
+  "audio": {
+    "active": 0,
+    "runs": [
+      {
+        "runId": "run_v5XewIYA6HPs",
+        "state": "released"
+      },
+      {
+        "runId": "run_-yNtUXd2irda",
+        "state": "released"
+      },
+      {
+        "runId": "run_oxDWztSObbtd",
+        "state": "released"
+      },
+      {
+        "runId": "run_rjxY866rHjJV",
+        "state": "released"
+      },
+      {
+        "runId": "run_jYyJCQFZoVCr",
+        "state": "released"
+      },
+      {
+        "runId": "run_SEjiQ2JUjExj",
+        "state": "released"
+      },
+      {
+        "runId": "run_Z3BjMm0nrWIS",
+        "state": "released"
+      },
+      {
+        "runId": "run_CidGisya95zN",
+        "state": "released"
+      },
+      {
+        "runId": "run_AMcKuv7j3iZT",
+        "state": "released"
+      },
+      {
+        "runId": "run_aSEnRYbI-gua",
+        "state": "released"
+      },
+      {
+        "runId": "run_C59ALkPJ1RGk",
+        "state": "released"
+      },
+      {
+        "runId": "run_aHhDZsqx0jAD",
+        "state": "released"
+      },
+      {
+        "runId": "run_1KcjUoO84-f9",
+        "state": "released"
+      },
+      {
+        "runId": "run_svqeSLaa1194",
+        "state": "released"
+      },
+      {
+        "runId": "run_P2l0XBOYX4lx",
+        "state": "released"
+      },
+      {
+        "runId": "run_OFqBzOjersw9",
+        "state": "released"
+      },
+      {
+        "runId": "run_gkQv0aE_hPl4",
+        "state": "released"
+      },
+      {
+        "runId": "run_jgX7lVrMWCdY",
+        "state": "released"
+      },
+      {
+        "runId": "run_OzXcZ75VFS28",
+        "state": "released"
+      },
+      {
+        "runId": "run_vRlZ1EJR9C_w",
+        "state": "released"
+      },
+      {
+        "runId": "run_pnNwfpDDZpJ-",
+        "state": "released"
+      },
+      {
+        "runId": "run_-e7rI9B6hzbI",
+        "state": "released"
+      },
+      {
+        "runId": "run_OyKH8dJ8-uKp",
+        "state": "released"
+      },
+      {
+        "runId": "run_dNVz7Ewiv9dS",
+        "state": "released"
+      },
+      {
+        "runId": "run_PLd3kwMHMItP",
+        "state": "released"
+      },
+      {
+        "runId": "run_-5QfeVV03uE8",
+        "state": "released"
+      },
+      {
+        "runId": "run_wCOx79a-X8-C",
+        "state": "released"
+      },
+      {
+        "runId": "run_8uniY82rQ55k",
+        "state": "released"
+      },
+      {
+        "runId": "run_BmAOx1tmv-gQ",
+        "state": "released"
+      },
+      {
+        "runId": "run_drjG8HZe_3pB",
+        "state": "released"
+      },
+      {
+        "runId": "run_9nT-v0qEes_s",
+        "state": "released"
+      },
+      {
+        "runId": "run_4FoW7iLJpAX7",
+        "state": "released"
+      },
+      {
+        "runId": "run_Zh8WgiG0ENjX",
+        "state": "released"
+      },
+      {
+        "runId": "run_gNHtJU4kav9r",
+        "state": "released"
+      },
+      {
+        "runId": "run_dJPSKZIcsbeD",
+        "state": "released"
+      },
+      {
+        "runId": "run_AysXkenBJ8c_",
+        "state": "released"
+      },
+      {
+        "runId": "run_XLM4ro6zPHv-",
+        "state": "released"
+      },
+      {
+        "runId": "run_ULn-8jm5T1Y3",
+        "state": "released"
+      },
+      {
+        "runId": "run_lNRsrUIwK-AW",
+        "state": "released"
+      },
+      {
+        "runId": "run_0t0SIUTGmJ7k",
+        "state": "released"
+      },
+      {
+        "runId": "run_jm7L3vBx6SQA",
+        "state": "released"
+      },
+      {
+        "runId": "run_snUUZtzmToH5",
+        "state": "released"
+      },
+      {
+        "runId": "run_G5nKjiyoDH65",
+        "state": "released"
+      },
+      {
+        "runId": "run_rQtMnuy-Eo5G",
+        "state": "released"
+      },
+      {
+        "runId": "run_i3eyyGeX_w5m",
+        "state": "released"
+      },
+      {
+        "runId": "run_lRjK7JJw-Uuj",
+        "state": "released"
+      },
+      {
+        "runId": "run_546gHVECTS55",
+        "state": "released"
+      },
+      {
+        "runId": "run_UlBjlUUpDEB7",
+        "state": "released"
+      },
+      {
+        "runId": "run_pcmDTnRTQCET",
+        "state": "released"
+      },
+      {
+        "runId": "run_r5Asa8Tl7FwX",
+        "state": "released"
+      },
+      {
+        "runId": "run_awV2qLJ8IEkF",
+        "state": "released"
+      },
+      {
+        "runId": "run_EL4X0LrK2AwH",
+        "state": "released"
+      },
+      {
+        "runId": "run_GCTSpxO_LEy-",
+        "state": "released"
+      },
+      {
+        "runId": "run_Yin6CbNEGfDa",
+        "state": "released"
+      },
+      {
+        "runId": "run_Qgu32Ga-3Qmy",
+        "state": "released"
+      },
+      {
+        "runId": "run_mXNBx-XAJxYX",
+        "state": "released"
+      },
+      {
+        "runId": "run_O43TcO-Aa7p2",
+        "state": "released"
+      },
+      {
+        "runId": "run_xuAccU4Nh6mS",
+        "state": "released"
+      },
+      {
+        "runId": "run_GKSGsRUkxTcP",
+        "state": "released"
+      },
+      {
+        "runId": "run_7SJQKQRChEHI",
+        "state": "released"
+      },
+      {
+        "runId": "run_odztW8hhugi8",
+        "state": "released"
+      },
+      {
+        "runId": "run_aX8hKDWz4ITs",
+        "state": "released"
+      },
+      {
+        "runId": "run_soztRggd6Spt",
+        "state": "released"
+      },
+      {
+        "runId": "run_3klcNkMUP68L",
+        "state": "released"
+      },
+      {
+        "runId": "run_7x4Kip2Y7GKr",
+        "state": "released"
+      },
+      {
+        "runId": "run_rqOoFLopPToL",
+        "state": "released"
+      },
+      {
+        "runId": "run_R8Y6EBkF25NQ",
+        "state": "released"
+      },
+      {
+        "runId": "run_MT3UsCladKtU",
+        "state": "released"
+      },
+      {
+        "runId": "run_BnZwjVQFZoG2",
+        "state": "released"
+      },
+      {
+        "runId": "run_HHVE8q3NuzvF",
+        "state": "released"
+      },
+      {
+        "runId": "run_DJoiXJL2Jfyt",
+        "state": "released"
+      },
+      {
+        "runId": "run_n4_7NYXjt6Tv",
+        "state": "released"
+      },
+      {
+        "runId": "run_hyO4069iJJQ7",
+        "state": "released"
+      },
+      {
+        "runId": "run_4mVWl2cSsYWP",
+        "state": "released"
+      },
+      {
+        "runId": "run_RAehq6gXMu3X",
+        "state": "released"
+      },
+      {
+        "runId": "run_Gf9AGV5l7ohG",
+        "state": "released"
+      },
+      {
+        "runId": "run_fbYfghojzD0C",
+        "state": "released"
+      },
+      {
+        "runId": "run_ugvFg1bPVFvG",
+        "state": "released"
+      },
+      {
+        "runId": "run_jnZcrp3ZPUWO",
+        "state": "released"
+      },
+      {
+        "runId": "run_Lr2s8dc1ETvr",
+        "state": "released"
+      },
+      {
+        "runId": "run_HS2L8J6YPWuL",
+        "state": "released"
+      },
+      {
+        "runId": "run_byCZhEiFi4NC",
+        "state": "released"
+      },
+      {
+        "runId": "run_-VPVWSdzYhrj",
+        "state": "released"
+      },
+      {
+        "runId": "run_HemiAufGXOWr",
+        "state": "released"
+      },
+      {
+        "runId": "run_LwOAHk3ISDFL",
+        "state": "released"
+      },
+      {
+        "runId": "run_fQTJvz0JxGl2",
+        "state": "released"
+      },
+      {
+        "runId": "run_FQbbQzxAstVq",
+        "state": "released"
+      },
+      {
+        "runId": "run_LJYeyXFHOfHx",
+        "state": "released"
+      },
+      {
+        "runId": "run_vAmJIENQu080",
+        "state": "released"
+      },
+      {
+        "runId": "run_X5eRON4MrJJ_",
+        "state": "released"
+      },
+      {
+        "runId": "run_e529ylHS5Nwt",
+        "state": "released"
+      },
+      {
+        "runId": "run_YS7-LM6Ouxpp",
+        "state": "released"
+      },
+      {
+        "runId": "run_XfDzrVt7lyaC",
+        "state": "released"
+      },
+      {
+        "runId": "run_GNfoDylG3d89",
+        "state": "released"
+      },
+      {
+        "runId": "run_fDfkazQgMLBH",
+        "state": "released"
+      },
+      {
+        "runId": "run_uZ7utfn3WuND",
+        "state": "released"
+      },
+      {
+        "runId": "run_zbOzCQlyvdLS",
+        "state": "released"
+      },
+      {
+        "runId": "run_HmvxbqxaDC0c",
+        "state": "released"
+      },
+      {
+        "runId": "run_IhRDKW3bA6ZJ",
+        "state": "released"
+      },
+      {
+        "runId": "run_tWWj3sqwFu8L",
+        "state": "released"
+      },
+      {
+        "runId": "run_ppR-QAaJqDYR",
+        "state": "released"
+      },
+      {
+        "runId": "run_Zz8mqqTHv-78",
+        "state": "released"
+      },
+      {
+        "runId": "run_y4p3CiiK2fsx",
+        "state": "released"
+      },
+      {
+        "runId": "run_Pt5Dd_9IR7YA",
+        "state": "released"
+      },
+      {
+        "runId": "run_UsRUG8e9R6xh",
+        "state": "released"
+      },
+      {
+        "runId": "run_HWZCIHe-Q90t",
+        "state": "released"
+      },
+      {
+        "runId": "run_NirRJ3-sX3cW",
+        "state": "released"
+      },
+      {
+        "runId": "run_YkFleTZMBieo",
+        "state": "released"
+      },
+      {
+        "runId": "run_kXKrSqAyQ9-W",
+        "state": "released"
+      },
+      {
+        "runId": "run_WffSPDrLRJRk",
+        "state": "released"
+      },
+      {
+        "runId": "run_Oo7fkbIQt5z9",
+        "state": "released"
+      },
+      {
+        "runId": "run_hiYqS6IePV1B",
+        "state": "released"
+      },
+      {
+        "runId": "run_UT0A2WsNi_Fj",
+        "state": "released"
+      },
+      {
+        "runId": "run_-375av3PsYn1",
+        "state": "released"
+      },
+      {
+        "runId": "run_-QUKSoD0_LEr",
+        "state": "released"
+      },
+      {
+        "runId": "run_OtFzF-OkErda",
+        "state": "released"
+      },
+      {
+        "runId": "run_UeTDIvVXAPUb",
+        "state": "released"
+      },
+      {
+        "runId": "run_Qh4amyQ1ReEb",
+        "state": "released"
+      },
+      {
+        "runId": "run_oKNzIQZEowcj",
+        "state": "released"
+      },
+      {
+        "runId": "run_ygYOs2AWn42J",
+        "state": "released"
+      },
+      {
+        "runId": "run_x_Sos21r8ksp",
+        "state": "released"
+      },
+      {
+        "runId": "run_W52qpPz6_Jzc",
+        "state": "released"
+      },
+      {
+        "runId": "run_4Hray91pq7Ob",
+        "state": "released"
+      },
+      {
+        "runId": "run_B30uXzOc5bg0",
+        "state": "released"
+      },
+      {
+        "runId": "run_-ZukVTDnLafZ",
+        "state": "released"
+      },
+      {
+        "runId": "run_EIaXPyTqagsA",
+        "state": "released"
+      },
+      {
+        "runId": "run_DFdWkeVvvwZ6",
+        "state": "released"
+      },
+      {
+        "runId": "run__ag2PEqtZ0Tr",
+        "state": "released"
+      },
+      {
+        "runId": "run_DtR5Gzza-ilb",
+        "state": "released"
+      },
+      {
+        "runId": "run_EoTVdxhLsiqe",
+        "state": "released"
+      },
+      {
+        "runId": "run_IGMNzF-NJTLz",
+        "state": "released"
+      },
+      {
+        "runId": "run_trYuBWgPoqhz",
+        "state": "released"
+      },
+      {
+        "runId": "run_DQ_UQZyBE11V",
+        "state": "released"
+      },
+      {
+        "runId": "run_5fxHyLlDNgGP",
+        "state": "released"
+      },
+      {
+        "runId": "run_uC5Q3KMTrmbl",
+        "state": "released"
+      },
+      {
+        "runId": "run_lZR0S7re029i",
+        "state": "released"
+      },
+      {
+        "runId": "run_NgLFUmP54DYo",
+        "state": "released"
+      },
+      {
+        "runId": "run_2Gb7W6AeHnRx",
+        "state": "released"
+      },
+      {
+        "runId": "run_9Tn3yJowz06v",
+        "state": "released"
+      },
+      {
+        "runId": "run_gRfLROckxxff",
+        "state": "released"
+      },
+      {
+        "runId": "run_ZRYJ17c5IbTR",
+        "state": "released"
+      },
+      {
+        "runId": "run_jYk7jHHfNvqd",
+        "state": "released"
+      },
+      {
+        "runId": "run_pUsCn2BQm3h3",
+        "state": "released"
+      },
+      {
+        "runId": "run_sGntsbWMoSYX",
+        "state": "released"
+      },
+      {
+        "runId": "run_V9UFsCuY3fr-",
+        "state": "released"
+      },
+      {
+        "runId": "run_JvLmTTrp0jH7",
+        "state": "released"
+      },
+      {
+        "runId": "run_it3mBhBJ-ZK9",
+        "state": "released"
+      },
+      {
+        "runId": "run_LRDOXZAtN8Id",
+        "state": "released"
+      },
+      {
+        "runId": "run_pNF0H8qXFNeE",
+        "state": "released"
+      },
+      {
+        "runId": "run_o_Xz4AULce_m",
+        "state": "released"
+      },
+      {
+        "runId": "run_1TnPrY9d7_V0",
+        "state": "released"
+      },
+      {
+        "runId": "run_9hM5Rqpt9QDN",
+        "state": "released"
+      },
+      {
+        "runId": "run_Alri2OTgADwN",
+        "state": "released"
+      },
+      {
+        "runId": "run_1gMPn8vXa18Z",
+        "state": "released"
+      },
+      {
+        "runId": "run_4O23dhlAfVIW",
+        "state": "released"
+      },
+      {
+        "runId": "run_UqF797PZRsLd",
+        "state": "released"
+      },
+      {
+        "runId": "run_FlxcoXW5Ez_I",
+        "state": "released"
+      },
+      {
+        "runId": "run_fk5EFPV8bZMy",
+        "state": "released"
+      },
+      {
+        "runId": "run_esGyDb7Q3DHP",
+        "state": "released"
+      },
+      {
+        "runId": "run_b7Fxla8X_sOz",
+        "state": "released"
+      },
+      {
+        "runId": "run_ZLpJ_WbsaUEn",
+        "state": "released"
+      },
+      {
+        "runId": "run_HIFvdWJPQwsF",
+        "state": "released"
+      },
+      {
+        "runId": "run_vHeh3OTnUssU",
+        "state": "released"
+      },
+      {
+        "runId": "run_oN0Y34sycE-t",
+        "state": "released"
+      },
+      {
+        "runId": "run_dqs2DZ8Hsjpt",
+        "state": "released"
+      },
+      {
+        "runId": "run_vlKMkh_5Nb0V",
+        "state": "released"
+      },
+      {
+        "runId": "run_71_K7SNv8LXH",
+        "state": "released"
+      },
+      {
+        "runId": "run_tb0zAyoGr9by",
+        "state": "released"
+      },
+      {
+        "runId": "run_cE-zLrQAQg76",
+        "state": "released"
+      },
+      {
+        "runId": "run_bzcHioqwnRUK",
+        "state": "released"
+      },
+      {
+        "runId": "run_yHsPbe4uRWOM",
+        "state": "released"
+      },
+      {
+        "runId": "run_g6h8jjiSkOUD",
+        "state": "released"
+      },
+      {
+        "runId": "run_QkJAA3ED8h6Y",
+        "state": "released"
+      },
+      {
+        "runId": "run_FXUilJzvxmRk",
+        "state": "released"
+      },
+      {
+        "runId": "run_DyxZrqmwL7Zb",
+        "state": "released"
+      },
+      {
+        "runId": "run_SCqFahVB-kX2",
+        "state": "released"
+      },
+      {
+        "runId": "run_Xd-wqAM6Rq7Z",
+        "state": "released"
+      },
+      {
+        "runId": "run_1oKz96crjYSa",
+        "state": "released"
+      },
+      {
+        "runId": "run_jB6Gp3VaEM2_",
+        "state": "released"
+      },
+      {
+        "runId": "run_-g2DwupqnPNz",
+        "state": "released"
+      },
+      {
+        "runId": "run_b_F_o90ReYM5",
+        "state": "released"
+      },
+      {
+        "runId": "run_KO_lmo43tnG5",
+        "state": "released"
+      },
+      {
+        "runId": "run_3QTDC22R4XEz",
+        "state": "released"
+      },
+      {
+        "runId": "run_3Ci1wKNtuPo9",
+        "state": "released"
+      },
+      {
+        "runId": "run_brYG9JlJXIQ6",
+        "state": "released"
+      },
+      {
+        "runId": "run_O8SoXcdoaIZK",
+        "state": "released"
+      },
+      {
+        "runId": "run_fH-rWvg3YVMO",
+        "state": "released"
+      },
+      {
+        "runId": "run_inLvSH0UN__l",
+        "state": "released"
+      },
+      {
+        "runId": "run_iht34g2T4RLW",
+        "state": "released"
+      },
+      {
+        "runId": "run_wkCH2SB9dv_X",
+        "state": "released"
+      },
+      {
+        "runId": "run_t_QhFEREwxSJ",
+        "state": "released"
+      },
+      {
+        "runId": "run_kd9uoTk-GYdV",
+        "state": "released"
+      },
+      {
+        "runId": "run__hOImUH8rjcV",
+        "state": "released"
+      },
+      {
+        "runId": "run_beN69JUU9Gb-",
+        "state": "released"
+      },
+      {
+        "runId": "run_7lSfinZOUZHA",
+        "state": "released"
+      },
+      {
+        "runId": "run__xVORFRNp-4G",
+        "state": "released"
+      },
+      {
+        "runId": "run_P-Z7DyJzUoGj",
+        "state": "released"
+      },
+      {
+        "runId": "run_QXOD1FC2i_kK",
+        "state": "released"
+      },
+      {
+        "runId": "run_0nXrcl8hmWeb",
+        "state": "released"
+      },
+      {
+        "runId": "run_KjgwbXxf-GOR",
+        "state": "released"
+      }
+    ]
+  },
+  "connections": {
+    "shuttingDown": false,
+    "ws": {
+      "active": 0,
+      "limit": 64,
+      "perSessionLimit": 4,
+      "bySession": {},
+      "rejectedSession": 0,
+      "rejectedGlobal": 0,
+      "frameTimeouts": 0,
+      "frameTimeoutMs": 30000,
+      "closeGraceMs": 1000
+    },
+    "sse": {
+      "active": 0,
+      "limit": 64,
+      "perSessionLimit": 4,
+      "bySession": {},
+      "rejectedSession": 0,
+      "rejectedGlobal": 0
+    },
+    "sockets": 2
+  },
+  "requests": 3780,
+  "notifications": 0,
+  "errors": 0,
+  "sessions": 512,
+  "audioFrames": 0,
+  "audioBytes": 0,
+  "sessionsReaped": 5532,
+  "actionsPruned": 4710,
+  "queue": {
+    "total": 500,
+    "active": 0,
+    "current": null,
+    "counts": {
+      "queued": 0,
+      "waiting_confirmation": 0,
+      "running": 0,
+      "succeeded": 370,
+      "failed": 0,
+      "denied": 130,
+      "canceled": 0
+    },
+    "maxSize": 64,
+    "maxConcurrent": 4,
+    "running": 0,
+    "lanes": 59,
+    "retainedFinished": 500
+  },
+  "pendingConfirmations": 0,
+  "audit": {
+    "seq": 92031,
+    "hash": "202a9f660bfcf30b1a01f30451fd0690c6eec13e1ee79884be17c11d7a1da6be",
+    "readOnly": false,
+    "tampered": false,
+    "fileFailed": false
+  },
+  "auditVerify": {
+    "ok": true,
+    "checked": 500,
+    "at": 1797602714299,
+    "ms": 3.265,
+    "cursor": 3500
+  },
+  "auditExportVerify": {
+    "calls": 6990,
+    "reused": 6990,
+    "full": 0,
+    "fallbacks": 0,
+    "appendedEvents": 91551
+  },
+  "actionTypes": [
+    "speak",
+    "notify",
+    "app.launch",
+    "device.set_volume",
+    "device.lock",
+    "file.delete",
+    "http.request"
+  ]
+}

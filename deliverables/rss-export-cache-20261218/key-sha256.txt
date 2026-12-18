@@ -1,0 +1,4 @@
+ebde5cafa779d6b63c72ce506d1afd91673fd1eeab5f13f0605bb8b2b98053ad  .work/soak-runtime/evidence/rss-export-cache-final/audit.jsonl
+224952c0335b383329ff0a1e0d1cd3e1d168417fc35f1a60196daef18fa1fbf5  .work/soak-runtime/evidence/rss-export-paced-final/audit.jsonl
+6493bb5d8a5af5e01cf79a82624a2b01d120a8ce2eb9dc83eb0503572071e7e4  deliverables/rss-export-cache-20261218/rss-audit-export-cache.patch
+ecd9c253e69032a03f803690fe92598cd5f249720aeaf60a08c953352cc60d84  deliverables/rss-export-cache-20261218/incremental-from-rss-fix.patch
