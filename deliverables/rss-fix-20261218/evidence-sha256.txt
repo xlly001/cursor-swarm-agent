@@ -1,0 +1,6 @@
+6d0c8ab9898fbc9f568c8e884b61450e7023e1da9dbae154075d537c69361484  .work/soak-runtime/evidence/rss-fix-final/audit.jsonl
+e099dcf87542c94596bb2e6dcbe4c85ed2f1836c9b74bc217bbb3de0f317bb88  .work/soak-runtime/evidence/rss-fix-final/cli-verify.json
+fb47d69e71b76789400ff025102e77b694dd2a4c0204abf62f9b58402b023b2e  .work/soak-runtime/evidence/rss-fix-final/final-audit-verify.json
+ca460bbd1bf7f82fc32b58e1ccb42b01a6d8d8a14b80779cb7a5300f7062c8a2  .work/soak-runtime/evidence/rss-fix-final/metrics.csv
+f8514ed687f26596489fbe63ed069116c59fa27cb5f64bc7789dccfaea893d20  .work/soak-runtime/evidence/rss-fix-final/operations.jsonl
+3c1e75d28c0611c5bde5687e86fd806fd3e76249ca4e0efbebf8aa4d9490cb3e  .work/soak-runtime/evidence/allocation-final/allocation.heapprofile

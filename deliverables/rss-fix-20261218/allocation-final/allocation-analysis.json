@@ -1,0 +1,1025 @@
+{
+  "sampleCount": 1414105,
+  "nodeCount": 3588,
+  "sampledSelfBytes": 61267953104,
+  "sampledSelfMiB": 58429.67,
+  "topFunctions": [
+    {
+      "function": "#readAllEvents @ m1/vendor/node-bridge/src/audit.mjs:1120:17",
+      "selfSize": 16490950352,
+      "samples": 206101,
+      "selfMiB": 15727,
+      "percent": 26.92
+    },
+    {
+      "function": "verifyEventStream @ m1/vendor/node-bridge/src/audit.mjs:282:34",
+      "selfSize": 13472580160,
+      "samples": 410758,
+      "selfMiB": 12848.45,
+      "percent": 21.99
+    },
+    {
+      "function": "sort @ :0:0",
+      "selfSize": 10332485984,
+      "samples": 310566,
+      "selfMiB": 9853.83,
+      "percent": 16.86
+    },
+    {
+      "function": "sha256 @ m1/vendor/node-bridge/src/util.mjs:21:23",
+      "selfSize": 5810080568,
+      "samples": 176132,
+      "selfMiB": 5540.92,
+      "percent": 9.48
+    },
+    {
+      "function": "join @ :0:0",
+      "selfSize": 4177868656,
+      "samples": 126500,
+      "selfMiB": 3984.33,
+      "percent": 6.82
+    },
+    {
+      "function": "#persist @ m1/src/run-store.mjs:375:11",
+      "selfSize": 1984685040,
+      "samples": 5720,
+      "selfMiB": 1892.74,
+      "percent": 3.24
+    },
+    {
+      "function": "createFromString @ node:buffer:478:26",
+      "selfSize": 1822920032,
+      "samples": 700,
+      "selfMiB": 1738.47,
+      "percent": 2.98
+    },
+    {
+      "function": "(anonymous) @ m1/vendor/node-bridge/src/util.mjs:18:23",
+      "selfSize": 1716783824,
+      "samples": 52345,
+      "selfMiB": 1637.25,
+      "percent": 2.8
+    },
+    {
+      "function": "stableJson @ m1/vendor/node-bridge/src/util.mjs:14:27",
+      "selfSize": 1265005352,
+      "samples": 38567,
+      "selfMiB": 1206.4,
+      "percent": 2.06
+    },
+    {
+      "function": "keys @ :0:0",
+      "selfSize": 1153533776,
+      "samples": 35137,
+      "selfMiB": 1100.1,
+      "percent": 1.88
+    },
+    {
+      "function": "verifyAuditLines @ m1/src/audit-file.mjs:149:33",
+      "selfSize": 1088722216,
+      "samples": 33192,
+      "selfMiB": 1038.29,
+      "percent": 1.78
+    },
+    {
+      "function": "slice @ node:buffer:640:12",
+      "selfSize": 528659504,
+      "samples": 531,
+      "selfMiB": 504.17,
+      "percent": 0.86
+    },
+    {
+      "function": "readFileSync @ node:fs:433:22",
+      "selfSize": 523387896,
+      "samples": 10,
+      "selfMiB": 499.14,
+      "percent": 0.85
+    },
+    {
+      "function": "split @ :0:0",
+      "selfSize": 357527384,
+      "samples": 8990,
+      "selfMiB": 340.96,
+      "percent": 0.58
+    },
+    {
+      "function": "push @ :0:0",
+      "selfSize": 269571640,
+      "samples": 1386,
+      "selfMiB": 257.08,
+      "percent": 0.44
+    },
+    {
+      "function": "(anonymous) @ m1/src/run-store.mjs:208:40",
+      "selfSize": 70342560,
+      "samples": 2144,
+      "selfMiB": 67.08,
+      "percent": 0.11
+    },
+    {
+      "function": "filter @ :0:0",
+      "selfSize": 47729016,
+      "samples": 936,
+      "selfMiB": 45.52,
+      "percent": 0.08
+    },
+    {
+      "function": "structuredClone @ node:internal/worker/js_transferable:112:25",
+      "selfSize": 32374912,
+      "samples": 987,
+      "selfMiB": 30.88,
+      "percent": 0.05
+    },
+    {
+      "function": "materialFor @ m1/vendor/node-bridge/src/audit.mjs:62:21",
+      "selfSize": 15422920,
+      "samples": 470,
+      "selfMiB": 14.71,
+      "percent": 0.03
+    },
+    {
+      "function": "next @ :0:0",
+      "selfSize": 9283280,
+      "samples": 283,
+      "selfMiB": 8.85,
+      "percent": 0.02
+    },
+    {
+      "function": "(anonymous) @ m1/src/exporter.mjs:90:24",
+      "selfSize": 7595968,
+      "samples": 122,
+      "selfMiB": 7.24,
+      "percent": 0.01
+    },
+    {
+      "function": "slice @ :0:0",
+      "selfSize": 7092584,
+      "samples": 216,
+      "selfMiB": 6.76,
+      "percent": 0.01
+    },
+    {
+      "function": "writevGeneric @ node:internal/stream_base_commons:121:23",
+      "selfSize": 5614360,
+      "samples": 71,
+      "selfMiB": 5.35,
+      "percent": 0.01
+    },
+    {
+      "function": "sendJson @ m1/src/server.mjs:114:18",
+      "selfSize": 4291032,
+      "samples": 43,
+      "selfMiB": 4.09,
+      "percent": 0.01
+    },
+    {
+      "function": "emit @ m1/vendor/voice-streaming/dist/framing.js:56:9",
+      "selfSize": 2953024,
+      "samples": 90,
+      "selfMiB": 2.82,
+      "percent": 0
+    },
+    {
+      "function": "list @ m1/vendor/node-bridge/src/queue.mjs:122:7",
+      "selfSize": 2861728,
+      "samples": 87,
+      "selfMiB": 2.73,
+      "percent": 0
+    },
+    {
+      "function": "byteLength @ node:buffer:775:20",
+      "selfSize": 2613664,
+      "samples": 65,
+      "selfMiB": 2.49,
+      "percent": 0
+    },
+    {
+      "function": "entries @ :0:0",
+      "selfSize": 2592296,
+      "samples": 79,
+      "selfMiB": 2.47,
+      "percent": 0
+    },
+    {
+      "function": "#writeLine @ m1/vendor/node-bridge/src/audit.mjs:1010:13",
+      "selfSize": 2538576,
+      "samples": 76,
+      "selfMiB": 2.42,
+      "percent": 0
+    },
+    {
+      "function": "writeSync @ node:fs:882:19",
+      "selfSize": 2435632,
+      "samples": 73,
+      "selfMiB": 2.32,
+      "percent": 0
+    },
+    {
+      "function": "feed @ m1/vendor/voice-streaming/dist/provider.js:160:9",
+      "selfSize": 2363952,
+      "samples": 72,
+      "selfMiB": 2.25,
+      "percent": 0
+    },
+    {
+      "function": "route @ m1/src/server.mjs:898:23",
+      "selfSize": 2051272,
+      "samples": 50,
+      "selfMiB": 1.96,
+      "percent": 0
+    },
+    {
+      "function": "writeSse @ m1/src/server.mjs:134:18",
+      "selfSize": 2034672,
+      "samples": 61,
+      "selfMiB": 1.94,
+      "percent": 0
+    },
+    {
+      "function": "Uint8Array @ :0:0",
+      "selfSize": 1641736,
+      "samples": 50,
+      "selfMiB": 1.57,
+      "percent": 0
+    },
+    {
+      "function": "values @ :0:0",
+      "selfSize": 1508480,
+      "samples": 46,
+      "selfMiB": 1.44,
+      "percent": 0
+    },
+    {
+      "function": "nextTick @ node:internal/process/task_queues:111:18",
+      "selfSize": 1411408,
+      "samples": 43,
+      "selfMiB": 1.35,
+      "percent": 0
+    },
+    {
+      "function": "Promise @ :0:0",
+      "selfSize": 1345136,
+      "samples": 41,
+      "selfMiB": 1.28,
+      "percent": 0
+    },
+    {
+      "function": "runTurn @ m1/vendor/node-bridge/src/session.mjs:345:16",
+      "selfSize": 1279608,
+      "samples": 39,
+      "selfMiB": 1.22,
+      "percent": 0
+    },
+    {
+      "function": "sanitizeRunValue @ m1/src/run-store.mjs:63:33",
+      "selfSize": 1246440,
+      "samples": 38,
+      "selfMiB": 1.19,
+      "percent": 0
+    },
+    {
+      "function": "sendJson @ m1/vendor/node-bridge/src/ws.mjs:146:11",
+      "selfSize": 1169784,
+      "samples": 35,
+      "selfMiB": 1.12,
+      "percent": 0
+    },
+    {
+      "function": "Map @ :0:0",
+      "selfSize": 1148928,
+      "samples": 35,
+      "selfMiB": 1.1,
+      "percent": 0
+    },
+    {
+      "function": "snapshot @ m1/vendor/node-bridge/src/queue.mjs:22:18",
+      "selfSize": 1019552,
+      "samples": 31,
+      "selfMiB": 0.97,
+      "percent": 0
+    },
+    {
+      "function": "decodeWav @ m1/vendor/voice-streaming/dist/wav.js:7:19",
+      "selfSize": 917992,
+      "samples": 28,
+      "selfMiB": 0.88,
+      "percent": 0
+    },
+    {
+      "function": "rms @ m1/vendor/voice-streaming/dist/vad.js:202:13",
+      "selfSize": 917952,
+      "samples": 28,
+      "selfMiB": 0.88,
+      "percent": 0
+    },
+    {
+      "function": "sessionMaterial @ m1/vendor/node-bridge/src/audit.mjs:114:25",
+      "selfSize": 852752,
+      "samples": 26,
+      "selfMiB": 0.81,
+      "percent": 0
+    },
+    {
+      "function": "runSession @ m1/src/runner.mjs:118:33",
+      "selfSize": 841224,
+      "samples": 25,
+      "selfMiB": 0.8,
+      "percent": 0
+    },
+    {
+      "function": "notify @ m1/vendor/node-bridge/src/session.mjs:121:9",
+      "selfSize": 820416,
+      "samples": 25,
+      "selfMiB": 0.78,
+      "percent": 0
+    },
+    {
+      "function": "mockStream @ m1/vendor/node-bridge/src/llm-mock.mjs:88:34",
+      "selfSize": 787448,
+      "samples": 24,
+      "selfMiB": 0.75,
+      "percent": 0
+    },
+    {
+      "function": "#writeAnchor @ m1/vendor/node-bridge/src/audit.mjs:526:15",
+      "selfSize": 754848,
+      "samples": 23,
+      "selfMiB": 0.72,
+      "percent": 0
+    },
+    {
+      "function": "partial @ m1/vendor/voice-streaming/dist/backends/mock.js:53:18",
+      "selfSize": 689792,
+      "samples": 21,
+      "selfMiB": 0.66,
+      "percent": 0
+    }
+  ],
+  "relevantFunctions": [
+    {
+      "function": "#readAllEvents @ m1/vendor/node-bridge/src/audit.mjs:1120:17",
+      "selfSize": 16490950352,
+      "samples": 206101,
+      "selfMiB": 15727,
+      "percent": 26.92
+    },
+    {
+      "function": "verifyEventStream @ m1/vendor/node-bridge/src/audit.mjs:282:34",
+      "selfSize": 13472580160,
+      "samples": 410758,
+      "selfMiB": 12848.45,
+      "percent": 21.99
+    },
+    {
+      "function": "sha256 @ m1/vendor/node-bridge/src/util.mjs:21:23",
+      "selfSize": 5810080568,
+      "samples": 176132,
+      "selfMiB": 5540.92,
+      "percent": 9.48
+    },
+    {
+      "function": "stableJson @ m1/vendor/node-bridge/src/util.mjs:14:27",
+      "selfSize": 1265005352,
+      "samples": 38567,
+      "selfMiB": 1206.4,
+      "percent": 2.06
+    },
+    {
+      "function": "materialFor @ m1/vendor/node-bridge/src/audit.mjs:62:21",
+      "selfSize": 15422920,
+      "samples": 470,
+      "selfMiB": 14.71,
+      "percent": 0.03
+    },
+    {
+      "function": "(anonymous) @ m1/src/exporter.mjs:90:24",
+      "selfSize": 7595968,
+      "samples": 122,
+      "selfMiB": 7.24,
+      "percent": 0.01
+    },
+    {
+      "function": "sendJson @ m1/src/server.mjs:114:18",
+      "selfSize": 4291032,
+      "samples": 43,
+      "selfMiB": 4.09,
+      "percent": 0.01
+    },
+    {
+      "function": "list @ m1/vendor/node-bridge/src/queue.mjs:122:7",
+      "selfSize": 2861728,
+      "samples": 87,
+      "selfMiB": 2.73,
+      "percent": 0
+    },
+    {
+      "function": "#writeLine @ m1/vendor/node-bridge/src/audit.mjs:1010:13",
+      "selfSize": 2538576,
+      "samples": 76,
+      "selfMiB": 2.42,
+      "percent": 0
+    },
+    {
+      "function": "route @ m1/src/server.mjs:898:23",
+      "selfSize": 2051272,
+      "samples": 50,
+      "selfMiB": 1.96,
+      "percent": 0
+    },
+    {
+      "function": "writeSse @ m1/src/server.mjs:134:18",
+      "selfSize": 2034672,
+      "samples": 61,
+      "selfMiB": 1.94,
+      "percent": 0
+    },
+    {
+      "function": "runTurn @ m1/vendor/node-bridge/src/session.mjs:345:16",
+      "selfSize": 1279608,
+      "samples": 39,
+      "selfMiB": 1.22,
+      "percent": 0
+    },
+    {
+      "function": "snapshot @ m1/vendor/node-bridge/src/queue.mjs:22:18",
+      "selfSize": 1019552,
+      "samples": 31,
+      "selfMiB": 0.97,
+      "percent": 0
+    },
+    {
+      "function": "sessionMaterial @ m1/vendor/node-bridge/src/audit.mjs:114:25",
+      "selfSize": 852752,
+      "samples": 26,
+      "selfMiB": 0.81,
+      "percent": 0
+    },
+    {
+      "function": "runSession @ m1/src/runner.mjs:118:33",
+      "selfSize": 841224,
+      "samples": 25,
+      "selfMiB": 0.8,
+      "percent": 0
+    },
+    {
+      "function": "notify @ m1/vendor/node-bridge/src/session.mjs:121:9",
+      "selfSize": 820416,
+      "samples": 25,
+      "selfMiB": 0.78,
+      "percent": 0
+    },
+    {
+      "function": "#writeAnchor @ m1/vendor/node-bridge/src/audit.mjs:526:15",
+      "selfSize": 754848,
+      "samples": 23,
+      "selfMiB": 0.72,
+      "percent": 0
+    },
+    {
+      "function": "startRun @ m1/src/server.mjs:461:20",
+      "selfSize": 560888,
+      "samples": 17,
+      "selfMiB": 0.53,
+      "percent": 0
+    },
+    {
+      "function": "runStreamingAsr @ m1/src/runner.mjs:323:33",
+      "selfSize": 558080,
+      "samples": 17,
+      "selfMiB": 0.53,
+      "percent": 0
+    },
+    {
+      "function": "#buildEvent @ m1/vendor/node-bridge/src/audit.mjs:967:14",
+      "selfSize": 525136,
+      "samples": 16,
+      "selfMiB": 0.5,
+      "percent": 0
+    },
+    {
+      "function": "truncate @ m1/vendor/node-bridge/src/audit.mjs:49:18",
+      "selfSize": 525008,
+      "samples": 16,
+      "selfMiB": 0.5,
+      "percent": 0
+    },
+    {
+      "function": "snapshot @ m1/vendor/node-bridge/src/queue.mjs:271:11",
+      "selfSize": 361864,
+      "samples": 11,
+      "selfMiB": 0.35,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:1448:26",
+      "selfSize": 263888,
+      "samples": 8,
+      "selfMiB": 0.25,
+      "percent": 0
+    },
+    {
+      "function": "#verifyGlobal @ m1/vendor/node-bridge/src/audit.mjs:1296:16",
+      "selfSize": 230976,
+      "samples": 7,
+      "selfMiB": 0.22,
+      "percent": 0
+    },
+    {
+      "function": "#pumpLane @ m1/vendor/node-bridge/src/queue.mjs:289:18",
+      "selfSize": 196848,
+      "samples": 6,
+      "selfMiB": 0.19,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:988:29",
+      "selfSize": 164080,
+      "samples": 5,
+      "selfMiB": 0.16,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:1424:50",
+      "selfSize": 131472,
+      "samples": 4,
+      "selfMiB": 0.13,
+      "percent": 0
+    },
+    {
+      "function": "buildSessionExport @ m1/src/exporter.mjs:13:35",
+      "selfSize": 131296,
+      "samples": 4,
+      "selfMiB": 0.13,
+      "percent": 0
+    },
+    {
+      "function": "decideConfirmation @ m1/src/runner.mjs:282:36",
+      "selfSize": 98472,
+      "samples": 3,
+      "selfMiB": 0.09,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:1349:27",
+      "selfSize": 98432,
+      "samples": 3,
+      "selfMiB": 0.09,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:1327:31",
+      "selfSize": 98432,
+      "samples": 3,
+      "selfMiB": 0.09,
+      "percent": 0
+    },
+    {
+      "function": "add @ m1/vendor/node-bridge/src/audit.mjs:93:6",
+      "selfSize": 98352,
+      "samples": 3,
+      "selfMiB": 0.09,
+      "percent": 0
+    },
+    {
+      "function": "emit @ m1/src/runner.mjs:192:16",
+      "selfSize": 66240,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "#settle @ m1/vendor/node-bridge/src/queue.mjs:416:10",
+      "selfSize": 65872,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "toProposal @ m1/src/runner.mjs:35:26",
+      "selfSize": 65736,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/runner.mjs:413:35",
+      "selfSize": 65648,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "#audit @ m1/vendor/node-bridge/src/session.mjs:154:9",
+      "selfSize": 65632,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "list @ m1/vendor/node-bridge/src/audit.mjs:1109:7",
+      "selfSize": 65632,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "onEvent @ m1/src/server.mjs:621:16",
+      "selfSize": 65632,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "respondConfirmation @ m1/src/server.mjs:683:31",
+      "selfSize": 65632,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "abort @ m1/vendor/node-bridge/src/session.mjs:594:8",
+      "selfSize": 65616,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/runner.mjs:748:28",
+      "selfSize": 65576,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/vendor/node-bridge/src/audit.mjs:1111:37",
+      "selfSize": 65576,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "snapshot @ m1/vendor/node-bridge/src/session.mjs:87:11",
+      "selfSize": 65552,
+      "samples": 2,
+      "selfMiB": 0.06,
+      "percent": 0
+    },
+    {
+      "function": "#sessionHeadForAppend @ m1/vendor/node-bridge/src/audit.mjs:812:24",
+      "selfSize": 34560,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/runner.mjs:591:41",
+      "selfSize": 32864,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "enqueue @ m1/vendor/node-bridge/src/queue.mjs:83:10",
+      "selfSize": 32832,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "makeHttpTransport @ m1/src/server.mjs:150:27",
+      "selfSize": 32832,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "#emit @ m1/vendor/node-bridge/src/queue.mjs:446:8",
+      "selfSize": 32832,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "abortResponse @ m1/src/server.mjs:740:25",
+      "selfSize": 32832,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "hostAllowed @ m1/src/server.mjs:84:21",
+      "selfSize": 32816,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "prune @ m1/vendor/node-bridge/src/queue.mjs:208:8",
+      "selfSize": 32816,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "verify @ m1/vendor/node-bridge/src/audit.mjs:1166:9",
+      "selfSize": 32816,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "releaseAudio @ m1/src/runner.mjs:260:30",
+      "selfSize": 32816,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "subscribe @ m1/src/server.mjs:440:21",
+      "selfSize": 32816,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/vendor/node-bridge/src/queue.mjs:148:24",
+      "selfSize": 32816,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "eventsSince @ m1/vendor/node-bridge/src/session.mjs:117:14",
+      "selfSize": 32816,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "wait @ m1/vendor/node-bridge/src/queue.mjs:141:7",
+      "selfSize": 32816,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "abortRun @ m1/src/server.mjs:779:20",
+      "selfSize": 32800,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "#emit @ m1/vendor/node-bridge/src/audit.mjs:995:8",
+      "selfSize": 32800,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "VoiceSession @ m1/vendor/node-bridge/src/session.mjs:22:14",
+      "selfSize": 32800,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "corsHeaders @ m1/src/server.mjs:139:21",
+      "selfSize": 32800,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "head @ m1/vendor/node-bridge/src/audit.mjs:1656:7",
+      "selfSize": 32800,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:633:13",
+      "selfSize": 32784,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "#readHead @ m1/vendor/node-bridge/src/audit.mjs:514:12",
+      "selfSize": 32784,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    },
+    {
+      "function": "#verifyIncremental @ m1/vendor/node-bridge/src/audit.mjs:1427:21",
+      "selfSize": 32784,
+      "samples": 1,
+      "selfMiB": 0.03,
+      "percent": 0
+    }
+  ],
+  "topImmediateParents": [
+    {
+      "function": "#verifyGlobal @ m1/vendor/node-bridge/src/audit.mjs:1296",
+      "selfMiB": 28575.51,
+      "percent": 48.91
+    },
+    {
+      "function": "verifyEventStream @ m1/vendor/node-bridge/src/audit.mjs:282",
+      "selfMiB": 18594.74,
+      "percent": 31.82
+    },
+    {
+      "function": "stableJson @ m1/vendor/node-bridge/src/util.mjs:14",
+      "selfMiB": 2566.05,
+      "percent": 4.39
+    },
+    {
+      "function": "put @ m1/src/run-store.mjs:308",
+      "selfMiB": 1437.01,
+      "percent": 2.46
+    },
+    {
+      "function": "(anonymous) @ m1/vendor/node-bridge/src/util.mjs:18",
+      "selfMiB": 1200.21,
+      "percent": 2.05
+    },
+    {
+      "function": "#readAllEvents @ m1/vendor/node-bridge/src/audit.mjs:1120",
+      "selfMiB": 1079.48,
+      "percent": 1.85
+    },
+    {
+      "function": "sweep @ m1/src/audit-file.mjs:433",
+      "selfMiB": 1033.03,
+      "percent": 1.77
+    },
+    {
+      "function": "verifyAuditLines @ m1/src/audit-file.mjs:149",
+      "selfMiB": 958.39,
+      "percent": 1.64
+    },
+    {
+      "function": "fromStringFast @ node:buffer:451",
+      "selfMiB": 911.98,
+      "percent": 1.56
+    },
+    {
+      "function": "fromString @ node:buffer:484",
+      "selfMiB": 826.59,
+      "percent": 1.41
+    },
+    {
+      "function": "toString @ node:buffer:839",
+      "selfMiB": 504.26,
+      "percent": 0.86
+    },
+    {
+      "function": "remove @ m1/src/run-store.mjs:221",
+      "selfMiB": 457.27,
+      "percent": 0.78
+    },
+    {
+      "function": "map @ :0",
+      "selfMiB": 71.78,
+      "percent": 0.12
+    },
+    {
+      "function": "list @ m1/vendor/node-bridge/src/audit.mjs:1109",
+      "selfMiB": 45.52,
+      "percent": 0.08
+    },
+    {
+      "function": "(anonymous) @ m1/src/run-store.mjs:208",
+      "selfMiB": 28.72,
+      "percent": 0.05
+    },
+    {
+      "function": "materialFor @ m1/vendor/node-bridge/src/audit.mjs:62",
+      "selfMiB": 26.49,
+      "percent": 0.05
+    },
+    {
+      "function": "push @ m1/vendor/voice-streaming/dist/framing.js:25",
+      "selfMiB": 8.99,
+      "percent": 0.02
+    },
+    {
+      "function": "(root) @ :0",
+      "selfMiB": 8.21,
+      "percent": 0.01
+    },
+    {
+      "function": "route @ m1/src/server.mjs:898",
+      "selfMiB": 6.27,
+      "percent": 0.01
+    },
+    {
+      "function": "#verifyTailSync @ m1/src/audit-file.mjs:305",
+      "selfMiB": 5.38,
+      "percent": 0.01
+    },
+    {
+      "function": "Socket._writeGeneric @ node:net:936",
+      "selfMiB": 5.35,
+      "percent": 0.01
+    },
+    {
+      "function": "#buildEvent @ m1/vendor/node-bridge/src/audit.mjs:967",
+      "selfMiB": 4.52,
+      "percent": 0.01
+    },
+    {
+      "function": "(anonymous) @ :0",
+      "selfMiB": 3.29,
+      "percent": 0.01
+    },
+    {
+      "function": "#writeLine @ m1/vendor/node-bridge/src/audit.mjs:1010",
+      "selfMiB": 3.14,
+      "percent": 0.01
+    },
+    {
+      "function": "snapshot @ m1/vendor/node-bridge/src/queue.mjs:271",
+      "selfMiB": 3.14,
+      "percent": 0.01
+    },
+    {
+      "function": "append @ m1/vendor/node-bridge/src/audit.mjs:887",
+      "selfMiB": 2.95,
+      "percent": 0.01
+    },
+    {
+      "function": "sanitizeRunValue @ m1/src/run-store.mjs:63",
+      "selfMiB": 2.16,
+      "percent": 0
+    },
+    {
+      "function": "scrub @ m1/vendor/node-bridge/src/audit.mjs:1620",
+      "selfMiB": 2.1,
+      "percent": 0
+    },
+    {
+      "function": "write_ @ node:_http_outgoing:945",
+      "selfMiB": 2.07,
+      "percent": 0
+    },
+    {
+      "function": "truncate @ m1/vendor/node-bridge/src/audit.mjs:49",
+      "selfMiB": 2,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:1145",
+      "selfMiB": 1.91,
+      "percent": 0
+    },
+    {
+      "function": "schedule @ m1/vendor/voice-streaming/dist/host/wav-source.js:61",
+      "selfMiB": 1.78,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:1327",
+      "selfMiB": 1.76,
+      "percent": 0
+    },
+    {
+      "function": "FastBuffer @ node:internal/buffer:956",
+      "selfMiB": 1.57,
+      "percent": 0
+    },
+    {
+      "function": "#verifyIncremental @ m1/vendor/node-bridge/src/audit.mjs:1427",
+      "selfMiB": 1.48,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/vendor/voice-streaming/dist/provider.js:564",
+      "selfMiB": 1.44,
+      "percent": 0
+    },
+    {
+      "function": "list @ m1/vendor/node-bridge/src/queue.mjs:122",
+      "selfMiB": 1.25,
+      "percent": 0
+    },
+    {
+      "function": "feed @ m1/vendor/voice-streaming/dist/provider.js:160",
+      "selfMiB": 1.25,
+      "percent": 0
+    },
+    {
+      "function": "(anonymous) @ m1/src/server.mjs:1424",
+      "selfMiB": 1.12,
+      "percent": 0
+    },
+    {
+      "function": "SafeMap @ node:internal/per_context/primordials:408",
+      "selfMiB": 1,
+      "percent": 0
+    }
+  ],
+  "note": "V8 allocation sampling estimates sampled allocation bytes at leaf frames; not retained heap and not causal proof. includeObjectsCollectedByMajorGC/MinorGC=true."
+}
