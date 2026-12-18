@@ -1,0 +1,2210 @@
+diff --git a/desktop-shell/package.json b/desktop-shell/package.json
+index 1d41814..91e0f5e 100644
+--- a/desktop-shell/package.json
++++ b/desktop-shell/package.json
+@@ -75,6 +75,39 @@
+     "appImage": {
+       "artifactName": "WordSpirit-Desktop-${version}-linux-x64.${ext}"
+     },
++    "win": {
++      "target": [
++        {
++          "target": "nsis",
++          "arch": ["x64"]
++        },
++        {
++          "target": "portable",
++          "arch": ["x64"]
++        }
++      ],
++      "icon": "assets/icon.ico",
++      "executableName": "WordSpirit",
++      "artifactName": "WordSpirit-${target}-${version}-win-x64.${ext}",
++      "signAndEditExecutable": true,
++      "verifyUpdateCodeSignature": false
++    },
++    "nsis": {
++      "oneClick": false,
++      "perMachine": false,
++      "allowElevation": true,
++      "allowToChangeInstallationDirectory": true,
++      "createDesktopShortcut": true,
++      "createStartMenuShortcut": true,
++      "shortcutName": "WordSpirit",
++      "deleteAppDataOnUninstall": false,
++      "runAfterFinish": false,
++      "artifactName": "WordSpirit-Setup-${version}-win-x64.${ext}"
++    },
++    "portable": {
++      "artifactName": "WordSpirit-Portable-${version}-win-x64.${ext}",
++      "requestExecutionLevel": "user"
++    },
+     "publish": null
+   }
+ }
+diff --git a/desktop-shell/src/gateway.mjs b/desktop-shell/src/gateway.mjs
+index 05e657a..dfacf6f 100644
+--- a/desktop-shell/src/gateway.mjs
++++ b/desktop-shell/src/gateway.mjs
+@@ -2,6 +2,7 @@ import { createServer, request } from 'node:http';
+ import { connect } from 'node:net';
+ import { readFile, stat } from 'node:fs/promises';
+ import { extname, join, normalize, resolve, sep } from 'node:path';
++import { describeLlmConfig } from '../vendor/m1/src/llm-config.mjs';
+ 
+ const MIME = {
+   '.html': 'text/html; charset=utf-8',
+@@ -24,7 +25,7 @@ const SECURITY_HEADERS = {
+ };
+ 
+ export class HudGateway {
+-  constructor({ webRoot, host = '127.0.0.1', m1Port, confirmTimeoutMs = 15000, audioSource = 'microphone', asrMode = 'streaming', approval = 'pending', logger = console }) {
++  constructor({ webRoot, host = '127.0.0.1', m1Port, confirmTimeoutMs = 15000, audioSource = 'microphone', asrMode = 'streaming', approval = 'pending', llmConfig = null, logger = console }) {
+     this.webRoot = resolve(webRoot);
+     this.host = host;
+     this.m1Port = m1Port;
+@@ -32,6 +33,7 @@ export class HudGateway {
+     this.audioSource = audioSource === 'wav' ? 'wav' : 'microphone';
+     this.asrMode = asrMode;
+     this.approval = ['approve', 'deny', 'pending'].includes(approval) ? approval : 'pending';
++    this.llm = describeLlmConfig(llmConfig);
+     this.logger = logger;
+     this.server = null;
+   }
+@@ -85,7 +87,8 @@ export class HudGateway {
+           audio: { format: 'pcm16le', sampleRate: 16000, channels: 1 },
+           pace: 'realtime',
+           confirmTimeoutMs: this.confirmTimeoutMs,
+-          m1: { host: this.host, port: this.m1Port, asr: this.asrMode, llm: 'mock-llm-1', actuator: 'mock' }
++          m1: { host: this.host, port: this.m1Port, asr: this.asrMode, llm: this.llm.model, actuator: 'mock' },
++          llm: this.llm
+         });
+         return;
+       }
+diff --git a/desktop-shell/src/m1-supervisor.mjs b/desktop-shell/src/m1-supervisor.mjs
+index 8259c9c..c3d27fd 100644
+--- a/desktop-shell/src/m1-supervisor.mjs
++++ b/desktop-shell/src/m1-supervisor.mjs
+@@ -4,6 +4,7 @@ import { connect } from 'node:net';
+ import { join } from 'node:path';
+ import { prepareM1Runtime } from './runtime-prepare.mjs';
+ import { resolveCliEntrypoint, resolveMcpEntrypoint } from './entrypoints.mjs';
++import { resolveLlmConfig } from '../vendor/m1/src/llm-config.mjs';
+ 
+ const START_TIMEOUT_MS = 15000;
+ const STOP_TIMEOUT_MS = 4000;
+@@ -20,6 +21,7 @@ export class M1Supervisor {
+     confirmTimeoutMs = 15000,
+     logger = console,
+     spawnFn = spawn,
++    env = process.env,
+     clock = () => new Date().toISOString()
+   }) {
+     this.sourceDir = sourceDir;
+@@ -32,6 +34,8 @@ export class M1Supervisor {
+     this.confirmTimeoutMs = confirmTimeoutMs;
+     this.logger = logger;
+     this.spawnFn = spawnFn;
++    this.env = env;
++    this.llmConfig = null;
+     this.clock = clock;
+     this.child = null;
+     this.state = 'stopped';
+@@ -119,6 +123,19 @@ export class M1Supervisor {
+ 
+   async startLocked() {
+     if (this.child || this.state === 'running' || this.state === 'starting') return this.snapshot();
++    try {
++      // 与 M1 CLI 使用同一优先级和校验；缺 key/非法配置在 spawn 前失败，
++      // 不依赖 Windows/Wine 对过早子进程 exit 事件的分发，也绝不回退 mock。
++      this.llmConfig = resolveLlmConfig({ env: this.env, requireValid: true });
++    } catch (err) {
++      this.llmConfig = null;
++      this.transition('error', {
++        code: 'llm_config_invalid',
++        message: '真实 LLM 配置无效，M1 未启动',
++        detail: `${err.code ?? 'LLM_CONFIG_INVALID'}: ${err.message}`
++      });
++      return this.snapshot();
++    }
+     this.exit = null;
+     this.logTail = '';
+     this.runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+@@ -187,7 +204,7 @@ export class M1Supervisor {
+       logFd = openSync(paths.logFile, 'a', 0o600);
+       child = this.spawnFn(process.execPath, args, {
+         cwd: paths.cwd,
+-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
++        env: { ...this.env, ELECTRON_RUN_AS_NODE: '1' },
+         stdio: ['ignore', 'pipe', 'pipe'],
+         detached: process.platform !== 'win32'
+       });
+diff --git a/desktop-shell/src/main.mjs b/desktop-shell/src/main.mjs
+index b602d22..2041beb 100644
+--- a/desktop-shell/src/main.mjs
++++ b/desktop-shell/src/main.mjs
+@@ -5,6 +5,7 @@ import { defaultPorts, resolveResources } from './paths.mjs';
+ import { HudGateway } from './gateway.mjs';
+ import { M1Supervisor } from './m1-supervisor.mjs';
+ import { APP_DISPLAY_NAME, APP_HOTKEY, APP_NAME, APP_CANDIDATE_NOTE, APP_VERSION } from './brand.mjs';
++import { resolveLlmConfig } from '../vendor/m1/src/llm-config.mjs';
+ 
+ const isTest = process.env.WORDSPIRIT_SMOKE === '1' || process.env.SKYDIVE_SMOKE === '1';
+ const isProduction = app.isPackaged || process.env.NODE_ENV === 'production';
+@@ -369,6 +370,11 @@ function registerIpc() {
+ async function bootstrap() {
+   resources = resolveResources({ appPath: app.getAppPath(), packaged: app.isPackaged });
+   ports = defaultPorts(process.env);
++  const llmConfig = resolveLlmConfig({ requireValid: false });
++  if (llmConfig.mode === 'real' && !llmConfig.ready) {
++    // HUD 仍可显示明确错误；supervisor 会在 spawn 前以同一规则拒绝启动。
++    logLine('ERROR', `LLM_CONFIG_INVALID: real LLM 未就绪 missing=[${llmConfig.missing.join(',')}] invalid=[${llmConfig.invalid.join(',')}]；不会回退 mock`);
++  }
+   const userData = app.getPath('userData');
+   mkdirSync(join(userData, 'logs'), { recursive: true, mode: 0o700 });
+   hostLog = new FileLogger();
+@@ -379,6 +385,7 @@ async function bootstrap() {
+     audioSource: process.env.WORDSPIRIT_AUDIO_SOURCE || (isTest ? 'wav' : 'microphone'),
+     asrMode: process.env.WORDSPIRIT_ASR || process.env.SKYDIVE_ASR || (isTest ? 'streaming' : 'paraformer'),
+     approval: process.env.WORDSPIRIT_APPROVAL || (isTest ? 'pending' : 'pending'),
++    llmConfig,
+     logger: hostLog
+   });
+   await gateway.start(Number(process.env.WORDSPIRIT_WEB_PORT || process.env.SKYDIVE_WEB_PORT || 0) || 0);
+@@ -388,6 +395,7 @@ async function bootstrap() {
+     platformDir: resources.platformDir,
+     userDataDir: userData,
+     port: ports.m1Port,
++    env: process.env,
+     logger: hostLog
+   });
+   supervisor.onState((state) => {
+diff --git a/desktop-shell/src/mcp-probe.mjs b/desktop-shell/src/mcp-probe.mjs
+index cceee0f..c8541c6 100644
+--- a/desktop-shell/src/mcp-probe.mjs
++++ b/desktop-shell/src/mcp-probe.mjs
+@@ -59,6 +59,7 @@ export async function probeMcp({ nodePath = process.execPath, entrypointPath, po
+       serverInfo: initialized?.result?.serverInfo ?? null,
+       protocolVersion: initialized?.result?.protocolVersion ?? null,
+       toolCount: tools?.result?.tools?.length ?? 0,
++      toolNames: tools?.result?.tools?.map((tool) => tool.name) ?? [],
+       sessionId,
+       close: closed?.result ?? closed?.error ?? null,
+       responseCount: lines.length,
+diff --git a/desktop-shell/test/entrypoints.test.mjs b/desktop-shell/test/entrypoints.test.mjs
+index 48f2e69..54b4f84 100644
+--- a/desktop-shell/test/entrypoints.test.mjs
++++ b/desktop-shell/test/entrypoints.test.mjs
+@@ -7,6 +7,7 @@ import { resolveCliEntrypoint, resolveMcpEntrypoint } from '../src/entrypoints.m
+ import { APP_CANDIDATE_NOTE, APP_DISPLAY_NAME, APP_VERSION } from '../src/brand.mjs';
+ import { defaultPorts } from '../src/paths.mjs';
+ import { SERVER_NAME, SERVER_VERSION } from '../vendor/m1/vendor/node-bridge/src/mcp.mjs';
++import { buildTools } from '../vendor/m1/vendor/node-bridge/src/tools.mjs';
+ 
+ const sourceDir = new URL('../vendor/m1/', import.meta.url).pathname;
+ 
+@@ -55,6 +56,18 @@ test('MCP serverInfo defaults to WordSpirit 0.2.1', () => {
+   assert.equal(SERVER_VERSION, '0.2.1');
+ });
+ 
++test('MCP catalog exposes exactly 19 tools including X11 actions and screen_windows', () => {
++  const names = buildTools({}).map((tool) => tool.name);
++  assert.deepEqual(names, [
++    'bridge_status', 'voice_listen', 'voice_speak', 'action_enqueue',
++    'x11_click', 'x11_type_text', 'action_status', 'action_cancel',
++    'confirm_request', 'session_abort', 'session_close', 'turn_run',
++    'screen_context', 'screen_windows', 'action_preview', 'action_confirm',
++    'action_execute', 'action_abort', 'audit_query'
++  ]);
++  assert.equal(names.length, 19);
++});
++
+ test('about identity is WordSpirit 0.2.1 and explicitly pending independent acceptance', () => {
+   assert.equal(APP_DISPLAY_NAME, '言灵 WordSpirit');
+   assert.equal(APP_VERSION, '0.2.1');
+diff --git a/desktop-shell/test/gateway.test.mjs b/desktop-shell/test/gateway.test.mjs
+index 418cd78..1481f37 100644
+--- a/desktop-shell/test/gateway.test.mjs
++++ b/desktop-shell/test/gateway.test.mjs
+@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { HudGateway } from '../src/gateway.mjs';
++import { resolveLlmConfig } from '../vendor/m1/src/llm-config.mjs';
+ 
+ const silent = { log() {}, warn() {}, error() {} };
+ 
+@@ -36,6 +37,9 @@ test('gateway serves only HUD files and injects same-origin skl/2 config', async
+   assert.equal(body.live, true);
+   assert.equal(body.httpBase, '/m1');
+   assert.equal(body.m1.port, 4599);
++  assert.equal(body.llm.mode, 'mock');
++  assert.equal(body.m1.llm, 'mock-llm-1');
++  assert.equal(Object.hasOwn(body.llm, 'apiKey'), false);
+   assert.match(body.wsUrl, /^ws:\/\/127\.0\.0\.1:\d+\/ws$/);
+   const legacyConfig = await fetch(new URL('/skydive-config.json', gateway.url));
+   assert.equal(legacyConfig.status, 200);
+@@ -46,6 +50,31 @@ test('gateway serves only HUD files and injects same-origin skl/2 config', async
+   assert.equal((await fetch(new URL('/missing', gateway.url))).status, 404);
+ });
+ 
++test('gateway reports real LLM readiness without leaking the API key or pretending mock', async (t) => {
++  const webRoot = await fixture();
++  const secret = 'wordspirit-gateway-test-secret';
++  const llmConfig = resolveLlmConfig({
++    env: {
++      WORDSPIRIT_LLM_MODE: 'real',
++      WORDSPIRIT_LLM_BASE_URL: 'http://127.0.0.1:9/v1',
++      WORDSPIRIT_LLM_MODEL: 'real-gateway-model',
++      WORDSPIRIT_LLM_API_KEY: secret
++    },
++    requireValid: true
++  });
++  const gateway = new HudGateway({ webRoot, m1Port: 4599, llmConfig, logger: silent });
++  await gateway.start(0);
++  t.after(() => gateway.close());
++  const response = await fetch(new URL('/wordspirit-config.json', gateway.url));
++  const body = await response.json();
++  assert.equal(body.llm.mode, 'real');
++  assert.equal(body.llm.model, 'real-gateway-model');
++  assert.equal(body.llm.apiKeyConfigured, true);
++  assert.equal(body.m1.llm, 'real-gateway-model');
++  assert.equal(Object.hasOwn(body.llm, 'apiKey'), false);
++  assert.equal(JSON.stringify(body).includes(secret), false);
++});
++
+ test('gateway reports M1 unavailable without exposing a remote URL', async (t) => {
+   const webRoot = await fixture();
+   const gateway = new HudGateway({ webRoot, m1Port: 1, logger: silent });
+diff --git a/desktop-shell/test/supervisor.test.mjs b/desktop-shell/test/supervisor.test.mjs
+index de5da04..640b748 100644
+--- a/desktop-shell/test/supervisor.test.mjs
++++ b/desktop-shell/test/supervisor.test.mjs
+@@ -6,6 +6,7 @@ import { join } from 'node:path';
+ import { createServer } from 'node:net';
+ import { EventEmitter } from 'node:events';
+ import { M1Supervisor } from '../src/m1-supervisor.mjs';
++import { probeMcp } from '../src/mcp-probe.mjs';
+ 
+ const silent = { log() {}, warn() {}, error() {} };
+ const sourceDir = new URL('../vendor/m1/', import.meta.url).pathname;
+@@ -73,6 +74,12 @@ test('real M1 child reaches health, stops gracefully and can restart', { timeout
+   const health = await fetch(`http://127.0.0.1:${port}/health`);
+   assert.equal(health.ok, true);
+   assert.equal((await health.json()).version, '0.2.1');
++  const mcp = await probeMcp({ entrypointPath: started.mcpEntrypointPath, port });
++  assert.equal(mcp.ok, true, JSON.stringify(mcp));
++  assert.equal(mcp.toolCount, 19, JSON.stringify(mcp.toolNames));
++  assert.ok(mcp.toolNames.includes('screen_windows'));
++  assert.ok(mcp.toolNames.includes('x11_click'));
++  assert.ok(mcp.toolNames.includes('x11_type_text'));
+ 
+   const stopped = await supervisor.stop();
+   assert.equal(stopped.state, 'stopped');
+@@ -134,6 +141,38 @@ test('completed run remains queryable after supervisor restart through stable ru
+   }
+ });
+ 
++test('real LLM without API key exits 2 before health and never falls back to mock', { timeout: 30000 }, async () => {
++  const env = { ...process.env };
++  for (const key of Object.keys(env)) {
++    if (/^(WORDSPIRIT|SKYDIVE|OPENAI)_/.test(key) && /LLM|OPENAI/.test(key)) delete env[key];
++  }
++  env.WORDSPIRIT_LLM_MODE = 'real';
++  env.WORDSPIRIT_LLM_BASE_URL = 'http://127.0.0.1:9/v1';
++  env.WORDSPIRIT_LLM_MODEL = 'wordspirit-no-key-test';
++  const port = await freePort();
++  const supervisor = new M1Supervisor({
++    sourceDir,
++    userDataDir: await userData(),
++    port,
++    env,
++    logger: silent
++  });
++  const began = Date.now();
++  const state = await supervisor.start();
++  const elapsedMs = Date.now() - began;
++  assert.equal(state.state, 'error');
++  assert.equal(state.code, 'llm_config_invalid');
++  assert.match(state.detail, /LLM_CONFIG_INVALID/);
++  assert.match(state.detail, /API key/);
++  assert.match(state.detail, /不会回退 mock/);
++  assert.equal(state.exit, null);
++  assert.equal(state.canRetry, true);
++  assert.equal(state.pid, null);
++  assert.ok(elapsedMs < 2000, `missing key should fail before spawn, took ${elapsedMs}ms`);
++  await assert.rejects(fetch(`http://127.0.0.1:${port}/health`));
++  await supervisor.stop();
++});
++
+ test('M1 crash after healthy state is reported as crashed and can be retried', { timeout: 60000 }, async () => {
+   const port = await freePort();
+   const supervisor = new M1Supervisor({ sourceDir, userDataDir: await userData(), port, logger: silent });
+diff --git a/desktop-shell/vendor/m1/bin/skydive.mjs b/desktop-shell/vendor/m1/bin/skydive.mjs
+index 9b4bd5b..751c315 100755
+--- a/desktop-shell/vendor/m1/bin/skydive.mjs
++++ b/desktop-shell/vendor/m1/bin/skydive.mjs
+@@ -64,6 +64,20 @@ const HELP = `言灵 WordSpirit M1 ${VERSION}（兼容命令：wordspirit / skyd
+         --audio-chunk-seconds <n>  音频分片粒度（默认 1 秒；只发 sha256+元数据）
+         --json                     输出结构化 JSON
+ 
++      LLM（listen/serve 共用；默认 mock，不访问网络）：
++        --llm-mode mock|real       real 必须显式开启；缺配置直接退出 2，绝不回退 mock
++        --llm-base-url <url>        OpenAI 兼容 API 根地址，如 http://127.0.0.1:8080/v1
++        --llm-model <name>          模型名（real 必填）
++        --llm-api-key <key>         不推荐：优先用环境变量或权限 0600 的配置文件
++        --llm-config <path>         JSON 配置文件，可为顶层字段或 {"llm":{...}}
++        --llm-timeout-ms <ms>       连接/响应读取空闲超时，默认 30000（50–300000；用户确认等待不计时）
++        --llm-max-retries <n>       408/409/425/429/5xx/连接/超时重试次数，默认 2（0–5）
++        --llm-retry-base-ms <ms>    指数退避基数，默认 250；尊重 Retry-After
++        --llm-retry-max-ms <ms>     退避上限，默认 4000
++        --llm-max-output-tokens <n> 默认 1024；--llm-temperature <0–2> 默认 0
++        环境变量：OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY，
++        或 WORDSPIRIT_LLM_*（旧 SKYDIVE_LLM_* 回退）；CLI > 环境 > 文件。
++
+   ${CLI} demo [--fast] [--json]
+       一条命令跑完：批准执行 / 拒绝 / 聆听叫停 / 确认阶段叫停 /
+       审计 verify / 三类篡改检测 / 会话导出。
+diff --git a/desktop-shell/vendor/m1/src/listen-command.mjs b/desktop-shell/vendor/m1/src/listen-command.mjs
+index 9c917a2..922a5ff 100644
+--- a/desktop-shell/vendor/m1/src/listen-command.mjs
++++ b/desktop-shell/vendor/m1/src/listen-command.mjs
+@@ -20,6 +20,8 @@ import { BackendClient } from './backend-client.mjs';
+ import { BackendSync } from './backend-sync.mjs';
+ import { envFirst, envValue } from '../vendor/node-bridge/src/compat.mjs';
+ import { resolveCliAsrConfig, ASR_MODES } from './asr-config.mjs';
++import { resolveLlmConfig, describeLlmConfig } from './llm-config.mjs';
++import { OpenAICompatibleLlm } from '../vendor/node-bridge/src/llm-openai.mjs';
+ import { resolveCommandDataDir } from './data-dir.mjs';
+ 
+ const DEFAULT_UTTERANCE = '删除下载目录里的演示文件';
+@@ -60,6 +62,13 @@ export async function runListenCommand(argv) {
+   const utterance = text(args.utterance, DEFAULT_UTTERANCE);
+   const pace = text(args.pace, 'realtime');
+   const asrConfig = resolveCliAsrConfig(args);
++  let llmConfig;
++  try {
++    llmConfig = resolveLlmConfig({ args, requireValid: true });
++  } catch (err) {
++    process.stderr.write(`${err.code ?? 'LLM_CONFIG_INVALID'}: ${err.message}\n`);
++    return 2;
++  }
+   const asrMode = asrConfig.mode;
+   const frameMs = number(args['frame-ms'], 20);
+   const explicitAudit = text(args['audit-file'], envValue('AUDIT_FILE', null));
+@@ -163,8 +172,9 @@ export async function runListenCommand(argv) {
+ 
+   printer.line(`[input] ${input}（${wav.durationMs}ms，${wav.sampleRate}Hz，${wav.channels}ch，PCM16）`);
+   printer.line(`[pace] ${pace}${pace === 'realtime' ? '（20ms/帧）' : '（尽快回放）'}   utterance="${utterance}"`);
++  const llmInfo = describeLlmConfig(llmConfig);
+   printer.line(
+-    `[asr] mode=${asrMode} frontend=${asrConfig.frontend} glossary=${asrConfig.glossary}${asrConfig.paraformerModelDir ? ' paraformerModel=set' : ''}  LLM=mock-llm-1  Executor=mock`
++    `[asr] mode=${asrMode} frontend=${asrConfig.frontend} glossary=${asrConfig.glossary}${asrConfig.paraformerModelDir ? ' paraformerModel=set' : ''}  LLM=${llmInfo.mode === 'real' ? `${llmInfo.model} (${llmInfo.provider})` : 'mock-llm-1'}  Executor=mock`
+   );
+   if (backend) {
+     printer.line(
+@@ -172,9 +182,15 @@ export async function runListenCommand(argv) {
+     );
+   }
+ 
++  const llm = llmConfig.mode === 'real'
++    ? new OpenAICompatibleLlm(llmConfig)
++    : { mode: 'mock', model: 'mock-llm-1', describe: () => llmInfo };
++  if (llmConfig.mode === 'real') llm.describe = () => llmInfo;
++
+   let service;
+   try {
+     service = new BridgeService({
++      llm,
+       auditFile,
+       auditMaxBytes: auditMaxBytes > 0 ? auditMaxBytes : undefined,
+       confirmTimeoutMs,
+diff --git a/desktop-shell/vendor/m1/src/runner.mjs b/desktop-shell/vendor/m1/src/runner.mjs
+index 70f92a2..ab7a968 100644
+--- a/desktop-shell/vendor/m1/src/runner.mjs
++++ b/desktop-shell/vendor/m1/src/runner.mjs
+@@ -67,6 +67,7 @@ async function toProposal(session, service, call, proposals, policyDecisions, on
+   };
+   proposals.push(proposal);
+   policyDecisions.push(decision);
++  proposal.decision = decision;
+   service.audit.append('m1.proposal', {
+     type: proposal.type,
+     risk: proposal.risk,
+@@ -663,11 +664,31 @@ export async function runSession({
+     } else if (!runTurn) {
+       status = 'done';
+     } else {
+-      const plan = planReply({ prompt: final.text, allowTools: true });
+-      for (const call of plan.toolCalls) {
+-        await toProposal(session, service, call, proposals, policyDecisions, emit, backend);
++      // mock 保留原有“先 plan 再跑”的时序；real 由同一次模型流产生 tool_call，
++      // 在入队前逐个经过与 mock 相同的策略/后端提案闸门，避免额外模型请求。
++      const realLlm = (service.llm?.mode ?? 'mock') === 'real';
++      if (!realLlm) {
++        const plan = planReply({ prompt: final.text, allowTools: true });
++        for (const call of plan.toolCalls) {
++          await toProposal(session, service, call, proposals, policyDecisions, emit, backend);
++        }
+       }
+-
++      const beforeToolCall = async (call) => {
++        if (call.name === 'session.abort') return { allowed: true };
++        if (policyDecisions.some((decision) => decision.effect === 'deny')) {
++          return { allowed: false, reason: '本轮已有动作被本地策略拒绝，后续工具不再执行' };
++        }
++        try {
++          getActionSpec(call.name);
++        } catch {
++          return { allowed: false, reason: `不支持的工具：${String(call.name ?? '').slice(0, 80)}` };
++        }
++        const proposal = await toProposal(session, service, call, proposals, policyDecisions, emit, backend);
++        if (proposal.decision?.effect === 'deny') {
++          return { allowed: false, reason: proposal.decision.reason ?? '本地策略拒绝' };
++        }
++        return { allowed: true };
++      };
+       const blocked = policyDecisions.some((decision) => decision.effect === 'deny');
+       if (blocked) {
+         status = 'policy_denied';
+@@ -683,10 +704,13 @@ export async function runSession({
+           text: final.text,
+           source: 'm1',
+           allowTools: true,
+-          awaitActions: true
++          awaitActions: true,
++          // mock 的提案已在 runTurn 前生成；只有 real 需要在工具事件时补提案。
++          beforeToolCall: realLlm ? beforeToolCall : null
+         });
+         reply = turn.reply;
+-        if (aborted || turn.aborted || session.state === 'aborted') status = 'aborted';
++        if (policyDecisions.some((decision) => decision.effect === 'deny')) status = 'policy_denied';
++        else if (aborted || turn.aborted || session.state === 'aborted') status = 'aborted';
+         else status = 'done';
+       }
+     }
+@@ -802,7 +826,15 @@ export async function runSession({
+     auditHead: service.audit.head(),
+     auditVerify: service.audit.verify(),
+     elapsedMs: Date.now() - startedAt,
+-    error: error ? { message: error.message, stack: error.stack } : null
++    llm: service.llm?.describe?.() ?? { mode: 'mock', model: 'mock-llm-1' },
++    error: error ? {
++      code: error.code ?? null,
++      message: error.message,
++      status: error.status ?? null,
++      attempts: error.attempts ?? null,
++      retryable: error.retryable === true,
++      stack: error.stack
++    } : null
+   };
+ 
+   if (backend) {
+diff --git a/desktop-shell/vendor/m1/src/serve-command.mjs b/desktop-shell/vendor/m1/src/serve-command.mjs
+index 2d4ce9b..c1ff963 100644
+--- a/desktop-shell/vendor/m1/src/serve-command.mjs
++++ b/desktop-shell/vendor/m1/src/serve-command.mjs
+@@ -10,6 +10,7 @@ import { envFirst, envValue } from '../vendor/node-bridge/src/compat.mjs';
+ import { resolveCommandDataDir } from './data-dir.mjs';
+ import { DEFAULT_RUN_STATE_FILE } from './run-store.mjs';
+ import { resolveCliAsrConfig } from './asr-config.mjs';
++import { resolveLlmConfig, describeLlmConfig } from './llm-config.mjs';
+ 
+ export async function runServeCommand(argv) {
+   const args = parseArgs(argv);
+@@ -22,6 +23,13 @@ export async function runServeCommand(argv) {
+     process.stderr.write(`非法 ASR 配置：${asrConfig.invalid.join(', ')}；glossary 运行时仅支持 off/safe\n`);
+     return 2;
+   }
++  let llmConfig;
++  try {
++    llmConfig = resolveLlmConfig({ args, requireValid: true });
++  } catch (err) {
++    process.stderr.write(`${err.code ?? 'LLM_CONFIG_INVALID'}: ${err.message}\n`);
++    return 2;
++  }
+   const host = text(args.host, '127.0.0.1');
+   const port = number(args.port, 4587);
+   const explicitAudit = text(args['audit-file'], envValue('AUDIT_FILE', null));
+@@ -94,6 +102,7 @@ export async function runServeCommand(argv) {
+       actionLatencyMs,
+       voiceStop: voiceStopOption(args),
+       asrConfig,
++      llmConfig,
+       backend: backendConfig,
+       platformDir: text(args['platform-dir'], envValue('PLATFORM_DIR', null)),
+       platformPython: text(args['platform-python'], envValue('PLATFORM_PYTHON', null)),
+@@ -121,7 +130,12 @@ export async function runServeCommand(argv) {
+       `  backend ${backendConfig.baseUrl} device=${backendConfig.deviceId} transcript=${backendConfig.transcriptMode} key=set\n`
+     );
+   }
+-  process.stdout.write(`  mock  ASR=wav-mock  LLM=mock-llm-1  Executor=mock\n`);
++  const llmInfo = describeLlmConfig(llmConfig);
++  process.stdout.write(
++    llmInfo.mode === 'real'
++      ? `  llm   mode=real provider=openai-compatible model=${llmInfo.model} baseUrl=${llmInfo.baseUrl} key=set timeoutMs=${llmInfo.timeoutMs} retries=${llmInfo.maxRetries}\n`
++      : `  mock  ASR=wav-mock  LLM=mock-llm-1  Executor=mock\n`
++  );
+   process.stdout.write(`  try   curl -s ${base}/health\n`);
+   process.stdout.write(`        curl -s -X POST ${base}/listen -H 'content-type: application/json' -d '{"input":"demo.wav","pace":"fast","approval":"approve"}'\n`);
+ 
+diff --git a/desktop-shell/vendor/m1/src/server.mjs b/desktop-shell/vendor/m1/src/server.mjs
+index d5c0d0b..19ad3f1 100644
+--- a/desktop-shell/vendor/m1/src/server.mjs
++++ b/desktop-shell/vendor/m1/src/server.mjs
+@@ -34,6 +34,8 @@ import { DEFAULT_RUN_STATE_FILE, RunStore } from './run-store.mjs';
+ import { planInterruptedActions, recoveredActionIds } from './run-recovery-audit.mjs';
+ import { envValue } from '../vendor/node-bridge/src/compat.mjs';
+ import { resolveAsrConfig } from './asr-config.mjs';
++import { resolveLlmConfig, describeLlmConfig } from './llm-config.mjs';
++import { OpenAICompatibleLlm } from '../vendor/node-bridge/src/llm-openai.mjs';
+ 
+ const MAX_BODY_BYTES = 2 * 1024 * 1024;
+ 
+@@ -159,8 +161,19 @@ function makeHttpTransport() {
+ }
+ 
+ export function createM1Server(options = {}) {
++  const llmConfig = options.llmConfig === false
++    ? resolveLlmConfig({ env: {}, defaults: { mode: 'mock' } })
++    : options.llmConfig ?? resolveLlmConfig({ requireValid: true });
++  if (llmConfig.mode === 'real' && !llmConfig.ready) {
++    throw new Error(`真实 LLM 配置无效：${[...llmConfig.missing, ...llmConfig.invalid].join(', ')}`);
++  }
++  const llm = llmConfig.mode === 'real'
++    ? new OpenAICompatibleLlm(llmConfig, { fetchImpl: options.llmFetch, sleep: options.llmSleep })
++    : { mode: 'mock', model: 'mock-llm-1', describe: () => describeLlmConfig(llmConfig) };
++  if (llmConfig.mode === 'real') llm.describe = () => describeLlmConfig(llmConfig);
+   const limits = { ...DEFAULTS, ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)) };
+   const service = new BridgeService({
++    llm,
+     auditFile: options.auditFile ?? null,
+     auditMaxBytes: options.auditMaxBytes,
+     confirmTimeoutMs: options.confirmTimeoutMs ?? 15000,
+@@ -219,6 +232,10 @@ export function createM1Server(options = {}) {
+     }
+   }).init();
+   const subscribers = new Map();
++  // /listen runner 自己把 session.subscribe 回调送入 broadcast；直接 /rpc 的 MCP 会话
++  // 没有 runner，需要单独桥接，避免确认请求只留在 session.history 而 SSE/WS 看不到。
++  const runnerSessions = new Set();
++  const rpcSessionBridges = new Map();
+   const auditIndex = options.auditFile
+     ? new AuditFileIndex({ file: options.auditFile, sweepIntervalMs: limits.auditSweepMs }).start()
+     : null;
+@@ -415,6 +432,8 @@ export function createM1Server(options = {}) {
+ 
+   /** 把 run 收尾：收缩事件、登记会话已结束、按上限淘汰最老的已结束 run。 */
+   function finalizeRun(run) {
++    // runSession 已结束，后续若同一会话再走 /rpc，需要允许重新建立 RPC 事件桥。
++    runnerSessions.delete(run.sessionId);
+     if (run.events && run.events.length > 32) {
+       stats.eventsDropped += run.events.length - 32;
+       run.events = run.events.slice(-32);
+@@ -470,6 +489,31 @@ export function createM1Server(options = {}) {
+     }
+   }
+ 
++  function ensureRpcSessionBridge(session) {
++    if (!session?.id || runnerSessions.has(session.id) || rpcSessionBridges.has(session.id)) return;
++    const unsubscribe = session.subscribe((msg) => {
++      if (runnerSessions.has(session.id)) return;
++      broadcast(session.id, { type: 'event', event: msg });
++    });
++    rpcSessionBridges.set(session.id, unsubscribe);
++  }
++
++  function markRunnerSession(sessionId) {
++    runnerSessions.add(sessionId);
++    const unsubscribe = rpcSessionBridges.get(sessionId);
++    if (unsubscribe) {
++      unsubscribe();
++      rpcSessionBridges.delete(sessionId);
++    }
++  }
++
++  function releaseSessionBridge(sessionId) {
++    runnerSessions.delete(sessionId);
++    const unsubscribe = rpcSessionBridges.get(sessionId);
++    if (unsubscribe) unsubscribe();
++    rpcSessionBridges.delete(sessionId);
++  }
++
+   function startRun(body = {}) {
+     const asrDefaults = options.asrConfig
+       ? { ...options.asrConfig, mode: options.asrConfig.mode }
+@@ -548,6 +592,12 @@ export function createM1Server(options = {}) {
+       err.statusCode = 422;
+       throw err;
+     }
++    if (body.llmMode !== undefined || body.llmModel !== undefined || body.llmBaseUrl !== undefined || body.llmApiKey !== undefined) {
++      const err = new Error('不接受通过 HTTP 请求覆盖 LLM 配置；请在启动时通过 CLI、环境变量或配置文件设置');
++      err.statusCode = 400;
++      err.errorCode = 'invalid_llm_override';
++      throw err;
++    }
+     const session = service.createSession({
+       defaultUtterance: body.utterance ?? '删除下载目录里的演示文件',
+       partialEveryMs: Number(body.partialEveryMs ?? 160),
+@@ -557,6 +607,7 @@ export function createM1Server(options = {}) {
+       // 语音叫停：默认开启；body.voiceStop 可按会话覆盖 { enabled, phrases }。
+       voiceStop: body.voiceStop ?? options.voiceStop ?? undefined
+     });
++    markRunnerSession(session.id);
+     const controller = new AbortController();
+     const run = {
+       runId: newId('run'),
+@@ -763,12 +814,29 @@ export function createM1Server(options = {}) {
+   const REDACTED_CONFIRM_ID = 'cfm_redacted';
+ 
+   /** 无 token 时所有 HTTP/SSE 可见输出统一脱敏 confirmId，避免成为代批准票据来源。 */
+-  function redactConfirmIds(value) {
+-    if (Array.isArray(value)) return value.map(redactConfirmIds);
++  function redactConfirmIds(value, depth = 0) {
++    if (depth > 12) return REDACTED_CONFIRM_ID;
++    if (typeof value === 'string') {
++      const trimmed = value.trim();
++      if (trimmed.length < 2 || trimmed.length > 262144) return value;
++      const first = trimmed[0];
++      const last = trimmed.at(-1);
++      const container = (first === '{' && last === '}') || (first === '[' && last === ']') || (first === '"' && last === '"');
++      if (!container) return value;
++      try {
++        const parsed = JSON.parse(trimmed);
++        if (parsed === null || (typeof parsed !== 'object' && typeof parsed !== 'string')) return value;
++        // content[0].text 以及多层转义字符串必须与 structuredContent 同口径处理。
++        return JSON.stringify(redactConfirmIds(parsed, depth + 1));
++      } catch {
++        return value;
++      }
++    }
++    if (Array.isArray(value)) return value.map((item) => redactConfirmIds(item, depth + 1));
+     if (value && typeof value === 'object') {
+       const out = {};
+       for (const [key, val] of Object.entries(value)) {
+-        out[key] = key === 'confirmId' && typeof val === 'string' ? REDACTED_CONFIRM_ID : redactConfirmIds(val);
++        out[key] = key === 'confirmId' && typeof val === 'string' ? REDACTED_CONFIRM_ID : redactConfirmIds(val, depth + 1);
+       }
+       return out;
+     }
+@@ -981,7 +1049,12 @@ export function createM1Server(options = {}) {
+         ok: true,
+         name: 'skydive-m1',
+         version: '0.2.1',
+-        mock: { asr: 'mock-asr/wav', llm: 'mock-llm-1', actuator: 'mock' },
++        mock: {
++          asr: 'mock-asr/wav',
++          llm: llmConfig.mode === 'real' ? null : 'mock-llm-1',
++          actuator: 'mock'
++        },
++        llm: describeLlmConfig(llmConfig),
+         backend: backendClient
+           ? {
+               enabled: true,
+@@ -1306,6 +1379,15 @@ export function createM1Server(options = {}) {
+ 
+     if (req.method === 'POST' && path === '/rpc') {
+       const payload = await readJsonBody(req, MAX_BODY_BYTES);
++      const rpcEntries = Array.isArray(payload) ? payload : [payload];
++      for (const bridgedSid of rpcSessionBridges.keys()) {
++        if (!service.sessions.has(bridgedSid)) releaseSessionBridge(bridgedSid);
++      }
++      for (const item of rpcEntries) {
++        const params = item?.params;
++        const sid = params?.sessionId ?? params?.arguments?.sessionId;
++        if (typeof sid === 'string' && service.sessions.has(sid)) ensureRpcSessionBridge(service.sessions.get(sid));
++      }
+       if (payload === undefined) {
+         sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: '空请求体' } });
+         return;
+@@ -1335,6 +1417,15 @@ export function createM1Server(options = {}) {
+         res.end();
+         return;
+       }
++      const responseSid = response?.result?.sessionId;
++      if (typeof responseSid === 'string' && service.sessions.has(responseSid)) {
++        ensureRpcSessionBridge(service.sessions.get(responseSid));
++      }
++      for (const item of rpcEntries) {
++        if (item?.method !== 'session.close') continue;
++        const closedSid = item.params?.sessionId ?? item.params?.arguments?.sessionId ?? response?.result?.sessionId;
++        if (typeof closedSid === 'string' && !service.sessions.has(closedSid)) releaseSessionBridge(closedSid);
++      }
+       sendJson(res, 200, redactIfNoToken(response));
+       return;
+     }
+@@ -1345,7 +1436,10 @@ export function createM1Server(options = {}) {
+   const server = createServer((req, res) => {
+     route(req, res).catch((err) => {
+       if (!res.writableEnded) {
+-        sendJson(res, err?.statusCode ?? 500, { error: 'internal_error', message: err?.message ?? String(err) });
++        sendJson(res, err?.statusCode ?? 500, {
++          error: err?.errorCode ?? 'internal_error',
++          message: err?.message ?? String(err)
++        });
+       }
+     });
+   });
+@@ -1676,6 +1770,9 @@ export function createM1Server(options = {}) {
+           if (run.status === 'running') run.abort('server_close');
+         }
+         detachWs();
++        for (const unsubscribe of rpcSessionBridges.values()) unsubscribe();
++        rpcSessionBridges.clear();
++        runnerSessions.clear();
+         // 3) 长连接主动收尾：WS 发 close 1001，SSE 结束响应。
+         for (const conn of [...wsConnections]) {
+           try {
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/errors.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/errors.mjs
+index b2bbbdd..567930a 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/errors.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/errors.mjs
+@@ -17,9 +17,25 @@ export const ErrorCodes = {
+   QUEUE_FULL: -32006,
+   UNSUPPORTED_ACTION: -32007,
+   AUDIT_READ_ONLY: -32008,
+-  CROSS_SESSION_DENIED: -32009
++  CROSS_SESSION_DENIED: -32009,
++  LLM_ERROR: -32010
+ };
+ 
++/** LLM 稳定原因码到 JSON-RPC 数值码的映射；HTTP 层另保留 502/504 等语义。 */
++export const LLM_RPC_CODES = Object.freeze({
++  LLM_CONFIG_INVALID: -32011,
++  LLM_BAD_REQUEST: -32012,
++  LLM_AUTH: -32013,
++  LLM_RATE_LIMITED: -32014,
++  LLM_UPSTREAM_ERROR: -32015,
++  LLM_TIMEOUT: -32016,
++  LLM_CONNECTION_FAILED: -32017,
++  LLM_INVALID_RESPONSE: -32018,
++  LLM_STREAM_INTERRUPTED: -32019,
++  LLM_HTTP_ERROR: -32020,
++  LLM_ABORTED: -32021
++});
++
+ export class RpcError extends Error {
+   constructor(code, message, data) {
+     super(message);
+@@ -41,6 +57,13 @@ export function invalidParams(message, data) {
+ 
+ export function toRpcError(err) {
+   if (err instanceof RpcError) return err;
++  if (typeof err?.rpcCode === 'number') {
++    return new RpcError(err.rpcCode, err?.message ?? 'LLM error', {
++      ...(err?.data ?? {}),
++      status: err?.status ?? null,
++      attempts: err?.attempts ?? 1
++    });
++  }
+   const code = typeof err?.code === 'number' ? err.code : ErrorCodes.INTERNAL_ERROR;
+   const message = err?.message ?? 'internal error';
+   return new RpcError(code, message, err?.data);
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/mcp.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/mcp.mjs
+index d783071..a3a701e 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/mcp.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/mcp.mjs
+@@ -9,8 +9,6 @@ import { RpcError, ErrorCodes } from './errors.mjs';
+ 
+ export const SERVER_NAME = 'wordspirit-node-bridge';
+ export const SERVER_VERSION = '0.2.1';
+-// 旧 serverInfo 为 skydive-node-bridge / 0.1.0；这里仅改变默认展示名与版本。
+-// skydive-bridge/1 协议标识、x-skydive-token 认证头与既有 RPC 方法保持兼容。
+ export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+ export const DEFAULT_PROTOCOL_VERSION = '2025-06-18';
+ 
+@@ -115,6 +113,9 @@ export class McpHandler {
+       case 'notifications/initialized':
+         this.initialized = true;
+         return undefined;
++      case 'notifications/cancelled':
++        // 规范允许忽略未知/已完成/无法取消的请求；本实现不宣称强制中断处理器。
++        return undefined;
+       case 'ping':
+         return {};
+       case 'tools/list':
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/platform-service.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/platform-service.mjs
+index 8ad436c..26dd43d 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/platform-service.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/platform-service.mjs
+@@ -100,6 +100,26 @@ export class PlatformActionService {
+     return { ...result, sessionId };
+   }
+ 
++  async windows(params = {}, { sessionId = null } = {}) {
++    let result;
++    try {
++      result = await this.platform.windows({ sessionId: sessionId ?? undefined });
++    } catch (err) {
++      result = this.#platformFailure(err, 'screen.windows', { windows: [] });
++    }
++    this.audit.append(
++      result.ok ? 'screen.windows_enumerated' : 'screen.windows_failed',
++      {
++        ok: result.ok === true,
++        count: Array.isArray(result.windows) ? result.windows.length : 0,
++        errorCode: result.errorCode ?? result.error,
++        sessionId
++      },
++      { sessionId, level: result.ok ? 'info' : 'warn' }
++    );
++    return { ...result, sessionId };
++  }
++
+   async preview(params = {}, { sessionId = null } = {}) {
+     const action = params?.action;
+     if (!action || typeof action !== 'object' || Array.isArray(action)) {
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/platform.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/platform.mjs
+index d01660d..8887857 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/platform.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/platform.mjs
+@@ -99,6 +99,10 @@ export class PlatformBridge {
+     );
+   }
+ 
++  windows({ sessionId = undefined } = {}) {
++    return this.request('screen.windows', { sessionId }, { timeoutMs: 12000 });
++  }
++
+   preview(action, { contextFingerprint = undefined, sessionId = undefined } = {}) {
+     return this.request(
+       'action.preview',
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/server.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/server.mjs
+index 302c35c..f1f6b81 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/server.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/server.mjs
+@@ -166,6 +166,9 @@ function makeWsTransport(conn, service) {
+ }
+ 
+ export function createBridgeServer(options = {}) {
++  if (!options.service && (envValue('LLM_MODE') ?? process.env.LLM_MODE) === 'real') {
++    throw new Error('独立 node-bridge 尚未接入 real LLM；请使用 M1 serve/listen，或将 WORDSPIRIT_LLM_MODE 设为 mock');
++  }
+   const service = options.service ?? new BridgeService({
+     auditFile: options.auditFile ?? envValue('AUDIT_FILE') ?? null,
+     confirmTimeoutMs: options.confirmTimeoutMs,
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
+index 117f41f..47dc7b2 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/service.mjs
+@@ -43,6 +43,7 @@ const TERMINATION_METHODS = new Set([
+ 
+ const PLATFORM_SCOPED_METHODS = new Set([
+   'screen.context',
++  'screen.windows',
+   'action.preview',
+   'action.confirm',
+   'action.execute',
+@@ -72,6 +73,7 @@ export class BridgeService {
+       finishedTtlMs: options.queueFinishedTtlMs ?? 10000,
+       assertSessionAccepting: (sessionId) => this.assertSessionAccepting(sessionId)
+     });
++    this.llm = options.llm ?? null;
+     this.sessions = new Map();
+     // 有界保留：只记「已结束」的会话，按结束顺序回收最老的。
+     this.finishedSessions = new Map();
+@@ -132,7 +134,8 @@ export class BridgeService {
+     return {
+       name: SERVER_NAME,
+       version: SERVER_VERSION,
+-      mockModel: MOCK_MODEL,
++      mockModel: this.llm?.mode === 'real' ? null : MOCK_MODEL,
++      llm: this.llm?.describe?.() ?? { mode: 'mock', provider: 'mock', model: MOCK_MODEL, ready: true },
+       asr: 'mock-asr',
+       startedAt: this.startedAt,
+       uptimeMs: now() - this.startedAt,
+@@ -191,6 +194,7 @@ export class BridgeService {
+       audit: this.audit,
+       confirm: this.confirm,
+       queue: this.queue,
++      llm: this.llm,
+       onNotify: (msg) => this.#onSessionNotify(session, msg),
+       ...picked
+     });
+@@ -575,7 +579,8 @@ export class BridgeService {
+         handler: async () => ({
+           name: SERVER_NAME,
+           version: SERVER_VERSION,
+-          mock: { asr: 'mock-asr', llm: MOCK_MODEL },
++          mock: { asr: 'mock-asr', llm: service.llm?.mode === 'real' ? null : MOCK_MODEL },
++          llm: service.llm?.describe?.() ?? { mode: 'mock', provider: 'mock', model: MOCK_MODEL, ready: true },
+           transports: {
+             http: [
+               'POST /rpc',
+@@ -871,6 +876,13 @@ export class BridgeService {
+           return service.platformService.context(params ?? {}, { sessionId: session?.id ?? null });
+         }
+       },
++      'screen.windows': {
++        summary: '只读枚举可见顶层窗口；当前仅 Windows 原生后端支持',
++        handler: async (params, ctx) => {
++          const session = params?.sessionId ? service.getSession(params.sessionId) : ctx.session;
++          return service.platformService.windows(params ?? {}, { sessionId: session?.id ?? null });
++        }
++      },
+       'action.preview': {
+         summary: '预览屏幕动作：风险、稳定拒绝码、指纹与确认要求（零副作用）',
+         handler: async (params, ctx) => {
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/session.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/session.mjs
+index e1ba1bf..c775f0f 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/session.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/session.mjs
+@@ -25,6 +25,7 @@ export class VoiceSession {
+     this.audit = options.audit ?? null;
+     this.confirm = options.confirm ?? null;
+     this.queue = options.queue ?? null;
++    this.llm = options.llm ?? null;
+     this.onNotify = options.onNotify ?? null;
+     this.clock = options.clock ?? now;
+     this.options = {
+@@ -55,6 +56,7 @@ export class VoiceSession {
+     this.listenId = null;
+     this.lastTranscript = null;
+     this.lastReply = null;
++    this.conversation = [];
+     this.history = [];
+     this.notifySeq = 0;
+     this.listeners = new Set();
+@@ -342,7 +344,7 @@ export class VoiceSession {
+     return result;
+   }
+ 
+-  async runTurn({ text, source = 'text', allowTools = null, awaitActions = true } = {}) {
++  async runTurn({ text, source = 'text', allowTools = null, awaitActions = true, beforeToolCall = null } = {}) {
+     const prompt = String(text ?? '').trim();
+     if (!prompt) throw new RpcError(ErrorCodes.INVALID_PARAMS, 'text 不能为空');
+     if (this.state === 'aborted') {
+@@ -382,9 +384,13 @@ export class VoiceSession {
+     });
+ 
+     this.stats.turns += 1;
+-    this.#setState('thinking', { turnId, source });
+-    this.#audit('llm.start', { turnId, promptChars: prompt.length, model: MOCK_MODEL, source });
+-    this.notify('llm.start', { turnId, streamId, model: MOCK_MODEL, prompt });
++    const llmMode = this.llm?.mode ?? 'mock';
++    const llmModel = this.llm?.model ?? MOCK_MODEL;
++    const llmStream = this.llm?.stream ? this.llm.stream.bind(this.llm) : mockStream;
++    const llmHistory = this.conversation.slice(-20);
++    this.#setState('thinking', { turnId, source, llmMode, model: llmModel });
++    this.#audit('llm.start', { turnId, promptChars: prompt.length, model: llmModel, mode: llmMode, source });
++    this.notify('llm.start', { turnId, streamId, model: llmModel, mode: llmMode, prompt });
+ 
+     let reply = '';
+     let deltaSeq = 0;
+@@ -392,13 +398,18 @@ export class VoiceSession {
+     const actions = [];
+ 
+     try {
+-      for await (const event of mockStream({
++      const streamRequest = {
+         prompt,
++        history: llmHistory,
+         allowTools: toolsEnabled,
+         delayMs: this.options.llmDelayMs,
+         chunkChars: this.options.llmChunkChars,
+         signal
+-      })) {
++      };
++      const stream = llmMode === 'real'
++        ? llmStream(streamRequest)
++        : mockStream(streamRequest);
++      for await (const event of stream) {
+         if (isAborted()) break;
+ 
+         if (event.type === 'delta') {
+@@ -414,6 +425,18 @@ export class VoiceSession {
+         if (event.type === 'tool_call') {
+           this.stats.toolCalls += 1;
+           this.notify('llm.tool_call', { turnId, streamId, name: event.name, arguments: event.arguments });
++          if (beforeToolCall) {
++            const decision = await beforeToolCall({ name: event.name, arguments: event.arguments });
++            if (decision?.allowed === false) {
++              this.notify('tool.result', {
++                turnId,
++                name: event.name,
++                ok: false,
++                error: { code: 'POLICY_DENIED', message: decision.reason ?? '本地策略拒绝该动作' }
++              });
++              continue;
++            }
++          }
+           const dispatched = await this.#dispatchToolCall({ turnId, name: event.name, args: event.arguments, awaitActions, signal });
+           if (dispatched) actions.push(dispatched);
+           continue;
+@@ -426,8 +449,15 @@ export class VoiceSession {
+     } catch (err) {
+       this.turnActive = false;
+       this.abortController = null;
+-      this.#setState('error', { turnId, message: err?.message ?? String(err) });
+-      this.#audit('llm.error', { turnId, message: err?.message ?? String(err) }, { level: 'error' });
++      const llmError = {
++        code: err?.code ?? 'LLM_STREAM_ERROR',
++        status: err?.status ?? null,
++        attempts: err?.attempts ?? 1,
++        retryable: err?.retryable === true
++      };
++      this.#setState('error', { turnId, ...llmError, message: err?.message ?? String(err) });
++      this.notify('llm.error', { turnId, streamId, ...llmError, message: err?.message ?? String(err) });
++      this.#audit('llm.error', { turnId, ...llmError, message: err?.message ?? String(err) }, { level: 'error' });
+       throw err;
+     } finally {
+       this.turnActive = false;
+@@ -441,12 +471,16 @@ export class VoiceSession {
+     }
+ 
+     this.lastReply = reply;
++    this.conversation.push({ role: 'user', content: prompt }, { role: 'assistant', content: reply });
++    if (this.conversation.length > 40) this.conversation = this.conversation.slice(-40);
+     this.#audit('llm.done', {
+       turnId,
+       replyChars: reply.length,
+       deltas: deltaSeq,
+       toolCalls: finalPayload?.toolCalls?.length ?? 0,
+-      model: MOCK_MODEL
++      model: finalPayload?.model ?? llmModel,
++      mode: llmMode,
++      attempts: finalPayload?.attempts ?? 1
+     });
+     this.notify('llm.done', {
+       turnId,
+@@ -454,7 +488,9 @@ export class VoiceSession {
+       text: reply,
+       toolCalls: finalPayload?.toolCalls ?? [],
+       intents: finalPayload?.intents ?? [],
+-      model: finalPayload?.model ?? MOCK_MODEL
++      model: finalPayload?.model ?? llmModel,
++      mode: llmMode,
++      attempts: finalPayload?.attempts ?? 1
+     });
+ 
+     if (awaitActions && !isAborted()) {
+@@ -548,9 +584,14 @@ export class VoiceSession {
+       timeoutMs: payload.timeoutMs ?? this.options.confirmTimeoutMs
+     };
+     this.notify('confirm.request', params);
+-    const requestFn = this.transport?.request;
++    const allowPostSink = payload.toolRequest === true;
++    const httpSink = this.requestTransports
++      ? [...this.requestTransports].find((item) => typeof item.request === 'function' && (item.persistent || allowPostSink))
++      : null;
++    const requestTransport = httpSink ?? this.transport;
++    const requestFn = requestTransport?.request;
+     if (typeof requestFn !== 'function') return;
+-    Promise.resolve(requestFn.call(this.transport, 'confirm/request', params, params.timeoutMs))
++    Promise.resolve(requestFn.call(requestTransport, 'confirm/request', params, params.timeoutMs))
+       .then((answer) => {
+         const approved = answer?.approved === true || answer?.result?.approved === true;
+         try {
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/tools.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/tools.mjs
+index 2651730..0842cc6 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/tools.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/tools.mjs
+@@ -12,11 +12,13 @@
+ 
+ import { RpcError, ErrorCodes } from './errors.mjs';
+ import { ACTION_SPECS } from './actions.mjs';
++import { redactToolPayload } from './util.mjs';
+ 
+ function textResult(payload, isError = false) {
++  const safePayload = redactToolPayload(payload);
+   return {
+-    content: [{ type: 'text', text: JSON.stringify(payload) }],
+-    structuredContent: payload,
++    content: [{ type: 'text', text: JSON.stringify(safePayload) }],
++    structuredContent: safePayload,
+     ...(isError ? { isError: true } : {})
+   };
+ }
+@@ -349,7 +351,7 @@ export function buildTools(service) {
+           summary: args?.summary ?? null,
+           risk: args?.risk ?? 'high',
+           timeoutMs: args?.timeoutMs,
+-          push: (payload) => session.pushConfirmation(payload)
++          push: (payload) => session.pushConfirmation({ ...payload, toolRequest: true })
+         });
+         return textResult({
+           ok: decision.approved,
+@@ -456,6 +458,23 @@ export function buildTools(service) {
+         return textResult(result, result.ok === false);
+       }
+     },
++    {
++      name: 'screen_windows',
++      title: '只读枚举窗口',
++      description:
++        '只读枚举可见顶层窗口，返回 hwnd、pid、标题、矩形、DPI、显示器和前台标志；不切换焦点、不读取控件值。当前仅 Windows 原生后端支持，其他平台明确返回 UNSUPPORTED_ACTION。',
++      inputSchema: {
++        type: 'object',
++        properties: { sessionId: { type: 'string' } },
++        additionalProperties: false
++      },
++      annotations: { title: '枚举窗口', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
++      handler: async (args, ctx) => {
++        const session = sessionOf(ctx, args);
++        const result = await service.platformService.windows(args ?? {}, { sessionId: session.id });
++        return textResult(result, result.ok === false);
++      }
++    },
+     {
+       name: 'action_preview',
+       title: '预览屏幕动作',
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/util.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/util.mjs
+index 9ece84e..1189aea 100644
+--- a/desktop-shell/vendor/m1/vendor/node-bridge/src/util.mjs
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/util.mjs
+@@ -4,6 +4,155 @@
+ 
+ import { createHash, randomBytes } from 'node:crypto';
+ 
++const REDACTED_SECRET = '[REDACTED:secret]';
++const REDACTED_PATH = '[REDACTED:path]';
++const MAX_REDACT_DEPTH = 12;
++const MAX_EMBEDDED_JSON_LENGTH = 262144;
++const MAX_REDACT_KEYS = 200;
++const MAX_REDACT_ITEMS = 200;
++
++const SENSITIVE_KEY = /(?:^|_)(?:tokens?|secrets?|passwords?|passwds?|authorization|cookies?|api_?keys?|access_?keys?|private_?keys?|credentials?)(?:$|_)/;
++const SENSITIVE_ID_KEY = /(?:^|_)(?:confirm_?ids?|ticket_?ids?|evidence_?ids?|action_?digests?|fingerprints?)$/;
++
++function normalizedKey(key) {
++  return String(key)
++    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
++    .replace(/[^A-Za-z0-9]+/g, '_')
++    .toLowerCase();
++}
++
++const SECRET_PATTERNS = [
++  [/(authorization\s*[:=]\s*bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_SECRET}`],
++  [/((?:token|secret|password|passwd|api[_-]?key)\s*["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi, `$1${REDACTED_SECRET}`],
++  [/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])ghp_[A-Za-z0-9]{20,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}/g, REDACTED_SECRET],
++  [/eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, REDACTED_SECRET],
++  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])tkt_[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])cfm_[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, (match, scheme) => `${scheme}[REDACTED]@`],
++  [
++    /(?<![\w.-])\/(?:home|Users|root|etc|var|tmp|opt|srv|mnt|media|private|data|Library)(?:\/[^\s"'`,;:)]*)?/g,
++    REDACTED_PATH
++  ],
++  [/\b[A-Za-z]:\\[^\s"'`,;]+/g, REDACTED_PATH],
++  [/\\\\[^\s"'`,;]+/g, REDACTED_PATH],
++  [/(?<!\w)~\/[^\s"'`,;:)]*/g, REDACTED_PATH]
++];
++
++function limitRedactedText(out, originalLength, maxLength) {
++  if (!maxLength || out.length <= maxLength) return out;
++  return `${out.slice(0, maxLength)}…(${originalLength})`;
++}
++
++function redactPlainText(text, maxLength = null) {
++  let out = String(text ?? '');
++  const originalLength = out.length;
++  // 与旧 security.redactText 一致：超长原文先截断，避免对超大字符串跑全部正则。
++  if (maxLength && originalLength > maxLength * 2) out = out.slice(0, maxLength * 2);
++  for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement);
++  return limitRedactedText(out, originalLength, maxLength);
++}
++
++function parseJsonContainer(text) {
++  const trimmed = text.trim();
++  if (trimmed.length < 2 || trimmed.length > MAX_EMBEDDED_JSON_LENGTH) return null;
++  const first = trimmed[0];
++  const last = trimmed.at(-1);
++  if (!((first === '{' && last === '}') || (first === '[' && last === ']') || (first === '"' && last === '"'))) return null;
++  try {
++    const parsed = JSON.parse(trimmed);
++    // JSON 字符串字面量也要继续解：它可能是再次转义的对象/数组。
++    return parsed !== null && (typeof parsed === 'object' || typeof parsed === 'string') ? parsed : null;
++  } catch {
++    return null;
++  }
++}
++
++/**
++ * 递归脱敏：除对象键与字符串中的凭证外，还解析字符串里的 JSON（含多层转义）。
++ * 解析成功的 JSON 重新序列化，因此 content[0].text 与结构化字段不会绕过同一规则。
++ */
++export function redactDeep(value, depth = 0, seen = new WeakSet(), options = {}) {
++  const maxDepth = options.maxDepth ?? MAX_REDACT_DEPTH;
++  const maxItems = options.maxItems ?? MAX_REDACT_ITEMS;
++  const maxKeys = options.maxKeys ?? MAX_REDACT_KEYS;
++  const maxTextLength = options.maxTextLength ?? null;
++  if (depth > maxDepth) return '[REDACTED:depth]';
++  if (typeof value === 'string') {
++    const embedded = parseJsonContainer(value);
++    if (embedded !== null) return JSON.stringify(redactDeep(embedded, depth + 1, seen, options));
++    return redactPlainText(value, maxTextLength);
++  }
++  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
++  if (typeof value !== 'object') return redactPlainText(String(value), maxTextLength);
++  if (seen.has(value)) return '[REDACTED:circular]';
++  seen.add(value);
++  try {
++    if (Array.isArray(value)) {
++      return value.slice(0, maxItems).map((item) => redactDeep(item, depth + 1, seen, options));
++    }
++    const out = {};
++    for (const [key, item] of Object.entries(value).slice(0, maxKeys)) {
++      const normalized = normalizedKey(key);
++      out[key] = SENSITIVE_KEY.test(normalized) || SENSITIVE_ID_KEY.test(normalized)
++        ? REDACTED_SECRET
++        : redactDeep(item, depth + 1, seen, options);
++    }
++    return out;
++  } finally {
++    seen.delete(value);
++  }
++}
++
++function isActionRecord(value) {
++  return value !== null && typeof value === 'object' && !Array.isArray(value)
++    && typeof value.actionId === 'string' && typeof value.status === 'string';
++}
++
++/** 仅恢复动作记录上的 confirmId；任意嵌套元数据中的同名字段不恢复。 */
++function restoreActionConfirmIds(source, target, depth = 0, seen = new WeakSet()) {
++  if (depth > MAX_REDACT_DEPTH || !source || typeof source !== 'object' || !target || typeof target !== 'object') return;
++  if (seen.has(source)) return;
++  seen.add(source);
++  if (isActionRecord(source) && typeof source.confirmId === 'string') target.confirmId = source.confirmId;
++  try {
++    if (Array.isArray(source) && Array.isArray(target)) {
++      for (let i = 0; i < target.length; i += 1) restoreActionConfirmIds(source[i], target[i], depth + 1, seen);
++      return;
++    }
++    for (const key of Object.keys(target)) restoreActionConfirmIds(source[key], target[key], depth + 1, seen);
++  } finally {
++    seen.delete(source);
++  }
++}
++
++/**
++ * MCP 工具信封与审计/普通展示不同：少量字段是后续协议调用必须原样回传的绑定值。
++ * 仅在明确的结果形状与顶层恢复，不能按字段名全局放行。
++ * M1 的无 token HTTP 外层仍会把 confirmId 统一替换为 cfm_redacted；有 token 时保留原值。
++ */
++export function redactToolPayload(payload) {
++  const redacted = redactDeep(payload);
++  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !redacted || typeof redacted !== 'object') {
++    return redacted;
++  }
++  if (typeof payload.previewId === 'string' && typeof payload.ticketId === 'string') {
++    redacted.ticketId = payload.ticketId;
++  }
++  if (typeof payload.confirmed === 'boolean' && typeof payload.confirmId === 'string') {
++    redacted.confirmId = payload.confirmId;
++  }
++  const isContextResult = payload.context !== null && typeof payload.context === 'object';
++  if ((isContextResult || typeof payload.previewId === 'string') && typeof payload.fingerprint === 'string') {
++    redacted.fingerprint = payload.fingerprint;
++  }
++  restoreActionConfirmIds(payload, redacted);
++  return redacted;
++}
++
+ export const now = () => Date.now();
+ 
+ export function newId(prefix = 'id', bytes = 9) {
+diff --git a/desktop-shell/assets/icon.ico b/desktop-shell/assets/icon.ico
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddcdcdc4dece1a6a5f90201dc403d1140c50138f
+GIT binary patch
+literal 2901
+zcmb_ee@v8h7=PaPUhZCD9Pep%(9Z6K!kV}phMQmrF9ea3)SO$nncl3Ce>6o|c?fb}
+z!NHM+{nLQ4pzM#_YL@GdbTN3H7EPfW%{9$6UOXkYEDx|e@OJb(-&cMp=*&9C-tYT7
+z&*$@eo*#Gb3n1VheFRV;KLOxzJU6aiTap<6L_8i7SHD!W0YJo~2(lF~H+|>F0TQgM
+ziwZXSe);24LHxE&j};X-)e{r@;_dHT@7-VPS@-lAaeU(Es-sIh&aD6Vsk-#n-YW6+
+zuDCweZW#0q{a^`LvTSZmX~~H|t=@aerbuN?c`P}zA|f1MIpYuz@T7=C*DR{FchIKE
+zEvJ*1lG)&fRIfcB3U!ws9NwX@MHaFe-004UL7MKW0Yt|j046$OQN`Y2n<km)9yel|
+z@+r^{MJy)@vQQBf6k%v8FgpgSh+aj&xBwuch=r06F>C{e5wS2?0qnAg=ZU89rR3n*
+zrb)2p(llNL&|nUy2Ed>^DrgdSN&x3A`Z+7}O1^$j62OxJwGJcBqAi8a%^<(XoC$Co
+z!W#rNS=jO{$N=6|&{@ho^T;!wd(=r!F8A2T^AivzdD63#d*UXp*7$vP6(sn=eS2Ny
+z7CN12>Xtz;A}@r)3D_bLF86Ge7$~5uilt#yv~DssXbG9ID|eX%+%yH6@@3E@U#d#6
+zuIgwp0!)vH2`CBr`BKKQX3Rj9;YGo2a6iw$1MW4E4ik@j8ph9Y>+;hO1C&v(unH<q
+zMX?|;C)cNsIgGJd#3~0NxKKh5l_bFL4x@6?>_9VHFZ*^-x-)6|s3@r5&5h5sDaZln
+zMU)CiE<^OA98wZ_breJmj6HaP`lN0JBnD~?majr59Kn8}T|y!3?66b7%Qb$%#42f&
+zkzz8S?l2C4+JsIKoeYeO8|N$NPQN`Gbx@o(_G{%1-dHvIV{QrN(w8})|JK#YG=$pU
+zgFshCaG{_=`9|~sKe*b?R*h5>yy3e~8oQnfrjU8FD}}eyIFbDv5+l*BU2jr$fmuSj
+zFP~aqKV%85+fLQGQhJK1n^*x?M+)nc-v2EFb!yiy_>NJLrux_Nv)ezTsN<i8a^k7s
+zEA!ghxR$^oHMj<86gcEg4;Jtf5vrV2U&A@r1P+KKQX-9ahhgtY8UE8CvNOe8T2I*K
+zFiuk4DxZjVmAH0%=ih%ifXT^uvDi&ffN-4>9;ic<wp5HZT15>Y^olXC9KqqwtrA`o
+zPMo<LCnkdbnS}n3N2IY{RC%uMH>_AQ8Wv??dDx{JEd_iVYrdCkZhuF*IbV@hpx1=>
+z8|H~1(Am7FUQOTX%`F}ePiiFeI+G(&Y&7#^ZuJ_Ybr2S-_m7E|4z~nddiDOntSevF
+zf!^HgSyo+N{Vu8)8A-1Xeh{=Hqfr^+ZVlKS3*?pLt)L-X$zRi+fgxt%@Sc{hVw*;C
+z9aw2#UpsCM+6y}}f{C<`7v4HIT8K)$(b1tC6~fP#ApsW0Xg$q)6i?>+U3l|(vp`~i
+zV>8leRgebpG)2ryWSAAB(1s2gCWvTc_ce9$Xa;i=N#qbzB1ZPvU(cDQdjv3;NhxX%
+z5-}z9{}3~GKkmqRh>mbE9^rnCB_ct6sE!zM*!Y=Uc%%t&Ju@adi}Jx^nU>1M)LS$O
+zv~UF9X>dzsacRI8NFs-z-d!cC@7X$gjGRc{i;s4YpY+qhnU=TzwdJV9WMIay6A2Q*
+z0dOkhAqfB<;@bl#xiO?ZBB&y$zGxiZw~yyT8bB@S(w0LJHv4clO58r38z1-gLW=>K
+z{JxkCsZn&fNrma?@jO|g07m5C98P@5n4&n6n7SJQUtSgn_!_d9Dqk!j<;xP{+hov(
+zSKtpN{@CHkImL;vY<%J)jAvCqALL;>(bhA7RWx<a!^eA#Ny_<TFv2EZDzMXL-~j+T
+z1#b3WU{iOi0_Bmu1LR&TAv!CSFpUC~43x@{9WC1idjE<AB7$0zq5Ni_Bp60pE53SF
+vXDyIe-OjShP=2MaG#l(ETOa*%@ylCc@5*l$1*Nucadfb{cx}<KLT~LqY;9^`
+
+literal 0
+HcmV?d00001
+
+diff --git a/desktop-shell/vendor/m1/src/llm-config.mjs b/desktop-shell/vendor/m1/src/llm-config.mjs
+new file mode 100644
+index 0000000..3e7cfd9
+--- /dev/null
++++ b/desktop-shell/vendor/m1/src/llm-config.mjs
+@@ -0,0 +1,270 @@
++/**
++ * LLM 配置：CLI > 环境变量 > JSON 配置文件 > 默认值。
++ *
++ * 支持 OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY，以及统一的
++ * WORDSPIRIT_LLM_*（旧 SKYDIVE_LLM_* 回退）。真实模式没有可用凭据时返回
++ * missing 字段，由启动命令显式拒绝；任何调用方都不得把它解释成 mock。
++ */
++
++import { readFileSync } from 'node:fs';
++import { resolve } from 'node:path';
++import { envValue } from '../vendor/node-bridge/src/compat.mjs';
++
++export const LLM_MODES = ['mock', 'real'];
++export const DEFAULT_LLM_TIMEOUT_MS = 30000;
++export const DEFAULT_LLM_MAX_RETRIES = 2;
++
++const NUMBER_LIMITS = {
++  timeoutMs: { min: 50, max: 300000, integer: true },
++  maxRetries: { min: 0, max: 5, integer: true },
++  retryBaseMs: { min: 0, max: 10000, integer: true },
++  retryMaxMs: { min: 0, max: 60000, integer: true },
++  maxOutputTokens: { min: 1, max: 131072, integer: true },
++  temperature: { min: 0, max: 2, integer: false }
++};
++
++const CONFIG_KEYS = [
++  'mode', 'baseUrl', 'model', 'apiKey', 'timeoutMs', 'maxRetries',
++  'retryBaseMs', 'retryMaxMs', 'maxOutputTokens', 'temperature',
++  'configFile'
++];
++
++export class LlmConfigError extends Error {
++  constructor(message, { code = 'LLM_CONFIG_INVALID', fields = [], cause = null } = {}) {
++    super(message, cause ? { cause } : undefined);
++    this.name = 'LlmConfigError';
++    this.code = code;
++    this.fields = fields;
++    this.data = { code, fields };
++  }
++
++  toJSON() {
++    return { code: this.code, message: this.message, fields: this.fields };
++  }
++}
++
++function parseJsonFile(file) {
++  let raw;
++  try {
++    raw = readFileSync(file, 'utf8');
++  } catch (err) {
++    throw new LlmConfigError(`无法读取 LLM 配置文件：${file}`, {
++      code: 'LLM_CONFIG_FILE_UNREADABLE',
++      fields: ['configFile'],
++      cause: err
++    });
++  }
++  try {
++    const parsed = JSON.parse(raw);
++    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('root must be object');
++    // 允许 { "llm": { ... } }，避免与未来其他配置段冲突。
++    const section = parsed.llm && typeof parsed.llm === 'object' && !Array.isArray(parsed.llm)
++      ? parsed.llm
++      : parsed;
++    const picked = {};
++    for (const key of CONFIG_KEYS) {
++      if (Object.prototype.hasOwnProperty.call(section, key)) picked[key] = section[key];
++    }
++    return picked;
++  } catch (err) {
++    throw new LlmConfigError(`LLM 配置文件不是有效 JSON 对象：${file}`, {
++      code: 'LLM_CONFIG_FILE_INVALID',
++      fields: ['configFile'],
++      cause: err
++    });
++  }
++}
++
++function readEnv(name, env) {
++  const first = envValue(`LLM_${name}`, undefined, env, { quiet: true });
++  if (first !== undefined && first !== '') return first;
++  // 标准 OpenAI 名称只作为补充；显式 LLM_* 优先。
++  return env[`OPENAI_${name}`] ?? undefined;
++}
++
++function rawValue({ key, args, env, fileConfig, defaults }) {
++  const kebab = key.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`);
++  const cli = args?.[`llm-${kebab}`];
++  if (cli !== undefined && cli !== true && cli !== '') return cli;
++  if (key === 'apiKey') {
++    const envKey = envValue('LLM_API_KEY', undefined, env, { quiet: true });
++    if (envKey) return envKey;
++    if (Object.prototype.hasOwnProperty.call(env, 'OPENAI_API_KEY') && env.OPENAI_API_KEY) return env.OPENAI_API_KEY;
++    if (Object.prototype.hasOwnProperty.call(env, 'LLM_API_KEY')) return env.LLM_API_KEY;
++  } else {
++    const names = {
++      mode: 'LLM_MODE',
++      baseUrl: 'LLM_BASE_URL',
++      model: 'LLM_MODEL',
++      timeoutMs: 'LLM_TIMEOUT_MS',
++      maxRetries: 'LLM_MAX_RETRIES',
++      retryBaseMs: 'LLM_RETRY_BASE_MS',
++      retryMaxMs: 'LLM_RETRY_MAX_MS',
++      maxOutputTokens: 'LLM_MAX_OUTPUT_TOKENS',
++      temperature: 'LLM_TEMPERATURE'
++    };
++    const value = envValue(names[key], undefined, env, { quiet: true });
++    if (value !== undefined && value !== '') return value;
++    if (key === 'baseUrl' && env.OPENAI_BASE_URL) return env.OPENAI_BASE_URL;
++    if (key === 'model' && env.OPENAI_MODEL) return env.OPENAI_MODEL;
++    const plainName = `LLM_${names[key].replace(/^LLM_/, '')}`;
++    if (env[plainName] !== undefined && env[plainName] !== '') return env[plainName];
++  }
++  if (fileConfig[key] !== undefined && fileConfig[key] !== '') return fileConfig[key];
++  return defaults[key];
++}
++
++function numberValue(value, fallback, limits, field, invalid) {
++  if (value === undefined || value === null || value === '') return fallback;
++  const parsed = Number(value);
++  if (!Number.isFinite(parsed) || parsed < limits.min || parsed > limits.max ||
++      (limits.integer && !Number.isInteger(parsed))) {
++    invalid.push(field);
++    return fallback;
++  }
++  return parsed;
++}
++
++export function resolveLlmConfig(options = {}) {
++  const {
++    args = {},
++    env = process.env,
++    defaults = {},
++    configFile = null,
++    requireValid = false
++  } = options;
++
++  const selectedFile = configFile
++    ?? (args['llm-config'] && args['llm-config'] !== true ? String(args['llm-config']) : null)
++    ?? envValue('LLM_CONFIG', undefined, env, { quiet: true })
++    ?? null;
++  const fileConfig = selectedFile ? parseJsonFile(resolve(selectedFile)) : {};
++  const effectiveDefaults = {
++    mode: 'mock',
++    baseUrl: null,
++    model: null,
++    apiKey: null,
++    timeoutMs: DEFAULT_LLM_TIMEOUT_MS,
++    maxRetries: DEFAULT_LLM_MAX_RETRIES,
++    retryBaseMs: 250,
++    retryMaxMs: 4000,
++    maxOutputTokens: 1024,
++    temperature: 0,
++    ...defaults
++  };
++  const invalid = [];
++  const mode = String(rawValue({ key: 'mode', args, env, fileConfig, defaults: effectiveDefaults }) ?? 'mock')
++    .toLowerCase();
++  if (!LLM_MODES.includes(mode)) invalid.push('mode');
++
++  const baseUrl = String(rawValue({ key: 'baseUrl', args, env, fileConfig, defaults: effectiveDefaults }) ?? '').trim();
++  let parsedUrl = null;
++  if (baseUrl) {
++    try {
++      parsedUrl = new URL(baseUrl);
++      if (!['http:', 'https:'].includes(parsedUrl.protocol)) invalid.push('baseUrl');
++      if (parsedUrl.username || parsedUrl.password) invalid.push('baseUrlCredentials');
++      if (parsedUrl.search || parsedUrl.hash) invalid.push('baseUrlQueryOrFragment');
++    } catch {
++      invalid.push('baseUrl');
++    }
++  }
++
++  const modelValue = rawValue({ key: 'model', args, env, fileConfig, defaults: effectiveDefaults });
++  const model = modelValue === null || modelValue === undefined ? null : String(modelValue).trim();
++  const apiKeyValue = rawValue({ key: 'apiKey', args, env, fileConfig, defaults: effectiveDefaults });
++  const apiKey = apiKeyValue === null || apiKeyValue === undefined ? null : String(apiKeyValue).trim();
++  const missing = [];
++  if (mode === 'real') {
++    if (!baseUrl && !invalid.includes('baseUrl')) missing.push('baseUrl');
++    if (!model) missing.push('model');
++    if (!apiKey) missing.push('apiKey');
++  }
++
++  const result = {
++    mode,
++    provider: mode === 'real' ? 'openai-compatible' : 'mock',
++    baseUrl: baseUrl.replace(/\/+$/, ''),
++    model: model || null,
++    apiKey,
++    hasApiKey: Boolean(apiKey),
++    timeoutMs: numberValue(
++      rawValue({ key: 'timeoutMs', args, env, fileConfig, defaults: effectiveDefaults }),
++      DEFAULT_LLM_TIMEOUT_MS, NUMBER_LIMITS.timeoutMs, 'timeoutMs', invalid
++    ),
++    maxRetries: numberValue(
++      rawValue({ key: 'maxRetries', args, env, fileConfig, defaults: effectiveDefaults }),
++      DEFAULT_LLM_MAX_RETRIES, NUMBER_LIMITS.maxRetries, 'maxRetries', invalid
++    ),
++    retryBaseMs: numberValue(
++      rawValue({ key: 'retryBaseMs', args, env, fileConfig, defaults: effectiveDefaults }),
++      250, NUMBER_LIMITS.retryBaseMs, 'retryBaseMs', invalid
++    ),
++    retryMaxMs: numberValue(
++      rawValue({ key: 'retryMaxMs', args, env, fileConfig, defaults: effectiveDefaults }),
++      4000, NUMBER_LIMITS.retryMaxMs, 'retryMaxMs', invalid
++    ),
++    maxOutputTokens: numberValue(
++      rawValue({ key: 'maxOutputTokens', args, env, fileConfig, defaults: effectiveDefaults }),
++      1024, NUMBER_LIMITS.maxOutputTokens, 'maxOutputTokens', invalid
++    ),
++    temperature: numberValue(
++      rawValue({ key: 'temperature', args, env, fileConfig, defaults: effectiveDefaults }),
++      0, NUMBER_LIMITS.temperature, 'temperature', invalid
++    ),
++    configFile: selectedFile ? resolve(selectedFile) : null,
++    missing,
++    invalid,
++    get ready() {
++      return mode !== 'real' || (missing.length === 0 && invalid.length === 0);
++    },
++    redacted() {
++      return {
++        mode,
++        provider: mode === 'real' ? 'openai-compatible' : 'mock',
++        model,
++        baseUrl,
++        apiKeyConfigured: Boolean(apiKey),
++        timeoutMs: this.timeoutMs,
++        maxRetries: this.maxRetries,
++        missing: [...missing],
++        invalid: [...invalid],
++        ready: this.ready,
++        configFile: this.configFile
++      };
++    }
++  };
++  if (requireValid && (invalid.length > 0 || missing.length > 0)) {
++    const details = [];
++    if (missing.includes('baseUrl')) details.push('缺少 baseURL：设置 OPENAI_BASE_URL 或 WORDSPIRIT_LLM_BASE_URL');
++    if (missing.includes('apiKey')) details.push('缺少 API key：设置 OPENAI_API_KEY 或 WORDSPIRIT_LLM_API_KEY');
++    if (missing.includes('model')) details.push('缺少模型：设置 OPENAI_MODEL 或 WORDSPIRIT_LLM_MODEL');
++    if (invalid.length) details.push(`非法项：${[...new Set(invalid)].join(', ')}`);
++    throw new LlmConfigError(`真实 LLM 配置无效，已拒绝启动，不会回退 mock。${details.join('；')}`, {
++      fields: [...new Set([...missing, ...invalid])]
++    });
++  }
++  return result;
++}
++
++/** 不抛出的脱敏摘要；App 网关和 /health 共用，绝不包含 key。 */
++export function describeLlmConfig(config) {
++  if (!config) return { mode: 'mock', provider: 'mock', model: 'mock-llm-1', ready: true };
++  const safe = typeof config.redacted === 'function'
++    ? config.redacted()
++    : {
++        mode: config.mode,
++        provider: config.provider,
++        model: config.model,
++        baseUrl: config.baseUrl,
++        apiKeyConfigured: Boolean(config.apiKey),
++        timeoutMs: config.timeoutMs,
++        maxRetries: config.maxRetries,
++        missing: config.missing ?? [],
++        invalid: config.invalid ?? [],
++        ready: config.ready !== false,
++        configFile: config.configFile ?? null
++      };
++  if (safe.mode === 'mock' && !safe.model) safe.model = 'mock-llm-1';
++  return safe;
++}
+diff --git a/desktop-shell/vendor/m1/vendor/node-bridge/src/llm-openai.mjs b/desktop-shell/vendor/m1/vendor/node-bridge/src/llm-openai.mjs
+new file mode 100644
+index 0000000..e0a653a
+--- /dev/null
++++ b/desktop-shell/vendor/m1/vendor/node-bridge/src/llm-openai.mjs
+@@ -0,0 +1,579 @@
++/**
++ * OpenAI 兼容 /chat/completions 客户端，仅使用 Node 内置 fetch。
++ *
++ * - 支持 SSE stream:true，也兼容一次性 JSON 响应；
++ * - 仅在尚未向会话产出任何内容前重试 429/5xx/网络错误/超时；
++ * - 200 之后的断连不重放，避免重复 delta 或重复工具调用；
++ * - 错误保留稳定字符串 code、HTTP status 与 attempts，不暴露 API key。
++ */
++
++import { LLM_RPC_CODES } from './errors.mjs';
++
++export const LLM_ERROR_CODES = Object.freeze({
++  CONFIG: 'LLM_CONFIG_INVALID',
++  BAD_REQUEST: 'LLM_BAD_REQUEST',
++  AUTH: 'LLM_AUTH',
++  RATE_LIMIT: 'LLM_RATE_LIMITED',
++  UPSTREAM: 'LLM_UPSTREAM_ERROR',
++  TIMEOUT: 'LLM_TIMEOUT',
++  CONNECTION: 'LLM_CONNECTION_FAILED',
++  INVALID_RESPONSE: 'LLM_INVALID_RESPONSE',
++  STREAM: 'LLM_STREAM_INTERRUPTED',
++  HTTP: 'LLM_HTTP_ERROR',
++  ABORTED: 'LLM_ABORTED'
++});
++
++const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
++const MAX_ERROR_BODY_BYTES = 64 * 1024;
++
++export class LlmError extends Error {
++  constructor(code, message, {
++    status = null,
++    attempts = 1,
++    retryable = false,
++    cause = null,
++    providerCode = null
++  } = {}) {
++    super(message, cause ? { cause } : undefined);
++    this.name = 'LlmError';
++    this.code = code;
++    this.rpcCode = LLM_RPC_CODES[code] ?? -32010;
++    this.status = status;
++    this.attempts = attempts;
++    this.retryable = retryable;
++    this.providerCode = providerCode;
++    this.data = {
++      reason: code,
++      status,
++      attempts,
++      retryable,
++      ...(providerCode ? { providerCode } : {})
++    };
++  }
++
++  toJSON() {
++    return {
++      code: this.code,
++      message: this.message,
++      status: this.status,
++      attempts: this.attempts,
++      retryable: this.retryable
++    };
++  }
++}
++
++export function redactLlmText(value, secret = null) {
++  let text = String(value ?? '').slice(0, 500);
++  if (secret) text = text.split(secret).join('[REDACTED]');
++  return text
++    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
++    .replace(/((?:api[_-]?key|authorization|access_token|token)=)[^&\s"']+/gi, '$1[REDACTED]');
++}
++
++function sleepMs(ms, signal) {
++  if (ms <= 0) return Promise.resolve();
++  return new Promise((resolve) => {
++    const timer = setTimeout(() => {
++      signal?.removeEventListener('abort', onAbort);
++      resolve();
++    }, ms);
++    const onAbort = () => {
++      clearTimeout(timer);
++      signal?.removeEventListener('abort', onAbort);
++      resolve();
++    };
++    if (signal?.aborted) onAbort();
++    else signal?.addEventListener('abort', onAbort, { once: true });
++  });
++}
++
++function retryDelayMs({ attempt, response, config }) {
++  const retryAfter = response?.headers?.get?.('retry-after');
++  if (retryAfter) {
++    const seconds = Number(retryAfter);
++    if (Number.isFinite(seconds) && seconds >= 0) {
++      return Math.min(config.retryMaxMs, Math.round(seconds * 1000));
++    }
++    const date = Date.parse(retryAfter);
++    if (Number.isFinite(date)) {
++      return Math.min(config.retryMaxMs, Math.max(0, date - Date.now()));
++    }
++  }
++  return Math.min(config.retryMaxMs, config.retryBaseMs * (2 ** attempt));
++}
++
++async function readErrorBody(response, timeoutMs = 5000) {
++  let reader = null;
++  const timer = setTimeout(() => reader?.cancel?.().catch?.(() => {}), timeoutMs);
++  timer.unref?.();
++  try {
++    reader = response.body?.getReader?.() ?? null;
++    if (!reader) return redactLlmText(await response.text?.());
++    const decoder = new TextDecoder();
++    let text = '';
++    let bytes = 0;
++    while (bytes < MAX_ERROR_BODY_BYTES) {
++      const { done, value } = await reader.read();
++      if (done) break;
++      bytes += value.byteLength;
++      text += decoder.decode(value, { stream: true });
++    }
++    await reader.cancel?.().catch?.(() => {});
++    return redactLlmText(text);
++  } catch {
++    return '';
++  } finally {
++    clearTimeout(timer);
++  }
++}
++
++function providerMessage(raw, fallback) {
++  if (!raw) return fallback;
++  try {
++    const parsed = JSON.parse(raw);
++    const message = parsed?.error?.message ?? parsed?.message;
++    if (typeof message === 'string' && message.trim()) return redactLlmText(message);
++  } catch {
++    // 非 JSON 错误页只保留截断后的纯文本，避免把整页 HTML 带进事件/审计。
++  }
++  const compact = redactLlmText(raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
++  return compact ? `${fallback}：${compact.slice(0, 240)}` : fallback;
++}
++
++function statusError(status, raw, attempts, secret) {
++  const fallbackByStatus = {
++    400: '模型请求无效（400）',
++    401: '模型认证失败（401），请检查 API key',
++    403: '模型访问被拒绝（403），请检查权限或模型授权',
++    404: '模型端点或模型不存在（404）',
++    429: '模型请求被限流（429）'
++  };
++  let code = LLM_ERROR_CODES.HTTP;
++  if (status === 400 || status === 422) code = LLM_ERROR_CODES.BAD_REQUEST;
++  else if (status === 401 || status === 403) code = LLM_ERROR_CODES.AUTH;
++  else if (status === 404) code = LLM_ERROR_CODES.BAD_REQUEST;
++  else if (status === 429) code = LLM_ERROR_CODES.RATE_LIMIT;
++  else if (status >= 500) code = LLM_ERROR_CODES.UPSTREAM;
++  const message = providerMessage(raw, fallbackByStatus[status] ?? `模型端点返回 HTTP ${status}`);
++  return new LlmError(code, redactLlmText(message, secret), {
++    status,
++    attempts,
++    retryable: RETRYABLE_STATUS.has(status)
++  });
++}
++
++function buildTools(allowTools) {
++  if (!allowTools) return undefined;
++  const fn = (name, description, parameters) => ({
++    type: 'function',
++    function: { name, description, parameters }
++  });
++  return [
++    fn('file.delete', '删除文件；这是高风险操作，系统会要求用户明确确认。', {
++      type: 'object',
++      properties: { path: { type: 'string', description: '待删除文件路径' } },
++      required: ['path'],
++      additionalProperties: false
++    }),
++    fn('app.launch', '启动应用。', {
++      type: 'object',
++      properties: { app: { type: 'string', description: '应用名称' } },
++      required: ['app'],
++      additionalProperties: false
++    }),
++    fn('device.set_volume', '设置系统音量。', {
++      type: 'object',
++      properties: { level: { type: 'number', minimum: 0, maximum: 100 } },
++      required: ['level'],
++      additionalProperties: false
++    }),
++    fn('session.abort', '停止当前回合或取消尚未确认的动作。', {
++      type: 'object',
++      properties: {},
++      additionalProperties: false
++    }),
++    fn('speak', '向用户播报一段文字。', {
++      type: 'object',
++      properties: { text: { type: 'string' } },
++      required: ['text'],
++      additionalProperties: false
++    }),
++    fn('notify', '发送本地通知。', {
++      type: 'object',
++      properties: { title: { type: 'string' }, body: { type: 'string' } },
++      required: ['title'],
++      additionalProperties: false
++    })
++  ];
++}
++
++function buildMessages({ prompt, history = [] }) {
++  const messages = [{
++    role: 'system',
++    content: [
++      '你是言灵 WordSpirit 的中文语音助手，回答简洁、准确。',
++      '需要操作设备或文件时必须调用提供的工具，不要把假装执行说成真实结果；所有动作仍会经过本地策略和用户确认。',
++      '用户要求停止、取消或叫停当前操作时，调用 session.abort；普通闲聊不要调用工具。',
++      '不要在回复中索要、复述或记录 API key。'
++    ].join('\n')
++  }];
++  for (const item of history.slice(-20)) {
++    if (!item || !['user', 'assistant'].includes(item.role) || typeof item.content !== 'string') continue;
++    messages.push({ role: item.role, content: item.content.slice(0, 8000) });
++  }
++  messages.push({ role: 'user', content: String(prompt) });
++  return messages;
++}
++
++function parseToolArguments(raw) {
++  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
++  if (!raw) return {};
++  try {
++    const parsed = JSON.parse(raw);
++    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
++  } catch {
++    throw new LlmError(LLM_ERROR_CODES.INVALID_RESPONSE, '模型返回的工具参数不是有效 JSON');
++  }
++}
++
++function normalizeToolCalls(calls) {
++  return [...calls.values()]
++    .filter((call) => call.name)
++    .map((call) => ({ name: call.name, arguments: parseToolArguments(call.arguments) }));
++}
++
++function createAccumulator(modelFallback) {
++  return {
++    text: '',
++    model: modelFallback,
++    calls: new Map(),
++    addDelta(delta) {
++      if (typeof delta?.content === 'string' && delta.content) {
++        this.text += delta.content;
++        return [{ type: 'delta', text: delta.content }];
++      }
++      return [];
++    },
++    addToolCall(delta) {
++      if (!delta) return;
++      const index = Number.isInteger(delta.index) ? delta.index : 0;
++      if (!this.calls.has(index)) {
++        this.calls.set(index, { id: null, name: '', arguments: '' });
++      }
++      const call = this.calls.get(index);
++      if (delta.id) call.id = delta.id;
++      if (delta.function?.name) call.name += delta.function.name;
++      if (delta.function?.arguments) call.arguments += delta.function.arguments;
++    },
++    done(attempts) {
++      const toolCalls = normalizeToolCalls(this.calls);
++      return {
++        type: 'done',
++        text: this.text,
++        toolCalls,
++        intents: toolCalls.map((call) => call.name),
++        model: this.model,
++        attempts
++      };
++    }
++  };
++}
++
++async function* sseEvents(response, decoder, signal = null, completion = { done: false }, readChunk = null) {
++  const reader = response.body.getReader();
++  let buffer = '';
++  const abortReader = () => reader.cancel?.().catch?.(() => {});
++  signal?.addEventListener('abort', abortReader, { once: true });
++  try {
++    while (true) {
++      if (signal?.aborted) throw new Error('response_timeout_or_abort');
++      const { done, value } = readChunk ? await readChunk(reader) : await reader.read();
++      if (done) break;
++      buffer += decoder.decode(value, { stream: true });
++      let boundary;
++      // 同时接受 LF LF 与 CRLF CRLF；统一换行后再切分 SSE event block。
++      buffer = buffer.replace(/\r\n/g, '\n');
++      while ((boundary = buffer.indexOf('\n\n')) !== -1) {
++        const block = buffer.slice(0, boundary);
++        buffer = buffer.slice(boundary + 2);
++        const data = block.split(/\r?\n/)
++          .filter((line) => line.startsWith('data:'))
++          .map((line) => line.slice(5).trimStart())
++          .join('\n');
++        if (!data) continue;
++        if (data === '[DONE]') {
++          completion.done = true;
++          return;
++        }
++        let event;
++        try {
++          event = JSON.parse(data);
++        } catch {
++          throw new LlmError(LLM_ERROR_CODES.STREAM, '模型 SSE 返回了无法解析的数据');
++        }
++        if (event.error) {
++          throw new LlmError(
++            LLM_ERROR_CODES.UPSTREAM,
++            redactLlmText(event.error.message ?? '模型流返回错误'),
++            { status: 200, retryable: false, providerCode: event.error.code ?? null }
++          );
++        }
++        yield event;
++      }
++    }
++    buffer += decoder.decode();
++    if (!completion.done) {
++      throw new LlmError(LLM_ERROR_CODES.STREAM, '模型 SSE 连接在 [DONE] 前关闭');
++    }
++  } finally {
++    signal?.removeEventListener('abort', abortReader);
++    reader.releaseLock?.();
++  }
++}
++
++export class OpenAICompatibleLlm {
++  constructor(config, options = {}) {
++    if (!config) throw new LlmError(LLM_ERROR_CODES.CONFIG, '缺少 LLM 配置');
++    if (config.mode !== 'real') {
++      throw new LlmError(LLM_ERROR_CODES.CONFIG, 'OpenAI 客户端只能用于 real 模式');
++    }
++    if (!config.model || !config.apiKey || config.invalid?.length) {
++      throw new LlmError(
++        LLM_ERROR_CODES.CONFIG,
++        '真实 LLM 配置不完整，拒绝发起请求且不会回退 mock',
++        { providerCode: config.missing?.join(',') || null }
++      );
++    }
++    this.config = config;
++    this.mode = 'real';
++    this.model = config.model;
++    this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
++    this.sleep = options.sleep ?? sleepMs;
++  }
++
++  async #request({ allowTools, prompt, history, signal }) {
++    const payload = {
++      model: this.config.model,
++      messages: buildMessages({ prompt, history }),
++      temperature: this.config.temperature,
++      max_tokens: this.config.maxOutputTokens,
++      stream: true
++    };
++    const tools = buildTools(allowTools);
++    if (tools) {
++      payload.tools = tools;
++      payload.tool_choice = 'auto';
++    }
++    const url = `${this.config.baseUrl}/chat/completions`;
++    const maxAttempts = this.config.maxRetries + 1;
++    let lastError = null;
++
++    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
++      if (signal?.aborted) throw new LlmError(LLM_ERROR_CODES.ABORTED, '模型请求已取消', { attempts: attempt + 1 });
++      const controller = new AbortController();
++      let timedOut = false;
++      const onAbort = () => controller.abort(signal?.reason);
++      signal?.addEventListener('abort', onAbort, { once: true });
++      const timer = setTimeout(() => {
++        timedOut = true;
++        controller.abort(new Error('timeout'));
++      }, this.config.timeoutMs);
++      timer.unref?.();
++      let response;
++      try {
++        response = await this.fetchImpl(url, {
++          method: 'POST',
++          headers: {
++            'content-type': 'application/json',
++            authorization: `Bearer ${this.config.apiKey}`,
++            accept: 'text/event-stream'
++          },
++          body: JSON.stringify(payload),
++          signal: controller.signal
++        });
++      } catch (cause) {
++        if (signal?.aborted) {
++          throw new LlmError(LLM_ERROR_CODES.ABORTED, '模型请求已取消', {
++            attempts: attempt + 1,
++            cause
++          });
++        }
++        const code = timedOut ? LLM_ERROR_CODES.TIMEOUT : LLM_ERROR_CODES.CONNECTION;
++        lastError = new LlmError(
++          code,
++          timedOut ? `模型请求超过 ${this.config.timeoutMs}ms` : '无法连接模型端点或连接被断开',
++          { attempts: attempt + 1, retryable: true, cause }
++        );
++      } finally {
++        clearTimeout(timer);
++        signal?.removeEventListener('abort', onAbort);
++      }
++
++      if (response) {
++        if (response.ok) {
++          // bodySignal 只跟随本地叫停；响应体空闲超时由每次 reader.read 计时。
++          const controller = new AbortController();
++          const onAbort = () => controller.abort(signal?.reason);
++          signal?.addEventListener('abort', onAbort, { once: true });
++          return {
++            response,
++            attempt: attempt + 1,
++            signal: controller.signal,
++            cleanup: () => signal?.removeEventListener('abort', onAbort)
++          };
++        }
++        const raw = await readErrorBody(response);
++        lastError = statusError(response.status, raw, attempt + 1, this.config.apiKey);
++        lastError.retryable = RETRYABLE_STATUS.has(response.status);
++      }
++
++      const canRetry = lastError.retryable && attempt < maxAttempts - 1 && !signal?.aborted;
++      if (!canRetry) {
++        lastError.data.attempts = attempt + 1;
++        throw lastError;
++      }
++      await this.sleep(retryDelayMs({ attempt, response, config: this.config }), signal);
++    }
++    throw lastError ?? new LlmError(LLM_ERROR_CODES.CONNECTION, '模型请求失败');
++  }
++
++  async *stream({ prompt, history = [], allowTools = true, signal = null }) {
++    const { response, attempt, signal: bodySignal, cleanup } = await this.#request({ prompt, history, allowTools, signal });
++    const contentType = response.headers?.get?.('content-type') ?? '';
++    const accumulator = createAccumulator(this.config.model);
++    const completion = { done: false };
++    let produced = false;
++    let idleTimedOut = false;
++    const readChunkWithIdleTimeout = (reader) => new Promise((resolveRead, rejectRead) => {
++      let settled = false;
++      const timer = setTimeout(() => {
++        if (settled) return;
++        settled = true;
++        idleTimedOut = true;
++        reader.cancel?.().catch?.(() => {});
++        rejectRead(new LlmError(LLM_ERROR_CODES.TIMEOUT, `等待模型响应超过 ${this.config.timeoutMs}ms`, {
++          attempts: attempt,
++          retryable: false
++        }));
++      }, this.config.timeoutMs);
++      timer.unref?.();
++      reader.read().then(
++        (value) => {
++          if (settled) return;
++          settled = true;
++          clearTimeout(timer);
++          resolveRead(value);
++        },
++        (cause) => {
++          if (settled) return;
++          settled = true;
++          clearTimeout(timer);
++          rejectRead(cause);
++        }
++      );
++    });
++    const readTextWithIdleTimeout = async () => {
++      if (!response.body?.getReader) return response.text();
++      const reader = response.body.getReader();
++      const decoder = new TextDecoder();
++      let text = '';
++      for (;;) {
++        const { done, value } = await readChunkWithIdleTimeout(reader);
++        if (done) break;
++        text += decoder.decode(value, { stream: true });
++      }
++      return text + decoder.decode();
++    };
++
++    try {
++      if (contentType.includes('text/event-stream')) {
++        for await (const event of sseEvents(response, new TextDecoder(), bodySignal, completion, readChunkWithIdleTimeout)) {
++          if (signal?.aborted) return;
++          if (event.model) accumulator.model = event.model;
++          const choice = event.choices?.[0];
++          if (!choice) continue;
++          for (const item of accumulator.addDelta(choice.delta)) {
++            produced = true;
++            yield item;
++          }
++          for (const call of choice.delta?.tool_calls ?? []) accumulator.addToolCall(call);
++        }
++      } else {
++        const raw = await readTextWithIdleTimeout();
++        if (idleTimedOut || bodySignal.aborted) {
++          throw new LlmError(LLM_ERROR_CODES.TIMEOUT, `读取模型响应超过 ${this.config.timeoutMs}ms`, {
++            attempts: attempt,
++            retryable: false
++          });
++        }
++        let body;
++        try {
++          body = JSON.parse(raw);
++        } catch {
++          throw new LlmError(LLM_ERROR_CODES.INVALID_RESPONSE, '模型 200 响应不是有效 JSON', { attempts: attempt });
++        }
++        if (body.error) throw statusError(body.error.status ?? 502, JSON.stringify(body), attempt, this.config.apiKey);
++        const message = body.choices?.[0]?.message;
++        if (!message || (message.content != null && typeof message.content !== 'string')) {
++          throw new LlmError(LLM_ERROR_CODES.INVALID_RESPONSE, '模型响应缺少有效的 choices[0].message', { attempts: attempt });
++        }
++        if (body.model) accumulator.model = body.model;
++        if (typeof message.content === 'string') {
++          for (const item of accumulator.addDelta({ content: message.content })) {
++            produced = true;
++            yield item;
++          }
++        }
++        for (const [index, call] of (message.tool_calls ?? []).entries()) {
++          accumulator.addToolCall({
++            index: call.index ?? index,
++            id: call.id,
++            function: call.function
++          });
++        }
++      }
++      if (signal?.aborted) return;
++      const done = accumulator.done(attempt);
++      if (!done.text && done.toolCalls.length === 0) {
++        throw new LlmError(LLM_ERROR_CODES.INVALID_RESPONSE, '模型没有返回文本或工具调用', { attempts: attempt });
++      }
++      // 与 mockStream 的事件契约一致：每个完整工具调用先单独发出，done 再带汇总。
++      // 参数分片必须全部到齐并通过 JSON 校验后才发出，避免执行半截参数。
++      for (const call of done.toolCalls) {
++        yield { type: 'tool_call', name: call.name, arguments: call.arguments };
++      }
++      yield done;
++    } catch (err) {
++      if (signal?.aborted) return;
++      if ((idleTimedOut || bodySignal.aborted) && !signal?.aborted) {
++        throw new LlmError(LLM_ERROR_CODES.TIMEOUT, `读取模型响应超过 ${this.config.timeoutMs}ms`, {
++          attempts: attempt,
++          retryable: false,
++          cause: err
++        });
++      }
++      if (err instanceof LlmError) {
++        if (err.code === LLM_ERROR_CODES.STREAM || produced) {
++          err.code = LLM_ERROR_CODES.STREAM;
++          err.rpcCode = LLM_RPC_CODES[err.code];
++          err.data.reason = err.code;
++          err.data.retryable = false;
++        }
++        throw err;
++      }
++      throw new LlmError(
++        produced ? LLM_ERROR_CODES.STREAM : LLM_ERROR_CODES.INVALID_RESPONSE,
++        produced ? '模型响应流在传输中断开，未自动重放' : '读取模型响应失败',
++        { attempts: attempt, cause: err }
++      );
++    } finally {
++      cleanup();
++    }
++  }
++}
++
++/** 与 mockStream 相同的事件协议，便于 VoiceSession 无差别消费。 */
++export function createLlmStream(config, options = {}) {
++  const client = new OpenAICompatibleLlm(config, options);
++  return (request) => client.stream(request);
++}

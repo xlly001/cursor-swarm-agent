@@ -1,0 +1,28 @@
+{
+  "checks": [
+    {
+      "name": "missing key rejected before spawn",
+      "ok": true,
+      "elapsedMs": 1,
+      "state": "error",
+      "code": "llm_config_invalid",
+      "pid": null,
+      "detail": "LLM_CONFIG_INVALID: 真实 LLM 配置无效，已拒绝启动，不会回退 mock。缺少 API key：设置 OPENAI_API_KEY 或 WORDSPIRIT_LLM_API_KEY"
+    },
+    {
+      "name": "normal mock start and graceful stop",
+      "ok": true,
+      "startedState": "running",
+      "startedDetail": "skydive-m1",
+      "healthVersion": "0.2.1",
+      "pid": 308
+    },
+    {
+      "name": "stopped",
+      "ok": true,
+      "state": "stopped",
+      "detail": "exit=null signal=SIGTERM"
+    }
+  ],
+  "ok": true
+}

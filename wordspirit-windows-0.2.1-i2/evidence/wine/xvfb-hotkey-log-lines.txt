@@ -1,0 +1,2 @@
+[desktop 2026-12-18T16:08:35.581Z] INFO globalShortcut activated; toggle-listen delivered #1
+[desktop 2026-12-18T16:08:47.597Z] INFO globalShortcut activated; toggle-listen delivered #2

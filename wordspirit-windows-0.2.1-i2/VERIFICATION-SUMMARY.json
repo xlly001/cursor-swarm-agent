@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "product": "WordSpirit",
+  "version": "0.2.1",
+  "candidate": "integration-20261218-2-windows-x64",
+  "commit": "9e425ff2852313910353e78a294db27f2ad70f0d",
+  "unsigned": true,
+  "windowsMachineVerified": false,
+  "overall": "CANDIDATE_BUILT__WINE_RUNTIME_PARTIAL__WINDOWS_UNVERIFIED",
+  "artifacts": [
+    {
+      "name": "WordSpirit-Setup-0.2.1-win-x64.exe",
+      "kind": "NSIS",
+      "bytes": 95403799,
+      "sha256": "9a63d4515bb138437c088c9b9e044893e0865d23fe88dfec0f47eae41f48dcad"
+    },
+    {
+      "name": "WordSpirit-Portable-0.2.1-win-x64.exe",
+      "kind": "portable",
+      "bytes": 87058731,
+      "sha256": "9f6835cf32ebac270c35cda5058dd3c44c76ba86c45095cb093199ffc029b5dc"
+    }
+  ],
+  "checks": [
+    {
+      "id": "desktop-unit",
+      "status": "PASS",
+      "scope": "Linux host regression, not Windows acceptance",
+      "tests": 38,
+      "passed": 38,
+      "failed": 0,
+      "evidence": "evidence/desktop-unit-final.log"
+    },
+    {
+      "id": "embedded-m1",
+      "status": "PASS",
+      "scope": "App embedded M1 full suite on Linux",
+      "tests": 245,
+      "passed": 245,
+      "failed": 0,
+      "evidence": "evidence/app-embedded-m1-245.log"
+    },
+    {
+      "id": "final-package-app-asar-parity",
+      "status": "PASS",
+      "scope": "Extracted app-64.7z from both final Setup and portable; app.asar byte-identical",
+      "sha256": "5e754c3c6fdf8eeb99ddb0b7a26497d7874d886d7355c25699dc6fba4ee9fe6b"
+    },
+    {
+      "id": "final-windows-m1-health",
+      "status": "PASS",
+      "scope": "Final Setup payload; WordSpirit.exe with ELECTRON_RUN_AS_NODE=1 running packaged wordspirit.m1 serve under Wine; direct M1 process, not desktop GUI",
+      "health": {
+        "ok": true,
+        "version": "0.2.1",
+        "llmMode": "mock",
+        "mockLlm": "mock-llm-1"
+      },
+      "evidence": ["evidence/wine/final-health.json", "evidence/wine/final-m1-direct.log"]
+    },
+    {
+      "id": "final-windows-mcp-tools-list",
+      "status": "PASS",
+      "scope": "Final Setup payload; Windows Node-mode stdio MCP initialize/tools/list against the direct packaged M1 process",
+      "serverInfo": {"name": "wordspirit-node-bridge", "version": "0.2.1"},
+      "protocolVersion": "2025-06-18",
+      "toolCount": 19,
+      "toolNames": [
+        "bridge_status", "voice_listen", "voice_speak", "action_enqueue",
+        "x11_click", "x11_type_text", "action_status", "action_cancel",
+        "confirm_request", "session_abort", "session_close", "turn_run",
+        "screen_context", "screen_windows", "action_preview", "action_confirm",
+        "action_execute", "action_abort", "audit_query"
+      ],
+      "evidence": "evidence/wine/final-mcp-tools-list.json"
+    },
+    {
+      "id": "final-real-llm-missing-key-cli",
+      "status": "PASS",
+      "scope": "Final Setup payload; Windows Node-mode wordspirit.mjs serve with real mode, base URL and model set but no API key",
+      "exitCode": 2,
+      "errorCode": "LLM_CONFIG_INVALID",
+      "fellBackToMock": false,
+      "listenedForHealth": false,
+      "evidence": "evidence/wine/final-real-llm-missing-key-cli.log"
+    },
+    {
+      "id": "final-windows-supervisor-preflight-and-lifecycle",
+      "status": "PASS",
+      "scope": "Final app.asar extracted and imported by Windows Node-mode WordSpirit.exe under Wine; uses packaged M1 resources. This verifies supervisor runtime logic, not Electron GUI.",
+      "missingKey": {
+        "state": "error",
+        "code": "llm_config_invalid",
+        "pid": null,
+        "elapsedMs": 1,
+        "fellBackToMock": false
+      },
+      "normalStart": {"state": "running", "healthVersion": "0.2.1"},
+      "stop": {"state": "stopped"},
+      "evidence": "evidence/wine/final-supervisor-win.json"
+    },
+    {
+      "id": "earlier-build-windows-gui-hud",
+      "status": "WINE-VERIFIED-NOT-FINAL-HASH",
+      "scope": "Intermediate build before gateway LLM metadata/preflight changes, same integration source plus screen_windows/real LLM sync; NSIS-extracted payload under WineHQ 11 and Xvfb :100",
+      "observed": ["HUD rendered", "M1 connected", "health 0.2.1", "external XTest Ctrl+Alt+Space activated and restored hidden HUD", "menu quit stopped M1", "no WordSpirit/M1 processes remained", "health port refused connections"],
+      "evidence": [
+        "evidence/wine/02-hud-mcp19-connected.png",
+        "evidence/wine/hud-hidden-wm-delete.txt",
+        "evidence/wine/hud-shown-after-xtest.txt",
+        "evidence/wine/xvfb-hotkey-log-lines.txt",
+        "evidence/wine/main-hud-hotkey-quit.log",
+        "evidence/wine/processes-after-menu-quit.txt"
+      ]
+    },
+    {
+      "id": "final-windows-gui-recheck",
+      "status": "BLOCKED",
+      "scope": "Final payload did not reach Electron main process in subsequent Wine attempts on fresh Xvfb and prefixes; Wine services/device initialization stalled. notepad also failed to initialize within 45 seconds, demonstrating a Wine-environment problem, but this does not prove WordSpirit innocent of all Windows issues.",
+      "evidence": "evidence/wine/final-gui-wine-init-blocked.log"
+    },
+    {
+      "id": "final-nsis-silent-shell",
+      "status": "BLOCKED",
+      "exitCode": 1,
+      "reason": "Wine ShellExecuteEx failure; installer did not complete",
+      "evidence": "evidence/wine/installers/nsis-final.log"
+    },
+    {
+      "id": "final-portable-shell",
+      "status": "BLOCKED",
+      "exitCode": 1,
+      "reason": "Wine ShellExecuteEx failure; portable self-extraction/launch did not complete",
+      "evidence": "evidence/wine/installers/portable-final.log"
+    },
+    {
+      "id": "screen-windows-real-enumeration",
+      "status": "UNVERIFIED",
+      "reason": "Tool is listed and RPC forwarding/audit code is present, but Windows native EnumWindows/UIA execution was not exercised on a real Windows host"
+    },
+    {
+      "id": "windows-actions-and-confirmations",
+      "status": "UNVERIFIED",
+      "reason": "No real Windows target-window click/type/submit, hwnd drift, DPI or foreground validation"
+    },
+    {
+      "id": "real-microphone-and-real-llm-network",
+      "status": "UNVERIFIED"
+    },
+    {
+      "id": "windows-install-upgrade-rollback-uninstall-data-retention",
+      "status": "UNVERIFIED",
+      "reason": "NSIS configuration sets per-user install, configurable directory and deleteAppDataOnUninstall=false, but actual install/upgrade/rollback/uninstall must be tested on Windows"
+    },
+    {
+      "id": "native-tray-and-global-hotkey-on-windows",
+      "status": "UNVERIFIED"
+    },
+    {
+      "id": "code-signing-smartscreen-autoupdate",
+      "status": "NOT-APPLICABLE-UNSIGNED",
+      "note": "No certificate and no auto-update configuration; SmartScreen and signature reputation unverified"
+    }
+  ],
+  "notTested": [
+    "Physical Windows 10/11 x64",
+    "Real microphone and ASR model binaries",
+    "Real OpenAI-compatible network model",
+    "Win32 UIA/SendInput/EnumWindows",
+    "Native tray, installer, uninstaller, upgrade and rollback",
+    "Portable self-extraction on Windows",
+    "RSS live feeds and external X11 backend on Windows",
+    "Code signing, SmartScreen and auto-update"
+  ],
+  "release020Touched": false
+}

@@ -1,0 +1,24 @@
+
+xwininfo: Window id: 0x2800006 "言灵 WordSpirit HUD · 语音 · 屏幕 · 桌面动作"
+
+  Absolute upper-left X:  46
+  Absolute upper-left Y:  81
+  Relative upper-left X:  2
+  Relative upper-left Y:  28
+  Width: 1272
+  Height: 826
+  Depth: 24
+  Visual: 0x21
+  Visual Class: TrueColor
+  Border width: 0
+  Class: InputOutput
+  Colormap: 0x2200001 (installed)
+  Bit Gravity State: NorthWestGravity
+  Window Gravity State: NorthWestGravity
+  Backing Store State: NotUseful
+  Save Under State: no
+  Map State: IsViewable
+  Override Redirect State: no
+  Corners:  +46+81  -46+81  -46-117  +46-117
+  -geometry 1272x826+46+81
+

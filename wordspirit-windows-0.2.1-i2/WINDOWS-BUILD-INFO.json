@@ -1,0 +1,74 @@
+{
+  "product": "WordSpirit",
+  "displayName": "言灵 WordSpirit",
+  "version": "0.2.1",
+  "channel": "candidate-independent-acceptance",
+  "platform": "win32",
+  "arch": "x64",
+  "unsigned": true,
+  "signature": {
+    "signed": false,
+    "certificate": null,
+    "timestamp": null,
+    "smartScreenVerified": false,
+    "note": "No code-signing certificate was configured. electron-builder explicitly skipped signing."
+  },
+  "source": {
+    "integrationTag": "integration-20261218-2",
+    "commit": "9e425ff2852313910353e78a294db27f2ad70f0d",
+    "bundle": "/trae/shared/agv2_82e744ad31ed896025c1419082dcb208c3a55140/integration-20261218-2/skydive-integration-20261218-2.bundle",
+    "bundleBytes": 2923511,
+    "bundleSha256": "c944098c0957059bdd1fa5bcfa1ef3dd770475773ebc3f7b499f724489e705ff",
+    "workingBranch": "build/wordspirit-0.2.1-windows-i2",
+    "committed": false,
+    "note": "Windows packaging and desktop integration fixes are uncommitted working-tree changes on top of the named integration commit; no commit was created."
+  },
+  "build": {
+    "builtAt": "2026-12-19T00:18:25+08:00",
+    "buildHost": "Debian GNU/Linux 13 (trixie), x86_64, kernel 6.18.5",
+    "node": "v22.23.4",
+    "npm": "10.9.9",
+    "electron": "38.2.0",
+    "electronBuilder": "26.18.0",
+    "electronNode": "22.19.0",
+    "targets": ["nsis", "portable"],
+    "publish": null,
+    "autoUpdate": false,
+    "offlineCachesUsed": true,
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": false
+    },
+    "portable": {
+      "requestExecutionLevel": "user"
+    },
+    "uninstallerExtraction": "electron-builder UninstallerReader pure-Node extraction was used only for the intermediate uninstaller pass because Wine ShellExecuteEx failed; final NSIS and portable builds both completed successfully.",
+    "finalAppAsarSha256": "5e754c3c6fdf8eeb99ddb0b7a26497d7874d886d7355c25699dc6fba4ee9fe6b",
+    "setupApp647zSha256": "ff1addca2df6b73449b9d709ae426ff51c9a8ba5897d7958c03f0bd77c016912"
+  },
+  "artifacts": [
+    {
+      "kind": "nsis-installer",
+      "name": "WordSpirit-Setup-0.2.1-win-x64.exe",
+      "bytes": 95403799,
+      "sha256": "9a63d4515bb138437c088c9b9e044893e0865d23fe88dfec0f47eae41f48dcad"
+    },
+    {
+      "kind": "portable",
+      "name": "WordSpirit-Portable-0.2.1-win-x64.exe",
+      "bytes": 87058731,
+      "sha256": "9f6835cf32ebac270c35cda5058dd3c44c76ba86c45095cb093199ffc029b5dc"
+    }
+  ],
+  "tests": {
+    "desktopShellUnit": {"tests": 38, "passed": 38, "failed": 0, "platform": "linux-x64"},
+    "appEmbeddedM1": {"tests": 245, "passed": 245, "failed": 0, "platform": "linux-x64"},
+    "upstreamIntegrationCounts": "see source bundle test-counts.json; these are not Windows-machine acceptance results"
+  },
+  "windowsMachineVerified": false,
+  "release020Modified": false
+}

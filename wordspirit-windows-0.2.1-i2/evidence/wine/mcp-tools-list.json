@@ -1,0 +1,74 @@
+{
+  "serverInfo": {
+    "name": "wordspirit-node-bridge",
+    "version": "0.2.1"
+  },
+  "protocolVersion": "2025-06-18",
+  "toolCount": 19,
+  "toolNames": [
+    "bridge_status",
+    "voice_listen",
+    "voice_speak",
+    "action_enqueue",
+    "x11_click",
+    "x11_type_text",
+    "action_status",
+    "action_cancel",
+    "confirm_request",
+    "session_abort",
+    "session_close",
+    "turn_run",
+    "screen_context",
+    "screen_windows",
+    "action_preview",
+    "action_confirm",
+    "action_execute",
+    "action_abort",
+    "audit_query"
+  ],
+  "sessions": {
+    "sessions": [
+      {
+        "sessionId": "ses__lL7RtgVnp2G",
+        "state": "idle",
+        "locale": "zh-CN",
+        "turnId": null,
+        "listenId": null,
+        "createdAt": 1797609866899,
+        "lastTranscript": null,
+        "lastReply": null,
+        "stats": {
+          "turns": 0,
+          "audioBytes": 0,
+          "audioDroppedBytes": 0,
+          "partials": 0,
+          "deltas": 0,
+          "droppedDeltas": 0,
+          "toolCalls": 0
+        },
+        "backpressure": null,
+        "queue": {
+          "total": 0,
+          "active": 0,
+          "current": null,
+          "counts": {
+            "queued": 0,
+            "waiting_confirmation": 0,
+            "running": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "denied": 0,
+            "canceled": 0
+          },
+          "maxSize": 64,
+          "maxConcurrent": 4,
+          "running": 0,
+          "lanes": 0,
+          "retainedFinished": 0
+        },
+        "pendingConfirmations": []
+      }
+    ]
+  },
+  "stderr": "[mcp-stdio] 已连接 http://127.0.0.1:4587"
+}

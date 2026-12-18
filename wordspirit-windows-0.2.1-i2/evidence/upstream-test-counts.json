@@ -1,0 +1,43 @@
+{
+  "base_commit": "fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201",
+  "branch": "integration-19",
+  "final_commit": "9e425ff2852313910353e78a294db27f2ad70f0d",
+  "tag": "integration-20261218-2",
+  "tag_object": "47a24d5510af02de76f15cc939825c0216067407",
+  "peeled_commit": "9e425ff2852313910353e78a294db27f2ad70f0d",
+  "tree": "7aaef0fff33575640b9c8becc689a4705f4d5a1e",
+  "environment": {
+    "node": "v22.23.4",
+    "python": "3.13.5",
+    "platform": "linux-x64",
+    "display": ":99 X11",
+    "at_spi": "installed for GTK MCP E2E; xev legacy path used no-site Python and reported atspi-unavailable"
+  },
+  "counts": {
+    "m1_main": {"tests": 266, "passed": 266, "failed": 0, "skipped": 0},
+    "node_final": {"tests": 196, "passed": 196, "failed": 0, "skipped": 0},
+    "m1_vendor_node_bridge": {"tests": 54, "passed": 54, "failed": 0, "skipped": 0},
+    "backend_unittest": {"tests": 114, "passed": 114, "failed": 0},
+    "platform_unittest": {"tests": 241, "passed": 240, "failed": 0, "skipped": 1},
+    "app_embedded_m1": {"tests": 245, "passed": 245, "failed": 0, "skipped": 0},
+    "app_unit": {"tests": 9, "passed": 9, "failed": 0},
+    "app_playwright_final_serial": {"tests": 31, "passed": 31, "failed": 0},
+    "voice_stop_node": {"tests": 27, "passed": 27, "failed": 0},
+    "voice_stop_hud_playwright": {"tests": 4, "passed": 4, "failed": 0},
+    "desktop_shell_unit": {"tests": 35, "passed": 35, "failed": 0},
+    "llm_special": {"tests": 18, "passed": 18, "failed": 0},
+    "windows_action_special": {"tests": 41, "passed": 41, "failed": 0},
+    "platform_x11_real_e2e_final": {"checks": 31, "passed": 31, "failed": 0, "blocked": 0},
+    "platform_mock_and_fallback_e2e": {"checks": 31, "passed": 31, "failed": 0, "blocked": 0},
+    "x11_mcp_real_actions_e2e": {"checks": 18, "passed": 18, "failed": 0},
+    "mind2code_vitest": {"files": 65, "tests": 486, "passed": 486, "failed": 0},
+    "mind2code_build_i18n_mcp_smoke_desktop_verify": "PASS including desktop e2e, e2e-devices and e2e-mobile"
+  },
+  "notes": [
+    "App Playwright first parallel run had 30 pass and one failure in test 11 because stopCapture boundingBox() was null; isolated rerun passed and full serial rerun passed 31/31. First-run log is retained.",
+    "The original xev-only real platform E2E initially reported 28/31 because its root-window click target is correctly refused as BLIND_CLICK after X11 hardening. The final test-only adaptation keeps xev for typing/submit/drift/abort and uses the existing accessible GTK button fixture for click assertions; final real E2E is 31/31. No production assertion was relaxed: denied clicks still require zero counter change and successful clicks require performed=true plus a real click-count increment.",
+    "RSS unpaced high-throughput timeout/error behavior remains a known limitation and was not treated as a gate regression.",
+    "Real external OpenAI endpoints, physical Windows/macOS/iOS/Android devices, real microphone hardware and release packaging were not tested."
+  ],
+  "bundle_sha256": "c944098c0957059bdd1fa5bcfa1ef3dd770475773ebc3f7b499f724489e705ff"
+}

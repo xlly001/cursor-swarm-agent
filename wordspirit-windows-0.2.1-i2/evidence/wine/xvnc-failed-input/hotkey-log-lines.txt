@@ -1,0 +1,1 @@
+[desktop 2026-12-18T16:03:36.056Z] INFO globalShortcut registered: Control+Alt+Space

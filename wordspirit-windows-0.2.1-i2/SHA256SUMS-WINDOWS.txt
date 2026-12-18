@@ -1,0 +1,2 @@
+9a63d4515bb138437c088c9b9e044893e0865d23fe88dfec0f47eae41f48dcad  WordSpirit-Setup-0.2.1-win-x64.exe
+9f6835cf32ebac270c35cda5058dd3c44c76ba86c45095cb093199ffc029b5dc  WordSpirit-Portable-0.2.1-win-x64.exe

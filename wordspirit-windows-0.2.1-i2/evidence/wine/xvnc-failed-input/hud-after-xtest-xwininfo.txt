@@ -1,0 +1,3 @@
+  Width: 1272
+  Height: 826
+  Map State: IsUnMapped
