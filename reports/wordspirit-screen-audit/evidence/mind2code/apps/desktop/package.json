@@ -1,0 +1,37 @@
+{
+  "name": "@mind2code/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mind2Code 桌面宿主 — 承载 intent-core、对外提供手机接入链路、做会话中枢",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "build": "node scripts/build.mjs && node scripts/copy-web.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "headless": "node dist/main/headless.js",
+    "start": "electron .",
+    "verify": "node scripts/verify.mjs",
+    "e2e:mobile": "node scripts/e2e-mobile.mjs",
+    "e2e:devices": "node scripts/e2e-devices.mjs",
+    "i18n:check": "node scripts/check-i18n.mjs",
+    "check:platform": "node scripts/check-platform-isolation.mjs",
+    "dist:win": "pnpm build && electron-builder --win",
+    "dist:mac": "pnpm build && electron-builder --mac",
+    "dist:linux": "pnpm build && electron-builder --linux"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@mind2code/acquisition": "workspace:*",
+    "@mind2code/agent-adapters": "workspace:*",
+    "@mind2code/device-discovery": "workspace:*",
+    "@mind2code/intent-core": "workspace:*",
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.13",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.9.3",
+    "vitest": "^1.6.1",
+    "ws": "^8.18.0"
+  }
+}

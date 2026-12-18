@@ -1,0 +1,43 @@
+{
+  "name": "wordspirit-m1",
+  "version": "0.2.1-candidate",
+  "private": true,
+  "type": "module",
+  "description": "言灵 WordSpirit M1 纵向切片：WAV 实时喂入 → 流式字幕 → 意图/动作提案 → 高风险确认 → mock 执行 → 叫停 → 哈希链审计",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "wordspirit": "bin/wordspirit.mjs",
+    "skydive": "bin/skydive.mjs",
+    "wordspirit-mcp": "bin/wordspirit-mcp.mjs",
+    "skydive-mcp": "bin/skydive-mcp.mjs",
+    "skydive-mcp-stdio": "bin/skydive-mcp.mjs"
+  },
+  "scripts": {
+    "listen": "node bin/wordspirit.mjs listen --input demo.wav",
+    "demo": "node bin/wordspirit.mjs demo",
+    "serve": "node bin/wordspirit.mjs serve",
+    "verify": "node bin/wordspirit.mjs verify",
+    "test": "node scripts/run-tests.mjs tests",
+    "test:browser": "node --test tests/browser/ws-interop.mjs",
+    "test:vendor": "node scripts/run-tests.mjs vendor/node-bridge/tests",
+    "test:voice": "npm --prefix vendor/voice-streaming test",
+    "test:all": "npm test && npm run test:vendor",
+    "make:wav": "node scripts/make-demo-wav.mjs --force"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.49.1"
+  },
+  "keywords": [
+    "wordspirit",
+    "言灵",
+    "skydive",
+    "voice-agent",
+    "m1",
+    "asr",
+    "audit",
+    "websocket"
+  ],
+  "license": "MIT"
+}

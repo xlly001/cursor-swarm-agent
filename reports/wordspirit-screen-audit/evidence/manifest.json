@@ -1,0 +1,244 @@
+{
+  "repositoryBaseline": "integration-20261218-1",
+  "commit": "fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201",
+  "tree": "6556541083ef1460ceda35f3fafde8c67101b0ea",
+  "source": "clean git archive of the pinned commit; cited files copied without edits",
+  "fileCount": 47,
+  "files": [
+    {
+      "path": ".trae/specs/spec.md",
+      "bytes": 100762,
+      "sha256": "f7fc0aa388df929709b57fad105e7ee80d5cc0c02cf2188752fb7138c3ca7507"
+    },
+    {
+      "path": "android-hud/app/src/main/AndroidManifest.xml",
+      "bytes": 2329,
+      "sha256": "785d1c81927ea1db07ec8407c3120e2b0066f6613384fa1e9e3dd0de414892a9"
+    },
+    {
+      "path": "backend/app/api.py",
+      "bytes": 17171,
+      "sha256": "1daea0b4fb764a9371351ca7442e4b7e7c86df2428cc327080cceedf80d952a1"
+    },
+    {
+      "path": "backend/app/config.py",
+      "bytes": 7844,
+      "sha256": "8604b50d26dbd28035508a0efc218b12fb0db8dbfdbf4bd2257054e77758e3a3"
+    },
+    {
+      "path": "backend/app/model_gateway.py",
+      "bytes": 27888,
+      "sha256": "a367cfc63ba35e9eacee58c8ba7a2a0bcd3b030286aeb85c88d0ce44f260cff5"
+    },
+    {
+      "path": "backend/app/redact.py",
+      "bytes": 3522,
+      "sha256": "6ee4b98bb0db80abfcaf22e0d5cf2ac07adcf8204c3ba57672b823fdb847e147"
+    },
+    {
+      "path": "desktop-shell/package.json",
+      "bytes": 2046,
+      "sha256": "1a218e66061711dbbccea65871ce008efadf2fda4ce2e670ca64b510bae53b7f"
+    },
+    {
+      "path": "desktop-shell/src/gateway.mjs",
+      "bytes": 6587,
+      "sha256": "6289f82d120799ae6b3ac43325ed49d6bb3829a37915303f46700b3a8ed03160"
+    },
+    {
+      "path": "desktop-shell/src/paths.mjs",
+      "bytes": 1655,
+      "sha256": "ae4daaee58264aa17538f53d40ab90c8e4142e0f4885a64aa3c70a38b00f2d86"
+    },
+    {
+      "path": "desktop-shell/src/runtime-prepare.mjs",
+      "bytes": 1788,
+      "sha256": "06aa22055051f8748e430761934cedc57a9d9bbc8def8d5760ff78e4daa3e536"
+    },
+    {
+      "path": "m1/package.json",
+      "bytes": 1345,
+      "sha256": "308b338d4e4907f904607b2e9fcf59a6e424151bab35f66432fe669b9b9ae1bb"
+    },
+    {
+      "path": "m1/src/exporter.mjs",
+      "bytes": 4432,
+      "sha256": "fca9c97e422f5f9c3ecc4ff00e0e90fddf1e6a1552024f2629b02cfa80659dc4"
+    },
+    {
+      "path": "m1/src/runner.mjs",
+      "bytes": 29068,
+      "sha256": "af2a6cb42646bdb450557bdbc1c1b9ace6ecc0c196984d27edaa877ef0048b73"
+    },
+    {
+      "path": "m1/src/server.mjs",
+      "bytes": 65675,
+      "sha256": "cf6622d07765d3e04ff3b606817643c15a6865fc855486c774c809322a42d892"
+    },
+    {
+      "path": "m1/vendor/node-bridge/src/service.mjs",
+      "bytes": 30450,
+      "sha256": "668bdc07a87173553ac995eb3243dd1d6fe8cdc2045a782164877cc3c77f69f9"
+    },
+    {
+      "path": "m1/vendor/node-bridge/src/tools.mjs",
+      "bytes": 15319,
+      "sha256": "b343aa4fdbb97b12384e35975569180bbcb056975f9bfa92e3e3b49055c997a6"
+    },
+    {
+      "path": "mind2code/apps/desktop/package.json",
+      "bytes": 1347,
+      "sha256": "f435d1f05d7bc411279cf1322dd232b2714504128c4f80464b0cf5e09c79440a"
+    },
+    {
+      "path": "mind2code/apps/desktop/src/main/platform/ScreenFrameCapture.ts",
+      "bytes": 6049,
+      "sha256": "dc80c7174004c25782996a7eccadc5843cb6d384038be459ecadadbe43e18643"
+    },
+    {
+      "path": "mind2code/packages/acquisition/src/types.ts",
+      "bytes": 8707,
+      "sha256": "b02efde5f6413ec3ac63e973c310d95c84cfbb05f135aea63c0d920c46a9d7e5"
+    },
+    {
+      "path": "mind2code/packages/acquisition/src/video/sampler.ts",
+      "bytes": 4479,
+      "sha256": "167b88acc44832734b49cd1865d6993b28ef27200d31bdcea97cdff45ad24f63"
+    },
+    {
+      "path": "mind2code/packages/acquisition/src/video/screen-stream.ts",
+      "bytes": 6880,
+      "sha256": "8501c2ffec2d6879960dafeb4dfa6ee5a5d3c7078216492b83977375a7db328a"
+    },
+    {
+      "path": "mind2code/packages/agent-adapters/src/adapters/openai.ts",
+      "bytes": 14410,
+      "sha256": "69079268c7182e3018ea8cd02c67372f86f92a54e31a17ffc0ef93ad17c3bb8c"
+    },
+    {
+      "path": "mind2code/packages/mcp-server/src/context.ts",
+      "bytes": 11743,
+      "sha256": "e71d63be5f4f6346c4167d2949431403bd5775389862676f5353cfe736a912f8"
+    },
+    {
+      "path": "mind2code/packages/mcp-server/src/index.ts",
+      "bytes": 991,
+      "sha256": "712733e41619fe0bfa348a7592d37cefa7dd32a882ad82a8455d76f26c4b8963"
+    },
+    {
+      "path": "mind2code/packages/mcp-server/src/server.ts",
+      "bytes": 15916,
+      "sha256": "276dcb3e597e39c3033b39929865578fe371611137bbeff4ec2909fa63bf4169"
+    },
+    {
+      "path": "node/README.md",
+      "bytes": 15179,
+      "sha256": "54fe55d20626aed4dcd96faa07a95da65ea88b100df337d217435abe65799bb6"
+    },
+    {
+      "path": "node/bin/mcp-stdio.mjs",
+      "bytes": 7866,
+      "sha256": "a1160f380f1b2204287b6e1164b897bbf538d20dbbdeffd88a10974f0cc41be4"
+    },
+    {
+      "path": "node/src/audit.mjs",
+      "bytes": 52149,
+      "sha256": "40bebfcdcfe59925fd6172c1308f7d775a6772ccaa8fa0c79b4664b4ad10a4c1"
+    },
+    {
+      "path": "node/src/llm-mock.mjs",
+      "bytes": 4001,
+      "sha256": "ff0ae95e64ef5113ed7a29def43c3509c924a6f02d29309053b5a0c49f8068e0"
+    },
+    {
+      "path": "node/src/platform-service.mjs",
+      "bytes": 23633,
+      "sha256": "b5fb4374a34939c741447402cc1fdb994bb76c084f3cf538f35a5b5213e767ff"
+    },
+    {
+      "path": "node/src/platform.mjs",
+      "bytes": 9682,
+      "sha256": "93f01a97efe2fe8aacee8d21de4ecad1a591544c4b5e2ba8d39f4238f857b6fa"
+    },
+    {
+      "path": "node/src/security.mjs",
+      "bytes": 3735,
+      "sha256": "accdac3f32953ab590bba624d0c4877c7a67fc54c7589c3c7a752cd4a80c8c4a"
+    },
+    {
+      "path": "node/src/server.mjs",
+      "bytes": 23421,
+      "sha256": "847f0306737a799e9c28ebe72f15f6f990c8561e737c7ad93e9cd524126da646"
+    },
+    {
+      "path": "node/src/service.mjs",
+      "bytes": 34397,
+      "sha256": "ff2f76db41a73d85413154e99214427ca645b42e38fb50f214e903aacd3c8eac"
+    },
+    {
+      "path": "node/src/session.mjs",
+      "bytes": 22961,
+      "sha256": "5392238c373ac93934b8fc36a821894739000a01a7cb0d187a5ca0ec0f5328f3"
+    },
+    {
+      "path": "node/src/tools.mjs",
+      "bytes": 23557,
+      "sha256": "ea0bc046e27e1d025756974e02d5ffa9ce916c49400ca17f8a837fef33311d16"
+    },
+    {
+      "path": "node/src/ws.mjs",
+      "bytes": 16131,
+      "sha256": "d8e87ef25da410797864a358b71fb15e90dd6c0bad1d22955e6d3e4815642a0f"
+    },
+    {
+      "path": "platform/docs/CAPABILITY-MATRIX.md",
+      "bytes": 7100,
+      "sha256": "2ce5ee21086bd64c30300bb21a6696cc4623bd6e7e98dc76647a5d26e9543cbf"
+    },
+    {
+      "path": "platform/wordspirit_platform/bridge.py",
+      "bytes": 39021,
+      "sha256": "a6fa20eb2821235570fa2da236114285df45bed0124005a3c3d49e9ed67e5e6d"
+    },
+    {
+      "path": "platform/wordspirit_platform/contracts.py",
+      "bytes": 19894,
+      "sha256": "2628ad0436091ab472ca82b0f844a929864ada2ca7fb5b65d27e7d107a00e2d4"
+    },
+    {
+      "path": "platform/wordspirit_platform/execution.py",
+      "bytes": 16081,
+      "sha256": "6f9a1b175b8da6aae5386ce96388157a5908eb22890ef8acd85b6a9dac7416c9"
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/darwin.py",
+      "bytes": 15509,
+      "sha256": "60321fc65383b25dd0df92f1264615c7572879461dd90c9538c7dfad471c26d5"
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/linux_atspi.py",
+      "bytes": 11509,
+      "sha256": "6ce4786777e021c026d9605e4dad1caa8755285f16041779d0c0fecb0d79a8f7"
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/linux_x11.py",
+      "bytes": 14193,
+      "sha256": "259f1d7d8da0051818df804d4db81f8958aea9917c976115086eeb61fcb8abc9"
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/win32.py",
+      "bytes": 20800,
+      "sha256": "4095095cb2b6c6b43c9ce19b75db383ab7b76dd81de37aa5354e8c4da334e32e"
+    },
+    {
+      "path": "skl2/SPEC.md",
+      "bytes": 17048,
+      "sha256": "69b6f5ea9e84a8bf1c8547a00062aeac1bb50364db26c4a540050b83a33932a1"
+    },
+    {
+      "path": "skl2/src/caps.mjs",
+      "bytes": 3946,
+      "sha256": "b20b1014c1c68537276e156974a7e82cfa88971015fad17b18a64bdeeb86bad1"
+    }
+  ]
+}

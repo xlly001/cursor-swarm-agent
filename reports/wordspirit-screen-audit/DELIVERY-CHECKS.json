@@ -1,0 +1,11 @@
+{
+  "baseline": "integration-20261218-1 / fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201",
+  "citationRefs": 108,
+  "evidenceFiles": 47,
+  "markdownLinksChecked": true,
+  "evidenceHashesChecked": true,
+  "errors": [],
+  "reportSha256": "91ba401cae5af02cb240df6551d50c0cb1c4b4b4023e5edbcdc9c8120dc6af22",
+  "htmlReportSha256": "c31869179d73cf59ef686346d889d8cd003f33a7e5def68b357e44a8b52c5cec",
+  "diagramSha256": "07985f0fa87ac1a4e0eb28f8696509a879e62d8a8a05c6abe27ee969d6140663"
+}

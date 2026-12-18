@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WordSpirit 屏幕输入链路只读审计</title><style>
+:root{color-scheme:light dark;--fg:#1f2937;--muted:#64748b;--line:#dbe3ec;--bg:#fff;--soft:#f5f8fb;--accent:#0f5c75;--code:#eef3f7}
+@media(prefers-color-scheme:dark){:root{--fg:#dbe7ef;--muted:#9aacba;--line:#304250;--bg:#111b23;--soft:#172530;--accent:#70c7e6;--code:#1b2b37}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:48px 34px 96px}h1{font-size:30px;line-height:1.35;margin:0 0 24px;color:var(--accent)}h2{margin-top:48px;padding-bottom:8px;border-bottom:1px solid var(--line);font-size:23px}h3{margin-top:34px;font-size:18px}h4{margin-top:26px;font-size:16px}p,li{max-width:980px}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}code{background:var(--code);padding:.12em .35em;border-radius:4px;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-word}pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:16px;overflow:auto}pre code{background:none;padding:0;white-space:pre}table{border-collapse:collapse;width:100%;margin:18px 0 26px;font-size:13.5px;display:block;overflow-x:auto}th,td{border:1px solid var(--line);padding:9px 11px;vertical-align:top;min-width:80px}th{background:var(--soft);text-align:left}blockquote{margin:20px 0;padding:12px 18px;border-left:4px solid var(--accent);background:var(--soft)}blockquote p{margin:6px 0}hr{border:0;border-top:1px solid var(--line);margin:38px 0}strong{font-weight:650}.meta{color:var(--muted);font-size:13px;margin-bottom:28px}@media(max-width:700px){main{padding:28px 18px 64px}h1{font-size:25px}table{font-size:13px}}
+</style></head>
+<body><main><h1>WordSpirit 屏幕输入链路只读审计与视频化改造方案</h1>
+<ul>
+<li>审计日期：2026-12-18</li>
+<li>基线：<code>integration-20261218-1</code> / <code>fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201</code></li>
+<li>基线 tree：<code>6556541083ef1460ceda35f3fafde8c67101b0ea</code></li>
+<li>审计方式：只读源码审计、调用点追踪、协议/数据结构核对；未改 WordSpirit 业务代码，未启动其服务，未做实机性能或模型请求实测。</li>
+<li>证据：本文 <code>[F… S…]</code> 是“证据编号 + 快照行号”，第 7 节可点击打开对应源码；完整哈希见 <a href="evidence/manifest.json">manifest.json</a>。</li>
+</ul>
+<blockquote>
+<p><strong>标记约定</strong></p>
+<ul>
+<li><strong>【事实】</strong>：固定提交中的代码、配置、schema 或文档可以直接证明；“未发现”指在该提交全树检索并沿主要调用链核对后未发现，不等于所有运行形态或外部宿主都不存在。</li>
+<li><strong>【推断】</strong>：由代码事实推出的架构判断，或对外部 MCP 宿主行为的限定。</li>
+<li><strong>【建议】</strong>：目标设计、阶段划分、阈值与验收方案，不是现状。</li>
+<li><strong>【待实测】</strong>：需要 Windows/macOS/Wayland、真实模型供应商、真机权限或性能环境才能确认的事项。</li>
+</ul>
+</blockquote>
+<hr>
+<h2>0. 执行摘要</h2>
+<h3>0.1 四个直接答案</h3>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>结论</th>
+<th>性质</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. 现在是否已经是连续视频流？</td>
+<td><strong>主产品链路不是。</strong> 已接通的屏幕能力是 MCP/JSON-RPC 工具按需读取的结构化 UI 上下文，没有周期性推帧。仓库另有常驻 ffmpeg 原始帧源与最新帧槽，但未发现它们接入桌面运行时、网络传输或模型。</td>
+<td>【事实】</td>
+</tr>
+<tr>
+<td>2. 是否只传变化像素/增量帧，还是每帧整图？</td>
+<td><strong>已接通链路两种像素都不传，因此不存在“每帧整图上传”。</strong> 未接通的 ffmpeg 能力产生的是<strong>每帧完整 raw RGB24/BGRA/RGBA</strong>，没有变化区域检测、帧间 diff、视频编码器或增量码流；<code>ScreenStream</code> 只在内存中覆盖最新帧，并不做增量。</td>
+<td>【事实】</td>
+</tr>
+<tr>
+<td>3. 改成“视频流 + 变化像素 + 非截屏”要动什么？</td>
+<td>需要新增平台采集与权限层、帧时钟/会话、变化检测与编码器、独立二进制传输、有界缓存、模型适配与隐私策略；同时扩展 <code>ScreenContext</code>、skl/2、MCP/OpenAI 消息和审计 schema。不是改一个截图函数即可完成。</td>
+<td>【建议】</td>
+</tr>
+<tr>
+<td>4. 主要风险？</td>
+<td>CPU/GPU 与内存带宽、时间戳和目标一致性、弱网背压、隐私遮罩与敏感文本、跨平台权限/坐标/DPI、模型并不接受连续视频或自定义增量、视频与动作安全闸门脱节。</td>
+<td>【事实风险 + 建议】</td>
+</tr>
+</tbody></table>
+<h3>0.2 最重要的架构判断</h3>
+<ol>
+<li><strong>【事实】当前“屏幕输入”的本质是 UI Automation/Accessibility 文本快照，不是视觉输入。</strong> 返回前台应用、窗口标题、光标、焦点元素、光标下元素、受限控件树、可见文本、降级状态和上下文指纹；没有 PNG/JPEG/base64 截图字段。[F009 S239-345]</li>
+<li><strong>【事实】完整 M1 语音规划与这条屏幕工具链没有自动闭环。</strong> M1 runner 将 <code>final.text</code> 交给 <code>planReply</code> 和 <code>session.runTurn</code>；随包 M1 的工具表只有 11 个语音/队列/确认/审计工具，没有 <code>screen_context</code>。[F012 S656-681] [F014 S52-56] [F014 S291-319]</li>
+<li><strong>【事实】独立 Node 桥提供完整 <code>screen_context</code> 工具，可由外部 MCP 宿主主动调用。</strong> 工具结果是 <code>content:[{type:&#39;text&#39;, text: JSON.stringify(payload)}]</code> 和 <code>structuredContent</code>。外部模型是否调用、是否把结果放入下一轮请求，由该宿主决定；本仓库不能证明“模型一定收到了屏幕上下文”。[F025 S16-21] [F025 S320-349]</li>
+<li><strong>【事实】另有一套 <code>@mind2code/mcp-server</code> stdio 服务，也提供同名 <code>screen_context</code>，但实现不同。</strong> Windows 走 PowerShell UIA，macOS 走 AppleScript；其他平台（含 Linux）返回 <code>unsupported platform</code>。它不是 M1 内嵌 Node 桥的同一份实现。[F018 S246-296] [F020 S374-388] [F019 S23-28]</li>
+<li><strong>【事实】后端模型网关也不是视频入口。</strong> <code>normalize_messages</code> 要求每条 <code>content</code> 都是字符串，最多 50 条、合计 32,000 字符；OpenAI 兼容请求体只发送 <code>role/content</code> 字符串。它没有把屏幕工具结果自动拼入提示词的代码。[F003 S324-353] [F003 S462-507]</li>
+<li><strong>【事实】skl/2 尚未开放屏幕/视频帧。</strong> <code>screen.pixels=false</code>、<code>vision.frames=false</code>，<code>screen.request</code> 与 <code>context.frame</code> 属预留帧；当前二进制帧也未实现，控制帧默认上限 64 KiB、二进制上限 5 KiB。[F036 S21-32] [F037 S13-33]</li>
+<li><strong>【事实】既有产品规格明确选择了“不追实时视频流”。</strong> 原文把“实时视频流输入”标为架构级差距，并写明“本层不做视觉推理，屏幕理解交给宿主模型（MCP <code>context.screen</code> 提供结构化摘要）”。因此本报告的视频化方案属于架构方向变更，不是修补既定截图实现。[F001 S1357-1367]</li>
+</ol>
+<h3>0.3 “非截屏”存在需求歧义，必须先定义</h3>
+<ul>
+<li><strong>【建议】若“非截屏”指“完全不读取屏幕像素”</strong>，则它与“视频流 + 变化像素”直接冲突；只能继续走 UI 树、无障碍文本等非像素上下文（OCR 也需要像素，同样不可用）。</li>
+<li><strong>【建议】若它指“不要逐张调用 scrot/单帧 ffmpeg、不要每次重新初始化采集”</strong>，则可与“常驻视频流 + 区域变化检测”兼容。本报告按这个解释给出改造方案，并将目标进一步收敛为：<ul>
+<li>不逐张落盘截图；</li>
+<li>不把整屏无差别持续上传；</li>
+<li>默认只采集用户授权的窗口/区域；</li>
+<li>无变化不发送；</li>
+<li>敏感区域在编码前遮罩；</li>
+<li>模型只在需要时获得关键帧、变化块或结构化摘要。</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h2>1. 基线核验、审计范围与证据口径</h2>
+<h3>1.1 基线核验</h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>当前 cursor-swarm 工作区</td>
+<td>不是 WordSpirit；无 <code>integration-20261218-1</code>，也无 <code>fcf538f5</code> 对象</td>
+</tr>
+<tr>
+<td>指定 bundle</td>
+<td>找到并可列出两个引用，但 <code>git bundle verify</code> 报告缺少前置提交 <code>8301be16…</code>，不能独立克隆</td>
+</tr>
+<tr>
+<td>补充取证来源</td>
+<td>共享 WordSpirit 集成仓库包含所需对象与 tag；另从指定 bundle fetch tag 交叉核验</td>
+</tr>
+<tr>
+<td>annotated tag 对象</td>
+<td><code>56de33b759055673f0556170c08c20692110928b</code></td>
+</tr>
+<tr>
+<td>tag peeled commit</td>
+<td><code>fcf538f56ab4a13a14cb37f7e5b7b9b6e3aa4201</code>，与任务给定短哈希一致</td>
+</tr>
+<tr>
+<td>提交信息</td>
+<td><code>fix(desktop): merge upgrade-safe installer into bundled M1</code>，2026-12-18T18:21:02+08:00</td>
+</tr>
+<tr>
+<td>审计树</td>
+<td>该提交的干净 <code>git archive</code>，1,333 个文件；未使用共享工作区中的未提交修改</td>
+</tr>
+<tr>
+<td>仓库 origin</td>
+<td>共享仓库无 origin；图中的 <code>local.invalid</code> 仅为 Archify 的本地证据占位身份，不代表真实远端</td>
+</tr>
+</tbody></table>
+<h3>1.2 四种运行形态不能混为一谈</h3>
+<table>
+<thead>
+<tr>
+<th>形态</th>
+<th>屏幕能力与模型关系</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>桌面补充壳 <code>desktop-shell</code> 0.2.x</strong></td>
+<td>打包 <code>vendor/m1</code> + HUD；未打包根 <code>node/</code>、<code>platform/</code> 或 <code>mind2code/</code>。因此不能仅凭根目录存在完整平台桥，就宣称该 AppImage 内有 <code>screen_context</code>。</td>
+<td>[F005 S37-52] [F006 S15-34] [F007 S17-34]</td>
+</tr>
+<tr>
+<td><strong>根 M1 / <code>m1/</code></strong></td>
+<td>WAV/PCM → ASR final → 正则/mock LLM → 提案；其 vendor Node 桥没有平台工具，也没有 <code>PlatformBridge</code>。</td>
+<td>[F012 S640-681] [F014 S52-56] [F013 S41-89]</td>
+</tr>
+<tr>
+<td><strong>独立 Node 桥 <code>node/</code> + Python <code>platform/</code></strong></td>
+<td>有完整 <code>screen_context</code>、预览/确认/执行/中止工具，经 HTTP/WS/SSE/stdio MCP 暴露；LLM 仍是 mock，真实模型不在这条闭环内。</td>
+<td>[F026 S79-124] [F025 S320-349] [F027 S1-12] [F044 S1-30]</td>
+</tr>
+<tr>
+<td><strong><code>mind2code</code> 桌面/Agent 工作区与独立 MCP 包</strong></td>
+<td>有 acquisition、未接线的 ffmpeg 屏幕源、Agent HTTP 适配器和另一套 stdio MCP；这些模块不能自动视为桌面补充壳已启用。</td>
+<td>[F016 S76-160] [F018 S246-296] [F029 S252-299]</td>
+</tr>
+</tbody></table>
+<p><strong>【推断】</strong> 因此，“WordSpirit 当前是否给模型传屏幕”最准确的回答是：</p>
+<ul>
+<li>产品主语音/M1 链路：<strong>不传，连屏幕文本也没有自动传入。</strong></li>
+<li>独立 MCP 工具链路：<strong>模型宿主可以按需拉取结构化文本；不传图片或视频。</strong></li>
+<li>后端通用模型 API：<strong>可接收调用方提交的字符串消息，但仓库没有自动屏幕编排。</strong></li>
+<li>外部 Agent/CLI 或 MCP 宿主：<strong>是否将工具结果送入模型、保留多少轮，超出本仓库的可观察边界。</strong></li>
+</ul>
+<hr>
+<h2>2. 完整路径：谁采集、何时采集、传什么、存哪里</h2>
+<h3>2.1 已接通的结构化屏幕链路</h3>
+<pre><code class="language-text">外部 MCP 宿主 / JSON-RPC 调用方
+  │ tools/call screen_context（或 screen.context）
+  ▼
+node/src/tools.mjs · node/src/service.mjs
+  │ 会话校验、参数白名单、JSON 文本结果
+  ▼
+PlatformActionService.context()
+  │ 清理本会话 abort 闩锁；记录开始时间
+  ├──────────────► AuditLog：screen.captured / screen.unsupported
+  ▼
+PlatformBridge.context()
+  │ JSON-RPC 行写入 child.stdin；默认请求超时 12s
+  ▼
+Python wordspirit_platform.bridge · PlatformRuntime.context()
+  │ CaptureOptions(includeSubtree/includeValues/maxNodes/maxDepth)
+  ▼
+LinuxX11Provider.capture() / Win32Provider.capture() / DarwinProvider.capture()
+  │ 同步、一次性读取；没有后台采集定时器
+  ▼
+ScreenContext + fingerprint + degraded + capturedAt
+  │ JSON 行返回；Node 包装为 MCP text/structuredContent
+  ▼
+外部宿主（是否再交给模型由宿主决定）
+</code></pre>
+<p>【事实】调用点：[F025 S320-349]、[F026 S872-878]、[F023 S56-96]、[F021 S94-100]、[F030 S394-431]。</p>
+<h4>采集频率</h4>
+<table>
+<thead>
+<tr>
+<th>触发点</th>
+<th>次数与含义</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>显式 <code>screen_context</code></td>
+<td>每次工具调用同步采集一次；无调用时不主动刷新</td>
+<td>[F030 S394-431]</td>
+</tr>
+<tr>
+<td><code>action_preview</code></td>
+<td>bridge 为预览再采集一次；若调用方给的指纹与当前不同，可判 <code>POL-020</code>；点击无指纹可拒</td>
+<td>[F030 S447-540]</td>
+</tr>
+<tr>
+<td><code>action_execute</code></td>
+<td>执行前重新采集并比较指纹、目标；类型/提交动作读取 before value</td>
+<td>[F031 S156-217]</td>
+</tr>
+<tr>
+<td>动作执行后</td>
+<td>再采集一次用于复核与上下文变化说明</td>
+<td>[F031 S271-306]</td>
+</tr>
+<tr>
+<td><code>status()</code></td>
+<td>Node 缓存 1 秒；这只是 sidecar 状态缓存，<strong>不是屏幕快照缓存</strong></td>
+<td>[F021 S85-92]</td>
+</tr>
+<tr>
+<td><code>ScreenStream</code></td>
+<td>仅独立像素库有“最新帧”缓存；未接入上述 UI context 链路</td>
+<td>[F017 S142-208]</td>
+</tr>
+</tbody></table>
+<p><strong>结论：【事实】没有固定 Hz 的屏幕采样，也没有“每秒 N 帧送模型”。频率由 Agent 的工具调用和动作阶段决定。</strong></p>
+<h4>各平台由谁采集</h4>
+<table>
+<thead>
+<tr>
+<th>平台</th>
+<th>当前实现与能力边界</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Linux X11</td>
+<td><code>xdotool getactivewindow/getwindowname/getwindowgeometry/getmouselocation</code>、<code>xprop</code>/<code>/proc</code>；可选 AT-SPI 读取焦点、控件树、可见文本和值。缺 AT-SPI 时只有窗口级信息并标 degraded。</td>
+<td>[F033 S113-176]</td>
+</tr>
+<tr>
+<td>Linux Wayland</td>
+<td>bridge 在 <code>session == wayland</code> 时回退 mock；AT-SPI 单独是否可用不能改变该动作模式。不要把它描述为已验证的原生 Wayland 屏幕/注入能力。</td>
+<td>[F030 S239-273]</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>PowerShell + UIAutomation；焦点、光标下元素、有限树、密码标记。代码级、未在目标 Windows 主机实测。</td>
+<td>[F034 S344-358] [F034 S386-492]</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>osascript</code> + System Events/AX；窗口与浅层元素。需要辅助功能；代码级、未在目标 macOS 主机实测。ScreenCaptureKit 未接入。</td>
+<td>[F035 S188-225] [F035 S250-331]</td>
+</tr>
+<tr>
+<td>另一套 <code>@mind2code/mcp-server</code></td>
+<td>Windows UIA、macOS 应用/标题；Linux 直接 <code>unsupported platform</code>。与 Python 平台层不是同一实现。</td>
+<td>[F018 S246-296]</td>
+</tr>
+</tbody></table>
+<h4>是否截图、编码与传输协议</h4>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>现状</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>屏幕截图</td>
+<td>【事实】上述主平台 provider 不抓取像素；能力矩阵把 <code>screen.screenshot</code> 标为各平台不支持/未验证。[F038 S19-35] [F038 S69-73]</td>
+</tr>
+<tr>
+<td>图像编码</td>
+<td>【事实】没有截图 PNG/JPEG 编码，也没有视频编码。Windows 的 <code>-EncodedCommand</code> 是 PowerShell 脚本的 UTF-16LE Base64，<strong>不是图像编码</strong>。[F018 S249-255] [F018 S298-316]</td>
+</tr>
+<tr>
+<td>平台→Node</td>
+<td>【事实】sidecar 的 stdin/stdout 上一行一个 JSON-RPC 2.0；stdout 是 UTF-8 JSON 文本，日志走 stderr。不是 HTTP，也不是二进制视频流。[F030 S1-16] [F030 S958-971]</td>
+</tr>
+<tr>
+<td>Node→MCP 宿主</td>
+<td>【事实】独立 Node 桥支持 HTTP <code>/rpc</code>、<code>/mcp</code>、SSE <code>/events</code>、WS <code>/ws</code>，另有 stdio MCP 桥；<code>screen_context</code> 最终是 JSON 文本/structuredContent。[F027 S1-12] [F044 S1-30] [F025 S16-21]</td>
+</tr>
+<tr>
+<td>大小限制</td>
+<td>【事实】Node HTTP JSON body 默认 4 MiB、WS payload 默认 8 MiB；M1 HTTP body 为 2 MiB。这些限制面向 JSON/音频等既有流量，不代表允许连续视频。[F027 S31-33] [F027 S517-524] [F013 S37]</td>
+</tr>
+<tr>
+<td>鉴权/本机边界</td>
+<td>【事实】默认监听 <code>127.0.0.1</code>；可配置 token、Host/Origin 校验。桌面网关也将 <code>/m1</code> 代理到回环服务。未实现 TLS，跨机部署需额外代理与证书。[F027 S167-226] [F027 S630-636] [F041 S26-47]</td>
+</tr>
+</tbody></table>
+<h4>缓存、审计与持久化</h4>
+<table>
+<thead>
+<tr>
+<th>数据</th>
+<th>现状</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>屏幕快照</td>
+<td>【事实】Python <code>ScreenContext</code> 是单次请求返回的内存对象；没有发现周期性上下文缓存或截图库。Node 不保存最近一次 context 供后续自动复用。</td>
+<td>[F030 S406-431] [F023 S56-96]</td>
+</tr>
+<tr>
+<td>预览/票据</td>
+<td>【事实】Node <code>pending</code> Map 最多 64 项，预览默认 15 秒；Python 也有最多 64 个 preview 与 TTL。票据 30 秒、一次性并绑定动作摘要/指纹/会话。它们是动作安全状态，不是屏幕历史。</td>
+<td>[F023 S666-674] [F025 S393-408] [F030 S542-556]</td>
+</tr>
+<tr>
+<td>审计事件</td>
+<td>【事实】<code>screen.captured</code> 记录 ok、mode、level、platform、backend、app、windowTitle、fingerprint、degraded、durationMs 等；不是整个控件树或像素。审计在构建事件时统一脱敏。</td>
+<td>[F023 S69-87] [F022 S671-680] [F022 S751-761]</td>
+</tr>
+<tr>
+<td>审计落盘</td>
+<td>【事实】独立 Node 桥的 <code>auditFile</code> 默认 null，即只在内存；显式配置后才写 JSONL，文件/锚点/锁会收紧为 0600。桌面 M1 运行时会把审计复制到可写用户目录，并在重置时以 0600 清空；这与独立 Node 的默认值不同。旧轮转段不自动删除的保留策略见 README。</td>
+<td>[F022 S287-293] [F022 S425-434] [F024 S192-203] [F007 S23-39]</td>
+</tr>
+<tr>
+<td>会话事件</td>
+<td>【事实】语音会话通知历史最多 1,000 条，超出后移位；保存的是 JSON 事件，不是帧。</td>
+<td>[F011 S120-128]</td>
+</tr>
+<tr>
+<td>后端模型记录</td>
+<td>【事实】默认 <code>TRANSCRIPT_STORE=hash_only</code>，completion 保存 prompt SHA-256、字符数、响应哈希和用量；只有 <code>full</code> 才保存响应 content。代码没有在此保存 prompt 原文或图像。</td>
+<td>[F004 S162-166] [F003 S578-615] [F003 S632-685]</td>
+</tr>
+<tr>
+<td>导出</td>
+<td>【事实】M1 的会话导出将 JSON 以 0600 写入导出目录；视频帧没有对应导出结构。</td>
+<td>[F043 S13-48]</td>
+</tr>
+</tbody></table>
+<h3>2.2 未接入的像素通道：真实存在什么</h3>
+<p>【事实】<code>FfmpegScreenFrameSource</code> 会常驻 spawn ffmpeg：</p>
+<ul>
+<li>Linux：<code>x11grab</code>；Windows：<code>gdigrab</code>；macOS：<code>avfoundation</code>（<code>1:none</code>）。</li>
+<li>默认请求 <code>1280×720</code>、<code>60 fps</code>、<code>rgb24</code>，可选 <code>bgra/rgba</code>。</li>
+<li>输出 <code>-f rawvideo -pix_fmt … -</code>，Node 按 <code>width × height × bytesPerPixel</code> 切帧。</li>
+<li>4 个 Buffer 循环复用；源码明确要求调用方在约 4 帧内消费或自行拷贝。</li>
+<li>每帧时间戳是 <strong>Node 收满一帧时的 <code>Date.now()</code></strong>，不是采集设备原始展示时间，也没有 monotonic 时钟、seq 与系统时钟的映射。</li>
+<li><code>ScreenStream</code> 保存一个 <code>latestFrame</code>；新帧覆盖未消费旧帧并计数 <code>superseded</code>，<code>grab()</code> 可等待下一帧。</li>
+<li>没有 H.264/HEVC/VP9/AV1/JPEG/PNG 编码，没有区域 diff、运动估计、关键帧序列、FEC、拥塞控制、音频对齐或网络发送。</li>
+<li>全树检索只发现该类自身、<code>ScreenStream</code> 与测试；<strong>未发现 <code>new FfmpegScreenFrameSource</code>、<code>new ScreenStream</code> 的生产调用点</strong>。桌面 <code>package.json</code> 还把 acquisition 放在 <code>devDependencies</code>，不能据此认定它被打包进运行时。[F016 S1-160] [F017 S78-208] [F039 S22-35]</li>
+</ul>
+<p><strong>【推断】</strong> 它更像“降低重复启动 ffmpeg 开销的最新帧基础设施”，不是已完成的视频输入产品能力。即使将来接入，它也首先是<strong>未压缩 raw 全帧通道</strong>，与“只传变化像素”仍有本质距离。</p>
+<h3>2.3 模型输入：文本、字符串与工具结果</h3>
+<h4>M1/mock 路径</h4>
+<p>【事实】<code>runSession</code> 从 ASR 得到唯一 final，先 <code>planReply({prompt: final.text})</code> 生成提案，再 <code>session.runTurn({text: final.text})</code>。<code>VoiceSession</code> 使用 <code>mockStream({prompt})</code>；没有把 <code>ScreenContext</code> 加入 prompt、messages 或 tool arguments。[F012 S656-681] [F011 S344-400] [F010 S88-108]</p>
+<h4>独立 Node/MCP 路径</h4>
+<p>【事实】模型不在该进程内。MCP 工具返回 JSON 文本；<code>turn_run</code> 仍只接收 <code>text</code>。<code>llm.stream</code> 等方法也不是真实视觉模型适配器。[F025 S292-318] [F010 S1-8]</p>
+<h4><code>mind2code</code> Agent 适配路径</h4>
+<p>【事实】OpenAI 兼容适配器的 <code>ChatMessage.content</code> 是 <code>string</code>，请求体为 <code>{model,messages,temperature,stream}</code>；没有 content parts、<code>image_url</code>、视频或工具结果自动注入。[F029 S252-299]</p>
+<h4>后端通用模型网关</h4>
+<p>【事实】只接受字符串 content；HTTP 端点为会话下的 completions，不是屏幕采集端点。它可被外部调用者用来发送文本，但不存在“屏幕帧→messages”的内置转换。[F002 S382-408] [F003 S324-353]</p>
+<hr>
+<h2>3. 隐私与权限边界</h2>
+<h3>3.1 当前权限模型</h3>
+<table>
+<thead>
+<tr>
+<th>平台</th>
+<th>结构读取/动作权限</th>
+<th>若增加像素采集</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>macOS</td>
+<td>【事实】System Events/辅助功能；源码明确 ScreenCaptureKit 未接入，能力矩阵称结构链路无需屏幕录制。</td>
+<td>【建议】新增屏幕录制授权、系统隐私提示、窗口/屏幕选择和可撤销会话指示；不能沿用“无需屏幕录制”的旧文案。</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>【事实】UIA 受 UIPI/权限完整性和目标应用限制；无需单独的系统“屏幕录制”开关是当前结构链路的结论。</td>
+<td>【建议】Windows Graphics Capture/DXGI 等需处理系统采集提示、受保护桌面、安全桌面、DRM/受保护内容与多显示器 DPI。</td>
+</tr>
+<tr>
+<td>Linux X11</td>
+<td>【事实】xdotool 读取通常无 macOS 式授权；AT-SPI 依赖 a11y 总线。X11 本身缺乏应用级屏幕授权。</td>
+<td>【建议】新增明显的采集中指示与停止控制；X11 不能提供强隔离，Wayland 应走桌面门户/PipeWire，而不是假设 x11grab 可用。</td>
+</tr>
+<tr>
+<td>Android</td>
+<td>【事实】<code>android-hud</code> 的 Manifest 仅声明网络、录音、通知、麦克风前台服务等权限，未声明屏幕采集所需的 MediaProjection 前台服务；全树检索也未发现 MediaProjection/MediaCodec/VirtualDisplay 实现。它主要是麦克风/HUD 端。[F042 S4-14] [F042 S51-55]</td>
+<td>【建议】若纳入手机，需 MediaProjection 用户同意、前台服务、通知、单应用/全屏选择及 Android 版本差异；不能把手机端当作已有屏幕源。</td>
+</tr>
+</tbody></table>
+<h3>3.2 “不截屏”不等于“无隐私风险”</h3>
+<p>【事实】当前上下文仍可能包含：</p>
+<ul>
+<li>窗口标题、应用名、进程名；</li>
+<li>控件 <code>name</code>、<code>description</code>、<code>value</code>；</li>
+<li>Linux AT-SPI 路径的 <code>visibleTexts</code> 最多 60 条，每条文本可截断至 500 字符；</li>
+<li>焦点/光标元素的矩形与鼠标位置；</li>
+<li>控件树与窗口矩形。</li>
+</ul>
+<p>AT-SPI 会读取非密码的文本类控件值，Windows/macOS 也有相应 value 字段。[F032 S202-264] [F034 S401-434] [F035 S267-283]</p>
+<p><strong>【建议】</strong> 这些文本进入 MCP 后可能被外部模型供应商处理；不能沿用“不上传截图，所以屏幕内容不外发”的宽泛承诺。另一套 MCP 工具描述中的 “nothing leaves the machine” 只能理解为该采集函数不主动发送图像，不能覆盖外部宿主随后把 JSON 文本发给模型的行为。[F020 S374-388] 应分别披露：</p>
+<ol>
+<li>本机读取了哪些字段；</li>
+<li>哪些返回给 MCP 宿主；</li>
+<li>哪些由宿主发送给模型；</li>
+<li>哪些进入审计、日志、导出或后端数据库；</li>
+<li>保留时长与删除方式。</li>
+</ol>
+<h3>3.3 已发现的具体隐私缺陷：<code>includeValues=false</code> 在 Linux 未完整生效</h3>
+<p>【事实】</p>
+<ul>
+<li><code>CaptureOptions.include_values</code> 默认 true，Node 工具允许调用方传 <code>includeValues=false</code>。[F009 S231-237] [F025 S325-343]</li>
+<li>bridge 将 camelCase <code>includeValues</code> 转为 <code>include_values</code>。[F030 S795-809]</li>
+<li>Windows 与 macOS 解析时会按 <code>options.include_values</code> 清空 focused/节点 value。[F034 S418-420] [F035 S276-282]</li>
+<li>Linux <code>LinuxX11Provider.capture()</code> 虽接收 <code>opts</code>，但调用 <code>atspi.snapshot(cursor, max_nodes=..., max_depth=...)</code> 时没有传 <code>include_values</code>。[F033 S137-146]</li>
+<li><code>AtspiReader.snapshot()</code> 没有该参数，<code>_convert()</code> 对所有非密码文本角色直接读取 value，并追加到 <code>visible_texts</code>。[F032 S75-81] [F032 S221-263]</li>
+<li><code>ScreenContext.to_dict()</code> 又无条件输出 <code>visibleTexts</code>，并以 <code>include_value=True</code> 序列化整棵树。[F009 S319-340]</li>
+</ul>
+<p><strong>【推断】</strong> 在 Linux AT-SPI 可用时，仅设置 <code>includeValues=false</code> 很可能仍会在 <code>tree[*].value</code> 和 <code>visibleTexts</code> 中得到非密码控件文本。该结论是静态调用链推断，建议用真实 AT-SPI 应用做一次定向实测后修复；不能把这个开关当作已经验证的隐私保证。</p>
+<p><strong>【建议】</strong> 视频化之前先修该问题并增加跨平台契约测试：<code>includeValues=false</code> 必须同时覆盖 <code>tree.value</code>、focused/underCursor、<code>visibleTexts</code>、执行后 observed 字段、错误详情和审计。隐私档应分成 <code>metadata-only</code>、<code>no-values</code>、<code>full-tree</code>、<code>pixels-off</code>，且默认最小化。</p>
+<h3>3.4 审计脱敏不是完整的语义脱敏</h3>
+<p>【事实】Node/后端脱敏主要覆盖密钥、绝对路径和超长文本；它不能识别所有窗口标题、聊天内容、文档正文、邮箱、人名、验证码或业务敏感数据。[F045 S30-54] [F040 S38-85]</p>
+<p>【建议】新增帧事件时不要把原始 title/text/value、base64、图像 OCR 文本或帧差内容塞进审计。审计只记录 <code>sessionId</code>、<code>streamId</code>、<code>frameSeq</code>、时间戳、字节数、区域数量、遮罩版本、哈希和丢弃原因；原文是否保留由独立、显式的数据策略决定。</p>
+<hr>
+<h2>4. 目标方案：视频流、变化像素与“非逐张截图”</h2>
+<h3>4.1 先确定模型可消费的目标，而不是先选编码器</h3>
+<p>【建议】按模型能力分三档，不要假设存在通用的“连续视频直接进 LLM”：</p>
+<table>
+<thead>
+<tr>
+<th>档位</th>
+<th>模型输入</th>
+<th>适用与代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>A. 结构化优先（推荐默认）</strong></td>
+<td>UI 树/可见文本 + 按需关键帧或局部截图</td>
+<td>与现有 MCP 最兼容、token/隐私成本最低；适合按钮、表单、代码编辑器。</td>
+</tr>
+<tr>
+<td><strong>B. 事件驱动视觉</strong></td>
+<td>语义变化时发送关键帧、变化区域拼图或短 WebM/MP4 片段</td>
+<td>适合图标、画布、视频、游戏等 UI 树缺失场景；仍是“观察事件”，不是无限视频流。</td>
+</tr>
+<tr>
+<td><strong>C. 连续视频</strong></td>
+<td>按供应商支持的视频编码/帧率/时长上传，或 WebRTC/实时流式视觉 API</td>
+<td>仅在模型明确支持时采用；需要单独的流会话、时间戳和成本控制。</td>
+</tr>
+</tbody></table>
+<p><strong>【建议】</strong> “变化像素”在本地采集/传输层可用区域 diff 或视频 P 帧，但在模型边缘不能直接发送无参考帧的矩形。每个视觉事件必须能独立解码，或携带模型/解码器所需的参考链；否则丢一帧后后续全部不可用。</p>
+<h3>4.2 建议的目标数据面与控制面</h3>
+<pre><code class="language-text">平台采集器（ScreenCaptureKit / Graphics Capture / PipeWire / X11 兜底）
+  │ 原生帧 + captureTime + monotonicClock + display/windowId + DPI/坐标变换
+  ▼
+隐私过滤器（窗口/区域允许列表、安全桌面阻断、遮罩、光标策略）
+  │ 遮罩后的帧；任何 OCR/diff 都只用过滤后数据
+  ▼
+帧分析器（场景切换、 tile diff、显著性、空闲检测、关键帧请求）
+  ├────────────► UI 结构快照继续走现有 ScreenContext
+  ▼
+编码器/打包器（关键帧 + 变化 tile / 视频帧 / 局部 JPEG/WebP）
+  ▼
+有界队列与拥塞控制（latest-only、丢弃策略、关键帧优先、背压）
+  ▼
+独立二进制通道（WebSocket/WebRTC；控制仍走 JSON-RPC/MCP）
+  ▼
+会话时间轴与上下文快照（streamId、frameSeq、keyFrame、时钟映射）
+  ▼
+模型适配器（按供应商转 content parts、视频片段或抽帧；不支持则降级）
+  ▼
+模型/宿主规划 → 现有 action.preview/confirm/execute 安全闸门
+</code></pre>
+<p>【建议】控制面与数据面分离：</p>
+<ul>
+<li>控制面：<code>screen.stream.start/stop/configure</code>、<code>screen.subscribe</code>、<code>screen.requestKeyframe</code>、<code>screen.context</code>、能力协商、权限状态。</li>
+<li>数据面：二进制帧/分片、seq、关键帧标志、时间戳、区域、编码参数；不要把 base64 视频塞进现有 MCP 文本工具结果。</li>
+<li>动作面：继续复用 <code>action.preview/confirm/execute/abort</code>，并把动作绑定到 <code>contextEpoch + frameSeq + fingerprint</code>，而不是只绑定窗口标题。</li>
+</ul>
+<h3>4.3 数据结构与协议改造清单</h3>
+<p>以下均为 <strong>【建议】</strong>，字段名可调整，语义必须保留。</p>
+<h4>A. 扩展 <code>ScreenFrame</code></h4>
+<p>现状只有 <code>seq/capturedAt/width/height/bytesPerPixel/data</code>。[F017 S29-39]</p>
+<pre><code class="language-ts">interface ScreenFrameV2 {
+  streamId: string;
+  frameSeq: number;
+  sourceId: string;             // display/window/monitor stable identity
+  capturedAtMonotonicNs: bigint;
+  capturedAtWallMs: number;     // 仅用于展示/关联，不用于排序
+  width: number;
+  height: number;
+  pixelFormat: &#39;rgb24&#39; | &#39;bgra&#39; | &#39;nv12&#39; | &#39;p010&#39;;
+  colorSpace?: string;
+  dpiScale: number;
+  transform: { x: number; y: number; rotation: 0 | 90 | 180 | 270 };
+  privacy: {
+    policyVersion: string;
+    maskedRegions: Rect[];      // 只传区域元数据；不传输被遮罩原像素
+    captureScope: &#39;window&#39; | &#39;region&#39; | &#39;display&#39;;
+  };
+  keyFrame: boolean;
+  epoch: number;                // 分辨率/显示器/权限/编码器重置时递增
+}
+</code></pre>
+<h4>B. 新增变化区域与编码单元</h4>
+<pre><code class="language-ts">interface ScreenDelta {
+  streamId: string;
+  frameSeq: number;
+  baseFrameSeq: number;
+  kind: &#39;key&#39; | &#39;tiles&#39; | &#39;video&#39;;
+  tiles: Array&lt;{ x: number; y: number; width: number; height: number; hash: string }&gt;;
+  encoding: &#39;raw&#39; | &#39;jpeg&#39; | &#39;webp&#39; | &#39;h264&#39; | &#39;hevc&#39; | &#39;vp9&#39; | &#39;av1&#39;;
+  payloadRef: string;           // 二进制帧 ID，不把大 payload 放 JSON
+  payloadBytes: number;
+  capturedAtMonotonicNs: bigint;
+}
+</code></pre>
+<p>要求：</p>
+<ul>
+<li>tile hash 只用于变化检测，不能代替隐私遮罩；</li>
+<li>关键帧可独立解码，P 帧丢失后显式请求 IDR；</li>
+<li><code>baseFrameSeq</code> 必须属于同一 <code>epoch</code> 和分辨率；</li>
+<li>分辨率/DPI/窗口变化时强制关键帧并使旧目标引用失效。</li>
+</ul>
+<h4>C. 扩展 <code>ScreenContext</code></h4>
+<p>在现有 <code>capturedAt/fingerprint/degraded</code> 基础上增加：</p>
+<pre><code class="language-text">streamId?, frameSeq?, frameEpoch?, capturedAtMonotonicNs?,
+captureScope?, displayId?, windowStableId?, coordinateSpace?,
+privacyPolicyVersion?, maskedRegions?, visualEvidenceRef?,
+uiTreeComplete?, valuesIncluded, permissions
+</code></pre>
+<p><code>fingerprint()</code> 当前只哈希 app/window/focused/windowRect，不能发现同窗口内按钮、图标、画布或文本变化。[F009 S293-313] 建议保留旧指纹用于兼容，另增：</p>
+<ul>
+<li><code>structureFingerprint</code>：现有语义；</li>
+<li><code>visualEpoch</code>：关键帧/场景版本；</li>
+<li><code>targetFingerprint</code>：目标 role/name/rect/enabled + frameSeq + epoch；</li>
+<li><code>contextSetHash</code>：树版本与隐私策略版本。</li>
+</ul>
+<h4>D. skl/2 协议</h4>
+<p>【事实】新增现有保留帧属于协议扩展点，但主版本内“只做加法”；若改变安全关键帧语义或字段封闭规则，需要升版。[F036 S5-23]</p>
+<p>建议：</p>
+<ol>
+<li><code>welcome.caps.screen</code> 增加 <code>windows/regions/maskedFrames/deltaTiles</code>，<code>vision</code> 增加 <code>codecs/maxFps/maxWidth/inputModes</code>。</li>
+<li>实现并登记 <code>screen.request</code>、<code>context.frame</code>，新增 <code>screen.stream.state</code>、<code>screen.keyframe.request</code>、<code>screen.privacy.changed</code>。</li>
+<li>二进制帧使用独立头部或独立端点；提高视频连接的 <code>maxBinaryFrameBytes</code>，不要沿用 5 KiB。</li>
+<li>控制消息仍保持小而有界；未知帧继续返回 <code>unsupported_frame</code>。</li>
+<li>手机/远端链路必须明确它只是转发编码后的屏幕，还是自己采集；不能把 <code>hello.caps</code> 自报当成真实能力，需以 <code>welcome</code> 交集和实际首帧验证。</li>
+</ol>
+<h4>E. MCP 与模型消息</h4>
+<p>【建议】</p>
+<ul>
+<li>保留 <code>screen_context</code> 的文本兼容性，新增 <code>screen_frame_get</code>、<code>screen_region_get</code>、<code>screen_stream_status</code> 等显式工具；工具注解必须标为只读，但 <code>openWorldHint</code> 不能误判为“数据不出本机”。</li>
+<li>MCP 图像内容按规范使用 image content block（如 <code>type:&#39;image&#39;, data:&lt;base64&gt;, mimeType:&#39;image/png&#39;</code>）时，也应限制为<strong>单张关键帧/局部图</strong>，并设置像素、字节、频率和宿主支持上限。</li>
+<li>连续视频不要包装成多个巨大的 MCP 文本 JSON。若宿主只支持工具调用，采用“工具返回短证据引用/缩略图，模型按需取关键帧”的拉模式；引用必须有短时 TTL、会话绑定和访问审计。</li>
+<li>后端 <code>normalize_messages</code> 需从 <code>content:string</code> 扩展为受支持的 content parts，并分别校验文本、图像、视频/帧引用；现有 32,000 字符限制不能用于限制图片字节。需增加独立的 <code>maxImageBytes/maxFrames/maxVideoSeconds</code>。</li>
+<li>OpenAI/Anthropic/本地模型适配器分别声明 <code>vision</code>、<code>video</code>、<code>maxImagePixels</code>、<code>maxVideoDuration</code> 能力；不支持时降级为 OCR/UI 树或明确报错，不能静默丢图后声称模型已看见。</li>
+</ul>
+<h3>4.4 分阶段实施清单、测试与回滚</h3>
+<p>以下排期以“先止血隐私与契约，再做按需视觉，最后才做连续视频”为原则。</p>
+<h4>阶段 0：基线冻结与隐私前置（建议 0.5–1 个迭代）</h4>
+<p><strong>改动模块</strong></p>
+<ul>
+<li><code>platform/wordspirit_platform/contracts.py</code></li>
+<li><code>platform/.../linux_x11.py</code>、<code>linux_atspi.py</code>、<code>win32.py</code>、<code>darwin.py</code></li>
+<li><code>node/src/tools.mjs</code>、<code>platform-service.mjs</code>、<code>security.mjs</code>、<code>audit.mjs</code></li>
+<li><code>mind2code/packages/mcp-server/src/context.ts</code>（若该包继续维护）</li>
+<li>桌面发行清单：明确是否随包 Python platform；若不随包，不应暴露不可用工具。</li>
+</ul>
+<p><strong>工作项</strong></p>
+<ol>
+<li>修复并实测 <code>includeValues=false</code>，统一 <code>visibleTexts</code> 与 tree value 的语义。</li>
+<li>为窗口标题、控件名/值、可见文本增加隐私级别；提供 <code>metadata-only/no-values/full-tree</code>。</li>
+<li>明确 M1、独立 Node、mind2code MCP、桌面壳四者的打包和默认能力，消除“代码存在即产品可用”的误判。</li>
+<li>审计事件只记字段数量/哈希/降级原因；增加敏感样本不进日志的回归测试。</li>
+<li>对外部 MCP 宿主文档明确：工具结果可能离开本机进入模型供应商。</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>三平台 fixture + Linux 真实 AT-SPI 应用验证：<code>includeValues=false</code> 时所有返回路径无 value/visibleValues。</li>
+<li>密码框、黑名单应用、敏感窗口、长标题、恶意 <code>&lt;untrusted&gt;</code> 文本用例通过。</li>
+<li>审计/导出不包含测试明文 secret；失败时 fail-closed。</li>
+<li>桌面安装包实际 tools/list 与声明一致。</li>
+</ul>
+<p><strong>回滚判据</strong></p>
+<ul>
+<li>任何敏感字段仍可通过组合参数泄露；或合法 UI 自动化因过度裁剪大面积失效且无法通过配置恢复。先回滚默认档位到 <code>metadata-only</code>，再回滚单个 provider。</li>
+</ul>
+<h4>阶段 1：统一时钟、能力协商与按需关键帧（建议 1–2 个迭代）</h4>
+<p><strong>改动模块</strong></p>
+<ul>
+<li><code>mind2code/packages/acquisition/src/video/*</code></li>
+<li><code>mind2code/apps/desktop/src/main/platform/ScreenFrameCapture.ts</code></li>
+<li><code>platform/wordspirit_platform/contracts.py</code> 与各平台 provider</li>
+<li><code>node/src/platform.mjs</code>、<code>tools.mjs</code>、<code>service.mjs</code></li>
+<li><code>skl2/src/caps.mjs</code>、<code>SPEC.md</code>、schema/registry</li>
+<li>新增平台采集实现：优先原生 API，而非继续依赖通用 ffmpeg 桌面采集。</li>
+</ul>
+<p><strong>工作项</strong></p>
+<ol>
+<li>将 raw source 与 <code>ScreenStream</code> 接入一个明确的宿主运行时，但只开放 <code>grabKeyFrame()</code>，不默认连续上传。</li>
+<li>统一 monotonic/wall clock、frameSeq、epoch、display/window、DPI 和坐标变换；替换“收满 Buffer 才 <code>Date.now()</code>”作为采集时间的做法。</li>
+<li>采集后立即做隐私遮罩，再进入 diff/OCR/编码/缓存；未遮罩帧不得落盘或出进程。</li>
+<li>先输出 JPEG/WebP/PNG 局部关键帧；默认 1–2 fps、按需触发，限制最长边、字节数和队列深度。</li>
+<li>增加 <code>screen.getVisualContext</code>，把同一时刻的 UI 树、frameSeq、坐标空间和关键帧绑定返回。</li>
+<li>模型不支持视觉时只允许 UI 文本/OCR 摘要，并显式标注“未发送像素”。</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>时间戳误差、丢帧、分辨率变化、显示器热插拔、DPI 变化、窗口移动均有测试。</li>
+<li>关键帧可独立解码；隐私区域在编码产物中不可恢复（不是只在 JSON 中隐藏坐标）。</li>
+<li>空闲桌面平均上传接近 0；单次关键帧有明确字节上限。</li>
+<li>动作前复核能识别“同标题但画面/控件已变”的场景。</li>
+</ul>
+<p><strong>回滚判据</strong></p>
+<ul>
+<li>出现未遮罩像素离开采集进程、坐标错位导致误点、内存持续增长、或采集导致前台应用明显卡顿；立即关闭视觉 feature flag，保留 UI 树链路。</li>
+</ul>
+<h4>阶段 2：变化区域、增量编码与背压（建议 1–2 个迭代）</h4>
+<p><strong>改动模块</strong></p>
+<ul>
+<li>新增 <code>privacy/</code>、<code>diff/</code>、<code>encoder/</code>、<code>transport/</code>、<code>timeline/</code> 模块。</li>
+<li><code>node/src/ws.mjs</code> 或新增独立数据面服务；不把二进制视频混入现有 JSON RPC 文本帧。</li>
+<li><code>skl2</code> 二进制帧/能力位与 <code>maxBinaryFrameBytes</code>。</li>
+<li>模型适配器与后端 content-part schema。</li>
+</ul>
+<p><strong>工作项</strong></p>
+<ol>
+<li>先做 <strong>tile 级变化检测 + 局部 JPEG/WebP</strong>，再考虑视频 P 帧；对光标闪烁、动画、视频播放设置不同策略。</li>
+<li>采用“关键帧周期上限 + 场景切换 IDR + 丢帧请求关键帧”，限制参考链长度。</li>
+<li>有界队列采用 latest-frame/关键帧优先，禁止无界排队；设置高水位、编码超时、最大延迟和断流重连。</li>
+<li>上传统计：采集 fps、编码 fps、发送 fps、丢弃原因、端到端延迟、关键帧字节、码率、CPU/GPU/内存。</li>
+<li>时间戳与 ASR/动作事件进入同一会话时间轴；以 monotonic clock 对齐，不用 wall time 直接排序。</li>
+<li>视觉证据与 action preview 绑定；过期帧不能用于证明“当前屏幕”。</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>静态屏幕只发关键帧/心跳；局部变化只发变化 tile；全屏滚动/视频有码率与延迟上限。</li>
+<li>人为丢包、断网、慢消费者、编码器崩溃、分辨率切换后能恢复，且不会让旧 P 帧污染新 epoch。</li>
+<li>1 小时 soak 无内存/FD/子进程泄漏；动作确认仍在原 TTL 内，过期视觉证据不能放行执行。</li>
+<li>弱网下优先保证停止/确认/中止控制消息，视频数据面不得阻塞控制面。</li>
+</ul>
+<p><strong>回滚判据</strong></p>
+<ul>
+<li>P 帧花屏无法在限定时间恢复、端到端延迟持续超过动作 TTL、CPU/内存超预算、或控制消息被视频饿死。退回阶段 1 的按需关键帧。</li>
+</ul>
+<h4>阶段 3：连续视频与模型原生流（仅在模型能力明确后）</h4>
+<p><strong>改动模块</strong></p>
+<ul>
+<li>模型供应商适配、实时传输（WebRTC 或供应商要求的流式协议）、会话计费/配额。</li>
+<li>平台 GPU 编码、硬件辅助采集、多显示器与音频同步。</li>
+<li>策略引擎：连续观察中的敏感事件、自动暂停、用户遮挡/切屏、紧急停止。</li>
+</ul>
+<p><strong>工作项</strong></p>
+<ol>
+<li>先做供应商兼容性矩阵：是否接受图片序列、视频容器、实时 RTP/WebRTC；最大分辨率/fps/时长；是否支持工具调用与视频同轮。</li>
+<li>采用短会话、显式开始/停止、默认空闲降帧；不要让屏幕流在后台永久运行。</li>
+<li>建立“流事件→模型上下文→动作提议”的可追溯时间线；模型看到的帧必须能映射到具体 <code>frameSeq</code>。</li>
+<li>连续视频期间仍逐动作预览/确认；高风险动作不因“模型一直在看”而自动获批。</li>
+<li>增加费用上限、token/帧预算、云端保留披露与区域/供应商限制。</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>真实模型端到端验证：引用某帧中的按钮/文字时，能正确对应 frameSeq 和屏幕坐标。</li>
+<li>模型断流、限流、拒绝视频、上下文超限、供应商不支持时自动降级且 UI 明确提示。</li>
+<li>隐私遮罩、停止采集、切换窗口、锁屏、安全桌面在 1 个帧间隔内生效；云端是否缓存由供应商合同/配置核实。</li>
+</ul>
+<p><strong>回滚判据</strong></p>
+<ul>
+<li>模型不支持或成本不可控；视频带来的收益不高于关键帧 + UI 树；时间戳错配导致误操作；供应商数据保留不满足隐私要求。关闭连续流，回到事件驱动视觉。</li>
+</ul>
+<h3>4.5 风险登记与控制</h3>
+<table>
+<thead>
+<tr>
+<th>风险</th>
+<th>触发原因</th>
+<th>影响</th>
+<th>控制/验收</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>CPU/GPU 与内存带宽</strong></td>
+<td>raw 720p60 RGB24 约 165.9 MB/s；1080p60 RGB24 约 298.6 MB/s；4K 更高。复制、diff、遮罩和编码会再放大。</td>
+<td>风扇、耗电、卡顿、GC、延迟；ffmpeg/Node 缓冲堆积。</td>
+<td>采集后零拷贝/GPU 转换；默认 5–10 fps 或事件触发；硬编/缩放；有界 Buffer 池；实测 CPU/RSS/端到端延迟。以上带宽为按格式计算，不是 benchmark。</td>
+</tr>
+<tr>
+<td><strong>带宽与弱网</strong></td>
+<td>全屏变化、高 fps、P 帧参考链、base64 膨胀约 33%。</td>
+<td>队列积压、控制消息延迟、费用上升。</td>
+<td>不直接发 raw/base64；区域 tile、关键帧优先、码率上限、降分辨率/fps、独立控制通道、断流请求 IDR。</td>
+</tr>
+<tr>
+<td><strong>时间戳对齐</strong></td>
+<td>当前 <code>Date.now()</code> 在收满帧后生成；音频、ASR、窗口事件和动作各有自己的时钟。</td>
+<td>模型把旧画面当当前状态；点击漂移、误确认。</td>
+<td>monotonic 采集时钟 + wall clock 映射；统一 session timeline；frameSeq/epoch；动作前重新取帧并校验新鲜度、指纹和目标。</td>
+</tr>
+<tr>
+<td><strong>隐私遮罩遗漏</strong></td>
+<td>遮罩只在 UI 层或只遮挡 JSON；安全桌面/通知/其他显示器/剪贴板/标题/OCR 未覆盖。</td>
+<td>密码、聊天、文档、验证码泄露。</td>
+<td>在像素进入任何编码/OCR/缓存/网络前遮罩；默认单窗口/区域；锁屏/安全桌面停采；对最终编码帧做自动化反向检测与人工抽查。</td>
+</tr>
+<tr>
+<td><strong>文本隐私被低估</strong></td>
+<td>不截图但采集 value/visibleTexts/title；<code>includeValues=false</code> 又未在 Linux 完整生效。</td>
+<td>结构化敏感信息外发。</td>
+<td>先修阶段 0；隐私分档、字段级 allowlist、敏感应用/密码框/黑名单、最小节点数；审计不存原文。</td>
+</tr>
+<tr>
+<td><strong>跨平台坐标/DPI/权限</strong></td>
+<td>X11/Wayland、Windows UIPI/DPI、macOS AX/SCK、窗口旋转与多屏坐标不同。</td>
+<td>模型指错控件；点击到错误窗口；权限误判。</td>
+<td>统一逻辑/物理坐标与 display transform；每平台黄金样本；权限状态机；Wayland 用 Portal/PipeWire；不支持时显式降级。</td>
+</tr>
+<tr>
+<td><strong>增量帧状态损坏</strong></td>
+<td>丢包、乱序、分辨率切换、编码器重置、参考帧丢失。</td>
+<td>花屏、后续帧不可解码、模型误判。</td>
+<td>epoch + baseFrameSeq + IDR；关键帧周期；NACK/关键帧请求；新分辨率强制关键帧；禁止跨 epoch 引用。</td>
+</tr>
+<tr>
+<td><strong>模型能力错配</strong></td>
+<td>模型只收字符串或图片，不收视频；content part schema 不兼容；视频与工具调用不能同轮。</td>
+<td>静默丢图、请求 400、成本上升或错误规划。</td>
+<td>capability negotiation；供应商矩阵；不支持就降级；错误显式化；用真实请求验证，而非只验证 HTTP 200。</td>
+</tr>
+<tr>
+<td><strong>安全确认被削弱</strong></td>
+<td>视频使 Agent “持续观察”，但预览/票据仍基于旧指纹；旧帧被复用。</td>
+<td>批准 A 屏幕后在 B 屏幕执行。</td>
+<td>动作绑定最新 frameSeq/contextEpoch/target；TTL 与新鲜度双门槛；执行前复核；abort 优先；视频权限不等于动作权限。</td>
+</tr>
+<tr>
+<td><strong>审计与数据保留失控</strong></td>
+<td>把 base64、OCR 文本、帧哈希以外的证据写入日志；云端/浏览器缓存视频。</td>
+<td>二次泄露、磁盘膨胀、无法删除。</td>
+<td>帧不进哈希链正文；短期内存 TTL；引用授权；日志白名单；保留/删除策略；供应商保留核查。</td>
+</tr>
+<tr>
+<td><strong>范围与部署碎片化</strong></td>
+<td>桌面壳未打包 Python platform；M1、独立 Node、mind2code 三套实现。</td>
+<td>修改了错误副本；版本行为不一致。</td>
+<td>先确定唯一屏幕契约与打包边界；共享类型/schema；vendor 副本同步检查；安装包 tools/list 与端到端验收。</td>
+</tr>
+</tbody></table>
+<h3>4.6 建议的默认预算（【建议】，需实测调整）</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th align="right">初始建议</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>闲置时上传 fps</td>
+<td align="right">0（仅关键帧/心跳）</td>
+<td>无变化不消耗模型与带宽</td>
+</tr>
+<tr>
+<td>活跃观察 fps</td>
+<td align="right">2–5</td>
+<td>足够捕捉大多数菜单/表单变化，不等于 60 fps 视频</td>
+</tr>
+<tr>
+<td>连续视频上限</td>
+<td align="right">仅用户显式开始，5–10 fps、短时会话</td>
+<td>兼顾成本、隐私与模型限制</td>
+</tr>
+<tr>
+<td>单关键帧最长边</td>
+<td align="right">1280 px 或按模型限制更低</td>
+<td>控制 token 与上传字节；局部区域优先原分辨率</td>
+</tr>
+<tr>
+<td>单帧字节</td>
+<td align="right">256–512 KiB 关键帧上限，超出再降质/切 tile</td>
+<td>避免绕过现有 JSON/WS 限制；最终由实测与模型限制决定</td>
+</tr>
+<tr>
+<td>最大端到端帧龄</td>
+<td align="right">动作决策前 ≤300–500 ms；超过则重新取帧</td>
+<td>必须短于预览/确认 TTL，但不能替代执行前复核</td>
+</tr>
+<tr>
+<td>队列</td>
+<td align="right">仅保留最新关键帧 + 少量待发 tile；有界字节数</td>
+<td>防止弱网积压；控制流优先</td>
+</tr>
+<tr>
+<td>预览 TTL</td>
+<td align="right">保持 15 s 或缩短，不因为视频化延长</td>
+<td>视频不证明目标未变化</td>
+</tr>
+</tbody></table>
+<hr>
+<h2>5. 建议先做与不建议做的事</h2>
+<h3>5.1 先做</h3>
+<ol>
+<li><strong>修 <code>includeValues=false</code> 与文本隐私分档</strong>；这是当前已可定位的问题。</li>
+<li><strong>统一三套屏幕实现的边界与发行打包</strong>，明确哪个产品到底提供哪些工具。</li>
+<li><strong>把“屏幕文本进入模型”的宿主编排画清并补齐 trace</strong>：至少记录 <code>toolCallId/contextHash/sessionId</code>，但不记录敏感原文。</li>
+<li><strong>做按需关键帧 + UI 树的融合</strong>，优先解决“这个按钮/图标在哪”，而不是直接上连续视频。</li>
+<li><strong>定义统一帧时钟、epoch、坐标空间和视觉证据引用</strong>，为以后视频化留下正确接口。</li>
+</ol>
+<h3>5.2 暂不建议</h3>
+<ul>
+<li>直接把 <code>FfmpegScreenFrameSource</code> 的 raw Buffer 接到 WebSocket/MCP；</li>
+<li>用 base64 将全屏帧塞入现有 <code>screen_context</code> JSON；</li>
+<li>在没有隐私遮罩和模型能力矩阵前做 60 fps 全屏连续上传；</li>
+<li>用画面变化替代现有动作指纹、预览和确认；</li>
+<li>把“有 ScreenStream 类”“skl/2 有 vision 能力位”写成“已支持视频输入”。</li>
+</ul>
+<hr>
+<h2>6. 待实机与外部确认清单</h2>
+<ol>
+<li><strong>【待实测】Linux AT-SPI</strong>：<code>includeValues=false</code> 时 tree/visibleTexts 的实际返回；不同 GTK/Qt/Electron 应用的密码标记完整性。</li>
+<li><strong>【待实测】Windows/macOS</strong>：UIA/AX 的字段、权限、DPI、安全桌面与目标变化检测；当前仅有代码级证据。</li>
+<li><strong>【待实测】Wayland</strong>：Portal/PipeWire 可用性与 XWayland 限制；不能沿用 X11 结论。</li>
+<li><strong>【待实测】桌面安装包</strong>：目标 AppImage/安装包是否包含 Python、平台 sidecar、ffmpeg 与 acquisition；本报告只证明 git 基线和打包清单，不证明所有外部候选产物。</li>
+<li><strong>【待确认】MCP 宿主</strong>：是否自动把工具结果发给模型、是否保存会话、是否支持 image/video content blocks、是否会把工具结果发送到云端。</li>
+<li><strong>【待实测】模型供应商</strong>：视觉/视频输入格式、限制、计费、数据保留与工具调用兼容性。</li>
+<li><strong>【待实测】性能</strong>：真实采集/ diff /编码/上传的 CPU、GPU、RSS、带宽、端到端延迟和热损耗；本报告没有运行这些基准。</li>
+</ol>
+<hr>
+<h2>7. 证据索引</h2>
+<h3>7.1 报告内源码快照</h3>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>文件</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>F001</td>
+<td><a href="evidence/.trae/specs/spec.md">.trae/specs/spec.md</a></td>
+</tr>
+<tr>
+<td>F002</td>
+<td><a href="evidence/backend/app/api.py">backend/app/api.py</a></td>
+</tr>
+<tr>
+<td>F003</td>
+<td><a href="evidence/backend/app/model_gateway.py">backend/app/model_gateway.py</a></td>
+</tr>
+<tr>
+<td>F004</td>
+<td><a href="evidence/backend/app/config.py">backend/app/config.py</a></td>
+</tr>
+<tr>
+<td>F005</td>
+<td><a href="evidence/desktop-shell/package.json">desktop-shell/package.json</a></td>
+</tr>
+<tr>
+<td>F006</td>
+<td><a href="evidence/desktop-shell/src/paths.mjs">desktop-shell/src/paths.mjs</a></td>
+</tr>
+<tr>
+<td>F007</td>
+<td><a href="evidence/desktop-shell/src/runtime-prepare.mjs">desktop-shell/src/runtime-prepare.mjs</a></td>
+</tr>
+<tr>
+<td>F008</td>
+<td><a href="evidence/m1/package.json">m1/package.json</a></td>
+</tr>
+<tr>
+<td>F009</td>
+<td><a href="evidence/platform/wordspirit_platform/contracts.py">platform/wordspirit_platform/contracts.py</a></td>
+</tr>
+<tr>
+<td>F010</td>
+<td><a href="evidence/node/src/llm-mock.mjs">node/src/llm-mock.mjs</a></td>
+</tr>
+<tr>
+<td>F011</td>
+<td><a href="evidence/node/src/session.mjs">node/src/session.mjs</a></td>
+</tr>
+<tr>
+<td>F012</td>
+<td><a href="evidence/m1/src/runner.mjs">m1/src/runner.mjs</a></td>
+</tr>
+<tr>
+<td>F013</td>
+<td><a href="evidence/m1/src/server.mjs">m1/src/server.mjs</a></td>
+</tr>
+<tr>
+<td>F014</td>
+<td><a href="evidence/m1/vendor/node-bridge/src/tools.mjs">m1/vendor/node-bridge/src/tools.mjs</a></td>
+</tr>
+<tr>
+<td>F015</td>
+<td><a href="evidence/m1/vendor/node-bridge/src/service.mjs">m1/vendor/node-bridge/src/service.mjs</a></td>
+</tr>
+<tr>
+<td>F016</td>
+<td><a href="evidence/mind2code/apps/desktop/src/main/platform/ScreenFrameCapture.ts">mind2code/apps/desktop/src/main/platform/ScreenFrameCapture.ts</a></td>
+</tr>
+<tr>
+<td>F017</td>
+<td><a href="evidence/mind2code/packages/acquisition/src/video/screen-stream.ts">mind2code/packages/acquisition/src/video/screen-stream.ts</a></td>
+</tr>
+<tr>
+<td>F018</td>
+<td><a href="evidence/mind2code/packages/mcp-server/src/context.ts">mind2code/packages/mcp-server/src/context.ts</a></td>
+</tr>
+<tr>
+<td>F019</td>
+<td><a href="evidence/mind2code/packages/mcp-server/src/index.ts">mind2code/packages/mcp-server/src/index.ts</a></td>
+</tr>
+<tr>
+<td>F020</td>
+<td><a href="evidence/mind2code/packages/mcp-server/src/server.ts">mind2code/packages/mcp-server/src/server.ts</a></td>
+</tr>
+<tr>
+<td>F021</td>
+<td><a href="evidence/node/src/platform.mjs">node/src/platform.mjs</a></td>
+</tr>
+<tr>
+<td>F022</td>
+<td><a href="evidence/node/src/audit.mjs">node/src/audit.mjs</a></td>
+</tr>
+<tr>
+<td>F023</td>
+<td><a href="evidence/node/src/platform-service.mjs">node/src/platform-service.mjs</a></td>
+</tr>
+<tr>
+<td>F024</td>
+<td><a href="evidence/node/README.md">node/README.md</a>（说明性文档，辅助证据）</td>
+</tr>
+<tr>
+<td>F025</td>
+<td><a href="evidence/node/src/tools.mjs">node/src/tools.mjs</a></td>
+</tr>
+<tr>
+<td>F026</td>
+<td><a href="evidence/node/src/service.mjs">node/src/service.mjs</a></td>
+</tr>
+<tr>
+<td>F027</td>
+<td><a href="evidence/node/src/server.mjs">node/src/server.mjs</a></td>
+</tr>
+<tr>
+<td>F028</td>
+<td><a href="evidence/node/src/ws.mjs">node/src/ws.mjs</a></td>
+</tr>
+<tr>
+<td>F029</td>
+<td><a href="evidence/mind2code/packages/agent-adapters/src/adapters/openai.ts">mind2code/packages/agent-adapters/src/adapters/openai.ts</a></td>
+</tr>
+<tr>
+<td>F030</td>
+<td><a href="evidence/platform/wordspirit_platform/bridge.py">platform/wordspirit_platform/bridge.py</a></td>
+</tr>
+<tr>
+<td>F031</td>
+<td><a href="evidence/platform/wordspirit_platform/execution.py">platform/wordspirit_platform/execution.py</a></td>
+</tr>
+<tr>
+<td>F032</td>
+<td><a href="evidence/platform/wordspirit_platform/platforms/linux_atspi.py">platform/wordspirit_platform/platforms/linux_atspi.py</a></td>
+</tr>
+<tr>
+<td>F033</td>
+<td><a href="evidence/platform/wordspirit_platform/platforms/linux_x11.py">platform/wordspirit_platform/platforms/linux_x11.py</a></td>
+</tr>
+<tr>
+<td>F034</td>
+<td><a href="evidence/platform/wordspirit_platform/platforms/win32.py">platform/wordspirit_platform/platforms/win32.py</a></td>
+</tr>
+<tr>
+<td>F035</td>
+<td><a href="evidence/platform/wordspirit_platform/platforms/darwin.py">platform/wordspirit_platform/platforms/darwin.py</a></td>
+</tr>
+<tr>
+<td>F036</td>
+<td><a href="evidence/skl2/SPEC.md">skl2/SPEC.md</a></td>
+</tr>
+<tr>
+<td>F037</td>
+<td><a href="evidence/skl2/src/caps.mjs">skl2/src/caps.mjs</a></td>
+</tr>
+<tr>
+<td>F038</td>
+<td><a href="evidence/platform/docs/CAPABILITY-MATRIX.md">platform/docs/CAPABILITY-MATRIX.md</a></td>
+</tr>
+<tr>
+<td>F039</td>
+<td><a href="evidence/mind2code/apps/desktop/package.json">mind2code/apps/desktop/package.json</a></td>
+</tr>
+<tr>
+<td>F040</td>
+<td><a href="evidence/backend/app/redact.py">backend/app/redact.py</a></td>
+</tr>
+<tr>
+<td>F041</td>
+<td><a href="evidence/desktop-shell/src/gateway.mjs">desktop-shell/src/gateway.mjs</a></td>
+</tr>
+<tr>
+<td>F042</td>
+<td><a href="evidence/android-hud/app/src/main/AndroidManifest.xml">android-hud/app/src/main/AndroidManifest.xml</a></td>
+</tr>
+<tr>
+<td>F043</td>
+<td><a href="evidence/m1/src/exporter.mjs">m1/src/exporter.mjs</a></td>
+</tr>
+<tr>
+<td>F044</td>
+<td><a href="evidence/node/bin/mcp-stdio.mjs">node/bin/mcp-stdio.mjs</a></td>
+</tr>
+<tr>
+<td>F045</td>
+<td><a href="evidence/node/src/security.mjs">node/src/security.mjs</a></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>每个编号对应一个固定提交中的文件；行号针对该快照。完整文件哈希以 <a href="evidence/manifest.json">manifest.json</a> 为准。</p>
+</blockquote>
+<h3>7.2 链路图</h3>
+<ul>
+<li>可交互 HTML：<a href="wordspirit-screen-input.html">WordSpirit 屏幕输入现状架构图</a></li>
+<li>图中每个主要节点带固定提交的源码引用；自动校验（schema、布局、source provenance、真实浏览器检查）已通过，并完成桌面首屏截图人工抽查；未逐屏检查所有交互状态。</li>
+<li>图聚焦屏幕输入与未接通的像素模块，不展开 ASR、动作执行器和后端数据库的全部细节。</li>
+</ul>
+</main></body></html>

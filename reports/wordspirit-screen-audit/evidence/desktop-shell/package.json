@@ -1,0 +1,74 @@
+{
+  "name": "wordspirit-desktop",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "言灵 WordSpirit Desktop 0.2.0（补充候选，待复核）",
+  "author": "WordSpirit contributors",
+  "desktopName": "wordspirit-desktop.desktop",
+  "main": "src/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "icons": "node scripts/make-icons.mjs",
+    "test": "node --test test/*.test.mjs vendor/app/tests/skl2-map.test.mjs",
+    "test:unit": "node --test test/*.test.mjs vendor/app/tests/skl2-map.test.mjs",
+    "test:m1-baseline": "bash scripts/test-m1-baseline.sh",
+    "test:legacy-entry": "node scripts/test-entrypoint-fallback.mjs",
+    "smoke": "node test/smoke-electron.mjs",
+    "build:linux": "bash scripts/build-linux.sh"
+  },
+  "devDependencies": {
+    "electron": "38.2.0",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "build": {
+    "appId": "ai.wordspirit.desktop",
+    "productName": "WordSpirit Desktop",
+    "copyright": "MIT",
+    "extraMetadata": {
+      "version": "0.2.0",
+      "description": "言灵 WordSpirit Desktop 0.2.0 补充候选，待复核"
+    },
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "test/smoke-controller.mjs",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/m1",
+        "to": "vendor/m1"
+      },
+      {
+        "from": "vendor/app/web",
+        "to": "vendor/app/web"
+      }
+    ],
+    "asar": true,
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "icon": "assets",
+      "syncDesktopName": true,
+      "executableName": "wordspirit-desktop",
+      "synopsis": "言灵 WordSpirit HUD 与本地 M1 桌面宿主（补充候选，待复核）"
+    },
+    "appImage": {
+      "artifactName": "WordSpirit-Desktop-${version}-linux-x64.${ext}"
+    },
+    "publish": null
+  }
+}
