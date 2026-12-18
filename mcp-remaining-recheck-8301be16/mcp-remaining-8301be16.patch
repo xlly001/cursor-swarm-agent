@@ -1,5 +1,263 @@
+diff --git a/app/vendor/m1-src/src/server.mjs b/app/vendor/m1-src/src/server.mjs
+index 6b186cd..4c92441 100644
+--- a/app/vendor/m1-src/src/server.mjs
++++ b/app/vendor/m1-src/src/server.mjs
+@@ -183,6 +183,10 @@ export function createM1Server(options = {}) {
+   const runIndex = new Map();
+   const finishedRuns = [];
+   const subscribers = new Map();
++  // /listen runner 自己把 session.subscribe 回调送入 broadcast；直接 /rpc 的 MCP 会话
++  // 没有 runner，需要单独桥接，避免确认请求只留在 session.history 而 SSE/WS 看不到。
++  const runnerSessions = new Set();
++  const rpcSessionBridges = new Map();
+   const auditIndex = options.auditFile
+     ? new AuditFileIndex({ file: options.auditFile, sweepIntervalMs: limits.auditSweepMs }).start()
+     : null;
+@@ -218,6 +222,8 @@ export function createM1Server(options = {}) {
+ 
+   /** 把 run 收尾：收缩事件、登记会话已结束、按上限淘汰最老的已结束 run。 */
+   function finalizeRun(run) {
++    // runSession 已结束，后续若同一会话再走 /rpc，需要允许重新建立 RPC 事件桥。
++    runnerSessions.delete(run.sessionId);
+     if (run.events && run.events.length > 32) {
+       stats.eventsDropped += run.events.length - 32;
+       run.events = run.events.slice(-32);
+@@ -263,6 +269,31 @@ export function createM1Server(options = {}) {
+     }
+   }
+ 
++  function ensureRpcSessionBridge(session) {
++    if (!session?.id || runnerSessions.has(session.id) || rpcSessionBridges.has(session.id)) return;
++    const unsubscribe = session.subscribe((msg) => {
++      if (runnerSessions.has(session.id)) return;
++      broadcast(session.id, { type: 'event', event: msg });
++    });
++    rpcSessionBridges.set(session.id, unsubscribe);
++  }
++
++  function markRunnerSession(sessionId) {
++    runnerSessions.add(sessionId);
++    const unsubscribe = rpcSessionBridges.get(sessionId);
++    if (unsubscribe) {
++      unsubscribe();
++      rpcSessionBridges.delete(sessionId);
++    }
++  }
++
++  function releaseSessionBridge(sessionId) {
++    runnerSessions.delete(sessionId);
++    const unsubscribe = rpcSessionBridges.get(sessionId);
++    if (unsubscribe) unsubscribe();
++    rpcSessionBridges.delete(sessionId);
++  }
++
+   function startRun(body = {}) {
+     const input = resolve(String(body.input ?? 'demo.wav'));
+     let wav;
+@@ -287,6 +318,7 @@ export function createM1Server(options = {}) {
+       // 语音叫停：默认开启；body.voiceStop 可按会话覆盖 { enabled, phrases }。
+       voiceStop: body.voiceStop ?? options.voiceStop ?? undefined
+     });
++    markRunnerSession(session.id);
+     const controller = new AbortController();
+     const run = {
+       runId: newId('run'),
+@@ -450,12 +482,29 @@ export function createM1Server(options = {}) {
+   const REDACTED_CONFIRM_ID = 'cfm_redacted';
+ 
+   /** 无 token 时所有 HTTP/SSE 可见输出统一脱敏 confirmId，避免成为代批准票据来源。 */
+-  function redactConfirmIds(value) {
+-    if (Array.isArray(value)) return value.map(redactConfirmIds);
++  function redactConfirmIds(value, depth = 0) {
++    if (depth > 12) return REDACTED_CONFIRM_ID;
++    if (typeof value === 'string') {
++      const trimmed = value.trim();
++      if (trimmed.length < 2 || trimmed.length > 262144) return value;
++      const first = trimmed[0];
++      const last = trimmed.at(-1);
++      const container = (first === '{' && last === '}') || (first === '[' && last === ']') || (first === '"' && last === '"');
++      if (!container) return value;
++      try {
++        const parsed = JSON.parse(trimmed);
++        if (parsed === null || (typeof parsed !== 'object' && typeof parsed !== 'string')) return value;
++        // content[0].text 以及多层转义字符串必须与 structuredContent 同口径处理。
++        return JSON.stringify(redactConfirmIds(parsed, depth + 1));
++      } catch {
++        return value;
++      }
++    }
++    if (Array.isArray(value)) return value.map((item) => redactConfirmIds(item, depth + 1));
+     if (value && typeof value === 'object') {
+       const out = {};
+       for (const [key, val] of Object.entries(value)) {
+-        out[key] = key === 'confirmId' && typeof val === 'string' ? REDACTED_CONFIRM_ID : redactConfirmIds(val);
++        out[key] = key === 'confirmId' && typeof val === 'string' ? REDACTED_CONFIRM_ID : redactConfirmIds(val, depth + 1);
+       }
+       return out;
+     }
+@@ -909,6 +958,15 @@ export function createM1Server(options = {}) {
+ 
+     if (req.method === 'POST' && path === '/rpc') {
+       const payload = await readJsonBody(req, MAX_BODY_BYTES);
++      const rpcEntries = Array.isArray(payload) ? payload : [payload];
++      for (const bridgedSid of rpcSessionBridges.keys()) {
++        if (!service.sessions.has(bridgedSid)) releaseSessionBridge(bridgedSid);
++      }
++      for (const item of rpcEntries) {
++        const params = item?.params;
++        const sid = params?.sessionId ?? params?.arguments?.sessionId;
++        if (typeof sid === 'string' && service.sessions.has(sid)) ensureRpcSessionBridge(service.sessions.get(sid));
++      }
+       if (payload === undefined) {
+         sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: '空请求体' } });
+         return;
+@@ -938,6 +996,15 @@ export function createM1Server(options = {}) {
+         res.end();
+         return;
+       }
++      const responseSid = response?.result?.sessionId;
++      if (typeof responseSid === 'string' && service.sessions.has(responseSid)) {
++        ensureRpcSessionBridge(service.sessions.get(responseSid));
++      }
++      for (const item of rpcEntries) {
++        if (item?.method !== 'session.close') continue;
++        const closedSid = item.params?.sessionId ?? item.params?.arguments?.sessionId ?? response?.result?.sessionId;
++        if (typeof closedSid === 'string' && !service.sessions.has(closedSid)) releaseSessionBridge(closedSid);
++      }
+       sendJson(res, 200, redactIfNoToken(response));
+       return;
+     }
+@@ -1206,6 +1273,9 @@ export function createM1Server(options = {}) {
+           if (run.status === 'running') run.abort('server_close');
+         }
+         detachWs();
++        for (const unsubscribe of rpcSessionBridges.values()) unsubscribe();
++        rpcSessionBridges.clear();
++        runnerSessions.clear();
+         // 3) 长连接主动收尾：WS 发 close 1001，SSE 结束响应。
+         for (const conn of [...wsConnections]) {
+           try {
+diff --git a/app/vendor/m1-src/tests/confirm-binding.test.mjs b/app/vendor/m1-src/tests/confirm-binding.test.mjs
+index 87673c5..3714549 100644
+--- a/app/vendor/m1-src/tests/confirm-binding.test.mjs
++++ b/app/vendor/m1-src/tests/confirm-binding.test.mjs
+@@ -3,8 +3,15 @@
+  */
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { createInterface } from 'node:readline';
++import { fileURLToPath } from 'node:url';
++import { dirname, join } from 'node:path';
+ import { connectWs, startTestServer, waitFor } from './helpers/m1.mjs';
+ 
++const here = dirname(fileURLToPath(import.meta.url));
++const mcpEntry = join(here, '..', 'bin', 'wordspirit-mcp.mjs');
++
+ const UTTERANCE = '删除下载目录里的演示文件';
+ 
+ async function post(base, path, body) {
+@@ -139,6 +146,98 @@ test('无 token 时 WS 不能订阅他人会话', async () => {
+   }
+ });
+ 
++function startMcpStdio(t, base, token = null) {
++  const child = spawn(process.execPath, [mcpEntry, '--url', base, ...(token ? ['--token', token] : [])], {
++    stdio: ['pipe', 'pipe', 'pipe']
++  });
++  const messages = [];
++  const stderr = [];
++  createInterface({ input: child.stdout }).on('line', (line) => messages.push(JSON.parse(line)));
++  createInterface({ input: child.stderr }).on('line', (line) => stderr.push(line));
++  t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
++  const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
++  const waitForMessage = async (predicate, label, timeoutMs = 4000) => {
++    const started = Date.now();
++    while (Date.now() - started < timeoutMs) {
++      const found = messages.find(predicate);
++      if (found) return found;
++      await new Promise((resolve) => setTimeout(resolve, 20));
++    }
++    throw new Error(`等待 stdio 消息超时：${label}; messages=${JSON.stringify(messages.map((m) => ({ id: m.id, method: m.method, error: m.error })))}; stderr=${JSON.stringify(stderr)}`);
++  };
++  return { child, messages, send, waitForMessage };
++}
++
++test('M1 真实 /rpc：content[0].text 内嵌 JSON 与 structuredContent 一致脱敏', async (t) => {
++  const testServer = await startTestServer({ confirmTimeoutMs: 4000 });
++  t.after(() => testServer.close());
++  const created = await post(testServer.base, '/rpc', {
++    jsonrpc: '2.0', id: 'create-for-redact', method: 'session.create', params: {}
++  });
++  const sid = created.json.result.sessionId;
++  const originalEnqueue = testServer.server.service.queue.enqueue;
++  const secret = 'sk-live_ABCDEFGH12345678';
++  testServer.server.service.queue.enqueue = () => ({
++    ok: true,
++    actionId: 'act_embedded',
++    status: 'waiting_confirmation',
++    confirmId: 'cfm_REAL_HIDE',
++    metadata: JSON.stringify({ authorization: `Bearer ${secret}`, escaped: JSON.stringify({ password: 'hunter2' }) }),
++    content: [{ type: 'text', text: JSON.stringify({ token: secret, nested: JSON.stringify({ confirmId: 'cfm_NESTED_HIDE' }) }) }]
++  });
++  t.after(() => { testServer.server.service.queue.enqueue = originalEnqueue; });
++  const response = await post(testServer.base, '/rpc', {
++    jsonrpc: '2.0', id: 'embedded-redact', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { sessionId: sid, type: 'file.delete', params: {} } }
++  });
++  // 上面的真实 /rpc 会再次调用被替换的 enqueue；直接检查 HTTP 外层对工具响应的处理。
++  assert.equal(response.status, 200);
++  const text = response.json.result.content[0].text;
++  const structured = response.json.result.structuredContent;
++  assert.equal(text.includes('cfm_REAL_HIDE'), false);
++  assert.equal(text.includes('cfm_NESTED_HIDE'), false);
++  assert.equal(text.includes(secret), false);
++  assert.equal(text.includes('hunter2'), false);
++  assert.equal(JSON.parse(text).confirmId, 'cfm_redacted');
++  assert.equal(structured.confirmId, 'cfm_redacted');
++});
++
++test('M1 无 token 真实 action_enqueue：文本与 structuredContent 均为 cfm_redacted', async (t) => {
++  const testServer = await startTestServer({ confirmTimeoutMs: 4000, actionLatencyMs: 0 });
++  t.after(() => testServer.close());
++  const created = await post(testServer.base, '/rpc', {
++    jsonrpc: '2.0', id: 'create-real-action', method: 'session.create', params: {}
++  });
++  const sid = created.json.result.sessionId;
++  const response = await post(testServer.base, '/rpc', {
++    jsonrpc: '2.0', id: 'enqueue-real-action', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { sessionId: sid, type: 'file.delete', params: { path: '/tmp/m1-redact-real.txt' } } }
++  });
++  assert.equal(response.status, 200);
++  const text = response.json.result.content[0].text;
++  const structured = response.json.result.structuredContent;
++  assert.equal(JSON.parse(text).confirmId, 'cfm_redacted');
++  assert.equal(structured.confirmId, 'cfm_redacted');
++  assert.doesNotMatch(text, /cfm_(?!redacted)[A-Za-z0-9_-]{8,}/);
++});
++
++test('M1 真实 stdio：token 事件流送达标准 confirm/request，response 完成批准', async (t) => {
++  const token = 'tok_stdio_confirm';
++  const testServer = await startTestServer({ confirmTimeoutMs: 5000, actionLatencyMs: 0, token });
++  t.after(() => testServer.close());
++  const client = startMcpStdio(t, testServer.base, token);
++  client.send({ jsonrpc: '2.0', id: 'init', method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'm1-stdio-test', version: '1' } } });
++  await client.waitForMessage((m) => m.id === 'init', 'initialize');
++  await new Promise((resolve) => setTimeout(resolve, 100));
++  client.send({ jsonrpc: '2.0', id: 'enqueue', method: 'tools/call', params: { name: 'action_enqueue', arguments: { type: 'file.delete', params: { path: '/tmp/m1-stdio-confirm.txt' } } } });
++  const enqueue = await client.waitForMessage((m) => m.id === 'enqueue', 'enqueue');
++  assert.equal(enqueue.error, undefined, JSON.stringify(enqueue.error));
++  const request = await client.waitForMessage((m) => m.method === 'confirm/request' && m.id !== undefined, 'standard confirm/request');
++  assert.match(request.params.confirmId, /^cfm_/);
++  client.send({ jsonrpc: '2.0', id: request.id, result: { approved: true } });
++  await waitFor(() => testServer.server.service.queue.list().some((action) => action.status === 'succeeded'), { label: 'M1 stdio approved action succeeded' });
++});
++
+ test('启用 token 时 /audit 返回完整 confirmId，且仍需正确 sessionId', async () => {
+   const token = 'tok_test_confirm';
+   const testServer = await startTestServer({ confirmTimeoutMs: 8000, token });
 diff --git a/app/vendor/m1-src/vendor/node-bridge/bin/mcp-stdio.mjs b/app/vendor/m1-src/vendor/node-bridge/bin/mcp-stdio.mjs
-index 690cf51..41f2771 100644
+index 690cf51..be6563c 100644
 --- a/app/vendor/m1-src/vendor/node-bridge/bin/mcp-stdio.mjs
 +++ b/app/vendor/m1-src/vendor/node-bridge/bin/mcp-stdio.mjs
 @@ -10,7 +10,7 @@
@@ -11,7 +269,7 @@ index 690cf51..41f2771 100644
  
  function parseArgs(argv) {
    const args = {};
-@@ -31,14 +31,18 @@ function parseArgs(argv) {
+@@ -31,15 +31,20 @@ function parseArgs(argv) {
  }
  
  const args = parseArgs(process.argv.slice(2));
@@ -28,9 +286,11 @@ index 690cf51..41f2771 100644
  let sessionId = null;
 +let sessionPromise = null;
  let streamAbort = null;
++let streamReady = null;
  let serverRequestSeq = 0;
  const pendingConfirms = new Map();
-@@ -49,6 +53,32 @@ function headers() {
+ 
+@@ -49,6 +54,32 @@ function headers() {
    return out;
  }
  
@@ -63,7 +323,7 @@ index 690cf51..41f2771 100644
  function withBoundSession(message) {
    if (!sessionId || !message || typeof message !== 'object' || Array.isArray(message)) return message;
    if (message.method === 'tools/call') {
-@@ -60,7 +90,7 @@ function withBoundSession(message) {
+@@ -60,7 +91,7 @@ function withBoundSession(message) {
        };
      }
    }
@@ -72,7 +332,7 @@ index 690cf51..41f2771 100644
      return { ...message, params: { ...message.params, sessionId } };
    }
    return message;
-@@ -70,34 +100,64 @@ function bindMessage(message) {
+@@ -70,46 +101,84 @@ function bindMessage(message) {
    return Array.isArray(message) ? message.map((item) => withBoundSession(item)) : withBoundSession(message);
  }
  
@@ -146,7 +406,10 @@ index 690cf51..41f2771 100644
 +      params: { locale: 'zh-CN' }
 +    });
 +    sessionId = response?.result?.sessionId ?? null;
-+    if (sessionId && streamEnabled) void startStream();
++    if (sessionId && streamEnabled) {
++      const starting = startStream();
++      await Promise.race([streamReady, starting]);
++    }
 +    return sessionId;
 +  })().finally(() => {
 +    sessionPromise = null;
@@ -158,7 +421,34 @@ index 690cf51..41f2771 100644
  }
  
  async function startStream() {
-@@ -157,81 +217,165 @@ function forwardServerMessage(message) {
+   if (!sessionId || streamAbort) return;
+   const controller = new AbortController();
+   streamAbort = controller;
++  let markReady;
++  streamReady = new Promise((resolve) => { markReady = resolve; });
+   try {
+     const response = await fetch(`${baseUrl}/events?sessionId=${encodeURIComponent(sessionId)}`, {
+-      headers: { accept: 'text/event-stream' },
++      headers: { accept: 'text/event-stream', ...headers() },
+       signal: controller.signal
+     });
+     if (!response.ok || !response.body) return;
++    // 响应头到达即表示订阅路由已建立；不要等待长 SSE 响应体结束。
++    markReady();
++    markReady = null;
+     const decoder = new TextDecoder();
+     let buffer = '';
+     for await (const chunk of response.body) {
+@@ -137,6 +206,8 @@ async function startStream() {
+   } catch (err) {
+     if (err?.name !== 'AbortError') log('事件流中断:', err?.message ?? String(err));
+   } finally {
++    markReady?.();
++    streamReady = null;
+     streamAbort = null;
+   }
+ }
+@@ -157,81 +228,168 @@ function forwardServerMessage(message) {
    if (message.jsonrpc === '2.0' && typeof message.method === 'string') emit(message);
  }
  
@@ -193,7 +483,7 @@ index 690cf51..41f2771 100644
 +    jsonrpc: '2.0',
 +    id: `confirm-${Date.now()}`,
 +    method: 'confirm.respond',
-+    params: { confirmId, approved, reason: approved ? 'stdio_approved' : 'stdio_denied' }
++    params: { confirmId, ...(sessionId ? { sessionId } : {}), approved, reason: approved ? 'stdio_approved' : 'stdio_denied' }
 +  });
 +}
 +
@@ -221,7 +511,10 @@ index 690cf51..41f2771 100644
 +    const response = await callRpc(item);
 +    if (item.method === 'session.create' && response?.result?.sessionId) {
 +      sessionId = response.result.sessionId;
-+      if (streamEnabled) void startStream();
++      if (streamEnabled) {
++        const starting = startStream();
++        await Promise.race([streamReady, starting]);
++      }
 +    }
 +    if (response) return response;
 +    return { jsonrpc: '2.0', id: item.id, result: {} };
@@ -392,12 +685,222 @@ index 1783a32..68f5680 100644
        case 'ping':
          return {};
        case 'tools/list':
+diff --git a/app/vendor/m1-src/vendor/node-bridge/src/session.mjs b/app/vendor/m1-src/vendor/node-bridge/src/session.mjs
+index e1ba1bf..8459262 100644
+--- a/app/vendor/m1-src/vendor/node-bridge/src/session.mjs
++++ b/app/vendor/m1-src/vendor/node-bridge/src/session.mjs
+@@ -548,9 +548,14 @@ export class VoiceSession {
+       timeoutMs: payload.timeoutMs ?? this.options.confirmTimeoutMs
+     };
+     this.notify('confirm.request', params);
+-    const requestFn = this.transport?.request;
++    const allowPostSink = payload.toolRequest === true;
++    const httpSink = this.requestTransports
++      ? [...this.requestTransports].find((item) => typeof item.request === 'function' && (item.persistent || allowPostSink))
++      : null;
++    const requestTransport = httpSink ?? this.transport;
++    const requestFn = requestTransport?.request;
+     if (typeof requestFn !== 'function') return;
+-    Promise.resolve(requestFn.call(this.transport, 'confirm/request', params, params.timeoutMs))
++    Promise.resolve(requestFn.call(requestTransport, 'confirm/request', params, params.timeoutMs))
+       .then((answer) => {
+         const approved = answer?.approved === true || answer?.result?.approved === true;
+         try {
+diff --git a/app/vendor/m1-src/vendor/node-bridge/src/tools.mjs b/app/vendor/m1-src/vendor/node-bridge/src/tools.mjs
+index f0b0d5d..7bbaa6d 100644
+--- a/app/vendor/m1-src/vendor/node-bridge/src/tools.mjs
++++ b/app/vendor/m1-src/vendor/node-bridge/src/tools.mjs
+@@ -12,11 +12,13 @@
+ 
+ import { RpcError, ErrorCodes } from './errors.mjs';
+ import { ACTION_SPECS } from './actions.mjs';
++import { redactToolPayload } from './util.mjs';
+ 
+ function textResult(payload, isError = false) {
++  const safePayload = redactToolPayload(payload);
+   return {
+-    content: [{ type: 'text', text: JSON.stringify(payload) }],
+-    structuredContent: payload,
++    content: [{ type: 'text', text: JSON.stringify(safePayload) }],
++    structuredContent: safePayload,
+     ...(isError ? { isError: true } : {})
+   };
+ }
+@@ -232,7 +234,7 @@ export function buildTools(service) {
+           summary: args?.summary ?? null,
+           risk: args?.risk ?? 'high',
+           timeoutMs: args?.timeoutMs,
+-          push: (payload) => session.pushConfirmation(payload)
++          push: (payload) => session.pushConfirmation({ ...payload, toolRequest: true })
+         });
+         return textResult({
+           ok: decision.approved,
+diff --git a/app/vendor/m1-src/vendor/node-bridge/src/util.mjs b/app/vendor/m1-src/vendor/node-bridge/src/util.mjs
+index 9ece84e..1189aea 100644
+--- a/app/vendor/m1-src/vendor/node-bridge/src/util.mjs
++++ b/app/vendor/m1-src/vendor/node-bridge/src/util.mjs
+@@ -4,6 +4,155 @@
+ 
+ import { createHash, randomBytes } from 'node:crypto';
+ 
++const REDACTED_SECRET = '[REDACTED:secret]';
++const REDACTED_PATH = '[REDACTED:path]';
++const MAX_REDACT_DEPTH = 12;
++const MAX_EMBEDDED_JSON_LENGTH = 262144;
++const MAX_REDACT_KEYS = 200;
++const MAX_REDACT_ITEMS = 200;
++
++const SENSITIVE_KEY = /(?:^|_)(?:tokens?|secrets?|passwords?|passwds?|authorization|cookies?|api_?keys?|access_?keys?|private_?keys?|credentials?)(?:$|_)/;
++const SENSITIVE_ID_KEY = /(?:^|_)(?:confirm_?ids?|ticket_?ids?|evidence_?ids?|action_?digests?|fingerprints?)$/;
++
++function normalizedKey(key) {
++  return String(key)
++    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
++    .replace(/[^A-Za-z0-9]+/g, '_')
++    .toLowerCase();
++}
++
++const SECRET_PATTERNS = [
++  [/(authorization\s*[:=]\s*bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_SECRET}`],
++  [/((?:token|secret|password|passwd|api[_-]?key)\s*["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi, `$1${REDACTED_SECRET}`],
++  [/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])ghp_[A-Za-z0-9]{20,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}/g, REDACTED_SECRET],
++  [/eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, REDACTED_SECRET],
++  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])tkt_[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])cfm_[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, (match, scheme) => `${scheme}[REDACTED]@`],
++  [
++    /(?<![\w.-])\/(?:home|Users|root|etc|var|tmp|opt|srv|mnt|media|private|data|Library)(?:\/[^\s"'`,;:)]*)?/g,
++    REDACTED_PATH
++  ],
++  [/\b[A-Za-z]:\\[^\s"'`,;]+/g, REDACTED_PATH],
++  [/\\\\[^\s"'`,;]+/g, REDACTED_PATH],
++  [/(?<!\w)~\/[^\s"'`,;:)]*/g, REDACTED_PATH]
++];
++
++function limitRedactedText(out, originalLength, maxLength) {
++  if (!maxLength || out.length <= maxLength) return out;
++  return `${out.slice(0, maxLength)}…(${originalLength})`;
++}
++
++function redactPlainText(text, maxLength = null) {
++  let out = String(text ?? '');
++  const originalLength = out.length;
++  // 与旧 security.redactText 一致：超长原文先截断，避免对超大字符串跑全部正则。
++  if (maxLength && originalLength > maxLength * 2) out = out.slice(0, maxLength * 2);
++  for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement);
++  return limitRedactedText(out, originalLength, maxLength);
++}
++
++function parseJsonContainer(text) {
++  const trimmed = text.trim();
++  if (trimmed.length < 2 || trimmed.length > MAX_EMBEDDED_JSON_LENGTH) return null;
++  const first = trimmed[0];
++  const last = trimmed.at(-1);
++  if (!((first === '{' && last === '}') || (first === '[' && last === ']') || (first === '"' && last === '"'))) return null;
++  try {
++    const parsed = JSON.parse(trimmed);
++    // JSON 字符串字面量也要继续解：它可能是再次转义的对象/数组。
++    return parsed !== null && (typeof parsed === 'object' || typeof parsed === 'string') ? parsed : null;
++  } catch {
++    return null;
++  }
++}
++
++/**
++ * 递归脱敏：除对象键与字符串中的凭证外，还解析字符串里的 JSON（含多层转义）。
++ * 解析成功的 JSON 重新序列化，因此 content[0].text 与结构化字段不会绕过同一规则。
++ */
++export function redactDeep(value, depth = 0, seen = new WeakSet(), options = {}) {
++  const maxDepth = options.maxDepth ?? MAX_REDACT_DEPTH;
++  const maxItems = options.maxItems ?? MAX_REDACT_ITEMS;
++  const maxKeys = options.maxKeys ?? MAX_REDACT_KEYS;
++  const maxTextLength = options.maxTextLength ?? null;
++  if (depth > maxDepth) return '[REDACTED:depth]';
++  if (typeof value === 'string') {
++    const embedded = parseJsonContainer(value);
++    if (embedded !== null) return JSON.stringify(redactDeep(embedded, depth + 1, seen, options));
++    return redactPlainText(value, maxTextLength);
++  }
++  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
++  if (typeof value !== 'object') return redactPlainText(String(value), maxTextLength);
++  if (seen.has(value)) return '[REDACTED:circular]';
++  seen.add(value);
++  try {
++    if (Array.isArray(value)) {
++      return value.slice(0, maxItems).map((item) => redactDeep(item, depth + 1, seen, options));
++    }
++    const out = {};
++    for (const [key, item] of Object.entries(value).slice(0, maxKeys)) {
++      const normalized = normalizedKey(key);
++      out[key] = SENSITIVE_KEY.test(normalized) || SENSITIVE_ID_KEY.test(normalized)
++        ? REDACTED_SECRET
++        : redactDeep(item, depth + 1, seen, options);
++    }
++    return out;
++  } finally {
++    seen.delete(value);
++  }
++}
++
++function isActionRecord(value) {
++  return value !== null && typeof value === 'object' && !Array.isArray(value)
++    && typeof value.actionId === 'string' && typeof value.status === 'string';
++}
++
++/** 仅恢复动作记录上的 confirmId；任意嵌套元数据中的同名字段不恢复。 */
++function restoreActionConfirmIds(source, target, depth = 0, seen = new WeakSet()) {
++  if (depth > MAX_REDACT_DEPTH || !source || typeof source !== 'object' || !target || typeof target !== 'object') return;
++  if (seen.has(source)) return;
++  seen.add(source);
++  if (isActionRecord(source) && typeof source.confirmId === 'string') target.confirmId = source.confirmId;
++  try {
++    if (Array.isArray(source) && Array.isArray(target)) {
++      for (let i = 0; i < target.length; i += 1) restoreActionConfirmIds(source[i], target[i], depth + 1, seen);
++      return;
++    }
++    for (const key of Object.keys(target)) restoreActionConfirmIds(source[key], target[key], depth + 1, seen);
++  } finally {
++    seen.delete(source);
++  }
++}
++
++/**
++ * MCP 工具信封与审计/普通展示不同：少量字段是后续协议调用必须原样回传的绑定值。
++ * 仅在明确的结果形状与顶层恢复，不能按字段名全局放行。
++ * M1 的无 token HTTP 外层仍会把 confirmId 统一替换为 cfm_redacted；有 token 时保留原值。
++ */
++export function redactToolPayload(payload) {
++  const redacted = redactDeep(payload);
++  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !redacted || typeof redacted !== 'object') {
++    return redacted;
++  }
++  if (typeof payload.previewId === 'string' && typeof payload.ticketId === 'string') {
++    redacted.ticketId = payload.ticketId;
++  }
++  if (typeof payload.confirmed === 'boolean' && typeof payload.confirmId === 'string') {
++    redacted.confirmId = payload.confirmId;
++  }
++  const isContextResult = payload.context !== null && typeof payload.context === 'object';
++  if ((isContextResult || typeof payload.previewId === 'string') && typeof payload.fingerprint === 'string') {
++    redacted.fingerprint = payload.fingerprint;
++  }
++  restoreActionConfirmIds(payload, redacted);
++  return redacted;
++}
++
+ export const now = () => Date.now();
+ 
+ export function newId(prefix = 'id', bytes = 9) {
 diff --git a/app/vendor/m1-src/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs b/app/vendor/m1-src/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs
 new file mode 100644
-index 0000000..bf4ad12
+index 0000000..9b2b89c
 --- /dev/null
 +++ b/app/vendor/m1-src/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,319 @@
 +/**
 + * MCP 剩余类别复核回归：
 + * - stdio 控制消息不被长确认请求队头阻塞；批次保持数组响应；旧 RPC 方法共享会话
@@ -413,7 +916,8 @@ index 0000000..bf4ad12
 +import { createInterface } from 'node:readline';
 +import { fileURLToPath } from 'node:url';
 +import { dirname, join } from 'node:path';
-+import { startTestServer, waitFor } from './helpers/harness.mjs';
++import { startTestServer, collectSse, connectWs, waitFor } from './helpers/harness.mjs';
++import { redactDeep, redactToolPayload } from '../src/util.mjs';
 +
 +const here = dirname(fileURLToPath(import.meta.url));
 +const bridgeScript = join(here, '..', 'bin', 'mcp-stdio.mjs');
@@ -445,8 +949,8 @@ index 0000000..bf4ad12
 +  return sid;
 +}
 +
-+function stdioClient(t, base, extraArgs = []) {
-+  const child = spawn(process.execPath, [bridgeScript, '--url', base, '--no-stream', ...extraArgs], {
++function stdioClient(t, base, extraArgs = [], { stream = false } = {}) {
++  const child = spawn(process.execPath, [bridgeScript, '--url', base, ...(stream ? [] : ['--no-stream']), ...extraArgs], {
 +    stdio: ['pipe', 'pipe', 'pipe']
 +  });
 +  t.after(() => {
@@ -567,6 +1071,13 @@ index 0000000..bf4ad12
 +  client.send([]);
 +  const empty = await client.waitForMessage((m) => !Array.isArray(m) && m.error?.code === -32600, 'empty batch');
 +  assert.equal(empty.id, null);
++
++  client.child.stdin.write('{not-json}\n');
++  const parseError = await client.waitForMessage((m) => m.error?.code === -32700, 'parse error');
++  assert.equal(parseError.id, null);
++  client.send(null);
++  const invalid = await client.waitForMessage((m) => m.error?.code === -32600 && m.id === null, 'invalid request');
++  assert.equal(invalid.error.code, -32600);
 +});
 +
 +test('MCP-R6b：stdin EOF 不等待挂起确认，桥进程有界退出', async (t) => {
@@ -659,8 +1170,316 @@ index 0000000..bf4ad12
 +  assert.equal(response.error?.code, -32005, JSON.stringify(response));
 +  assert.ok(Date.now() - started < 1500);
 +});
++
++test('MCP-R9a：内嵌 JSON、多层转义与嵌套票据字段不能绕过脱敏', async () => {
++  const secret = 'sk-live_ABCDEFGH12345678';
++  const payload = {
++    previewId: 'pv_protocol',
++    ticketId: 'tkt_PROTOCOL_KEEP',
++    ticket: { ticketId: 'tkt_NESTED_HIDE', evidenceId: 'ev_secret', actionDigest: 'digest_hide' },
++    content: [{ type: 'text', text: JSON.stringify({ token: secret, nested: JSON.stringify({ secret, password: 'hunter2' }) }) }]
++  };
++  const safe = redactDeep(payload);
++  const dumped = JSON.stringify(safe);
++  for (const forbidden of [secret, 'tkt_NESTED_HIDE', 'ev_secret', 'digest_hide', 'hunter2']) {
++    assert.equal(dumped.includes(forbidden), false, `泄漏 ${forbidden}`);
++  }
++  const toolSafe = redactToolPayload(payload);
++  assert.equal(toolSafe.ticketId, 'tkt_PROTOCOL_KEEP');
++  assert.equal(JSON.stringify(toolSafe.ticket).includes('tkt_NESTED_HIDE'), false);
++  const camel = redactDeep({ accessToken: secret, dbPassword: 'camel-password', nested: { apiKey: secret } });
++  assert.equal(JSON.stringify(camel).includes(secret), false);
++  assert.equal(JSON.stringify(camel).includes('camel-password'), false);
++  const actionSafe = redactToolPayload({ actionId: 'act_protocol', status: 'waiting_confirmation', confirmId: 'cfm_PROTOCOL_KEEP', metadata: { confirmId: 'cfm_NESTED_HIDE' } });
++  assert.equal(actionSafe.confirmId, 'cfm_PROTOCOL_KEEP');
++  assert.equal(actionSafe.metadata.confirmId, '[REDACTED:secret]');
++  const previewSafe = redactToolPayload({ previewId: 'pv_protocol', fingerprint: 'fp_PROTOCOL_KEEP' });
++  assert.equal(previewSafe.fingerprint, 'fp_PROTOCOL_KEEP');
++});
++
++test('MCP-R9d：stdio 把确认通知转换为带 id 的标准 confirm/request，响应完成批准', async (t) => {
++  const server = await startTestServer({ confirmTimeoutMs: 4000, actionLatencyMs: 0 });
++  const client = stdioClient(t, server.base, [], { stream: true });
++  t.after(async () => {
++    if (client.child.exitCode === null) client.child.kill('SIGKILL');
++    await server.close();
++  });
++  client.send({ jsonrpc: '2.0', id: 'init', method: 'initialize', params: {} });
++  await client.waitForMessage((message) => message.id === 'init', 'initialize');
++  await new Promise((resolve) => setTimeout(resolve, 100));
++  client.send({
++    jsonrpc: '2.0', id: 'enqueue-stdio', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { type: 'file.delete', params: { path: '/tmp/confirm-stdio.txt' } } }
++  });
++  const request = await client.waitForMessage((message) => message.method === 'confirm/request' && message.id, 'standard confirm/request', 2000);
++  assert.equal(request.params.confirmId.startsWith('cfm_'), true);
++  client.send({ jsonrpc: '2.0', id: request.id, result: { approved: true } });
++  try {
++    await waitFor(() => server.service.queue.list().some((action) => action.status === 'succeeded'), { label: 'stdio approved action succeeded', timeoutMs: 1500 });
++  } catch (err) {
++    throw new Error(`${err.message}; messages=${JSON.stringify(client.messages.map((m) => ({ id: m.id, method: m.method, error: m.error ?? null })))}; actions=${JSON.stringify(server.service.queue.list().map((a) => a.status))}; pending=${server.service.confirm.list().length}`);
++  }
++});
+diff --git a/m1/src/server.mjs b/m1/src/server.mjs
+index 6b186cd..4c92441 100644
+--- a/m1/src/server.mjs
++++ b/m1/src/server.mjs
+@@ -183,6 +183,10 @@ export function createM1Server(options = {}) {
+   const runIndex = new Map();
+   const finishedRuns = [];
+   const subscribers = new Map();
++  // /listen runner 自己把 session.subscribe 回调送入 broadcast；直接 /rpc 的 MCP 会话
++  // 没有 runner，需要单独桥接，避免确认请求只留在 session.history 而 SSE/WS 看不到。
++  const runnerSessions = new Set();
++  const rpcSessionBridges = new Map();
+   const auditIndex = options.auditFile
+     ? new AuditFileIndex({ file: options.auditFile, sweepIntervalMs: limits.auditSweepMs }).start()
+     : null;
+@@ -218,6 +222,8 @@ export function createM1Server(options = {}) {
+ 
+   /** 把 run 收尾：收缩事件、登记会话已结束、按上限淘汰最老的已结束 run。 */
+   function finalizeRun(run) {
++    // runSession 已结束，后续若同一会话再走 /rpc，需要允许重新建立 RPC 事件桥。
++    runnerSessions.delete(run.sessionId);
+     if (run.events && run.events.length > 32) {
+       stats.eventsDropped += run.events.length - 32;
+       run.events = run.events.slice(-32);
+@@ -263,6 +269,31 @@ export function createM1Server(options = {}) {
+     }
+   }
+ 
++  function ensureRpcSessionBridge(session) {
++    if (!session?.id || runnerSessions.has(session.id) || rpcSessionBridges.has(session.id)) return;
++    const unsubscribe = session.subscribe((msg) => {
++      if (runnerSessions.has(session.id)) return;
++      broadcast(session.id, { type: 'event', event: msg });
++    });
++    rpcSessionBridges.set(session.id, unsubscribe);
++  }
++
++  function markRunnerSession(sessionId) {
++    runnerSessions.add(sessionId);
++    const unsubscribe = rpcSessionBridges.get(sessionId);
++    if (unsubscribe) {
++      unsubscribe();
++      rpcSessionBridges.delete(sessionId);
++    }
++  }
++
++  function releaseSessionBridge(sessionId) {
++    runnerSessions.delete(sessionId);
++    const unsubscribe = rpcSessionBridges.get(sessionId);
++    if (unsubscribe) unsubscribe();
++    rpcSessionBridges.delete(sessionId);
++  }
++
+   function startRun(body = {}) {
+     const input = resolve(String(body.input ?? 'demo.wav'));
+     let wav;
+@@ -287,6 +318,7 @@ export function createM1Server(options = {}) {
+       // 语音叫停：默认开启；body.voiceStop 可按会话覆盖 { enabled, phrases }。
+       voiceStop: body.voiceStop ?? options.voiceStop ?? undefined
+     });
++    markRunnerSession(session.id);
+     const controller = new AbortController();
+     const run = {
+       runId: newId('run'),
+@@ -450,12 +482,29 @@ export function createM1Server(options = {}) {
+   const REDACTED_CONFIRM_ID = 'cfm_redacted';
+ 
+   /** 无 token 时所有 HTTP/SSE 可见输出统一脱敏 confirmId，避免成为代批准票据来源。 */
+-  function redactConfirmIds(value) {
+-    if (Array.isArray(value)) return value.map(redactConfirmIds);
++  function redactConfirmIds(value, depth = 0) {
++    if (depth > 12) return REDACTED_CONFIRM_ID;
++    if (typeof value === 'string') {
++      const trimmed = value.trim();
++      if (trimmed.length < 2 || trimmed.length > 262144) return value;
++      const first = trimmed[0];
++      const last = trimmed.at(-1);
++      const container = (first === '{' && last === '}') || (first === '[' && last === ']') || (first === '"' && last === '"');
++      if (!container) return value;
++      try {
++        const parsed = JSON.parse(trimmed);
++        if (parsed === null || (typeof parsed !== 'object' && typeof parsed !== 'string')) return value;
++        // content[0].text 以及多层转义字符串必须与 structuredContent 同口径处理。
++        return JSON.stringify(redactConfirmIds(parsed, depth + 1));
++      } catch {
++        return value;
++      }
++    }
++    if (Array.isArray(value)) return value.map((item) => redactConfirmIds(item, depth + 1));
+     if (value && typeof value === 'object') {
+       const out = {};
+       for (const [key, val] of Object.entries(value)) {
+-        out[key] = key === 'confirmId' && typeof val === 'string' ? REDACTED_CONFIRM_ID : redactConfirmIds(val);
++        out[key] = key === 'confirmId' && typeof val === 'string' ? REDACTED_CONFIRM_ID : redactConfirmIds(val, depth + 1);
+       }
+       return out;
+     }
+@@ -909,6 +958,15 @@ export function createM1Server(options = {}) {
+ 
+     if (req.method === 'POST' && path === '/rpc') {
+       const payload = await readJsonBody(req, MAX_BODY_BYTES);
++      const rpcEntries = Array.isArray(payload) ? payload : [payload];
++      for (const bridgedSid of rpcSessionBridges.keys()) {
++        if (!service.sessions.has(bridgedSid)) releaseSessionBridge(bridgedSid);
++      }
++      for (const item of rpcEntries) {
++        const params = item?.params;
++        const sid = params?.sessionId ?? params?.arguments?.sessionId;
++        if (typeof sid === 'string' && service.sessions.has(sid)) ensureRpcSessionBridge(service.sessions.get(sid));
++      }
+       if (payload === undefined) {
+         sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: '空请求体' } });
+         return;
+@@ -938,6 +996,15 @@ export function createM1Server(options = {}) {
+         res.end();
+         return;
+       }
++      const responseSid = response?.result?.sessionId;
++      if (typeof responseSid === 'string' && service.sessions.has(responseSid)) {
++        ensureRpcSessionBridge(service.sessions.get(responseSid));
++      }
++      for (const item of rpcEntries) {
++        if (item?.method !== 'session.close') continue;
++        const closedSid = item.params?.sessionId ?? item.params?.arguments?.sessionId ?? response?.result?.sessionId;
++        if (typeof closedSid === 'string' && !service.sessions.has(closedSid)) releaseSessionBridge(closedSid);
++      }
+       sendJson(res, 200, redactIfNoToken(response));
+       return;
+     }
+@@ -1206,6 +1273,9 @@ export function createM1Server(options = {}) {
+           if (run.status === 'running') run.abort('server_close');
+         }
+         detachWs();
++        for (const unsubscribe of rpcSessionBridges.values()) unsubscribe();
++        rpcSessionBridges.clear();
++        runnerSessions.clear();
+         // 3) 长连接主动收尾：WS 发 close 1001，SSE 结束响应。
+         for (const conn of [...wsConnections]) {
+           try {
+diff --git a/m1/tests/confirm-binding.test.mjs b/m1/tests/confirm-binding.test.mjs
+index 87673c5..3714549 100644
+--- a/m1/tests/confirm-binding.test.mjs
++++ b/m1/tests/confirm-binding.test.mjs
+@@ -3,8 +3,15 @@
+  */
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { createInterface } from 'node:readline';
++import { fileURLToPath } from 'node:url';
++import { dirname, join } from 'node:path';
+ import { connectWs, startTestServer, waitFor } from './helpers/m1.mjs';
+ 
++const here = dirname(fileURLToPath(import.meta.url));
++const mcpEntry = join(here, '..', 'bin', 'wordspirit-mcp.mjs');
++
+ const UTTERANCE = '删除下载目录里的演示文件';
+ 
+ async function post(base, path, body) {
+@@ -139,6 +146,98 @@ test('无 token 时 WS 不能订阅他人会话', async () => {
+   }
+ });
+ 
++function startMcpStdio(t, base, token = null) {
++  const child = spawn(process.execPath, [mcpEntry, '--url', base, ...(token ? ['--token', token] : [])], {
++    stdio: ['pipe', 'pipe', 'pipe']
++  });
++  const messages = [];
++  const stderr = [];
++  createInterface({ input: child.stdout }).on('line', (line) => messages.push(JSON.parse(line)));
++  createInterface({ input: child.stderr }).on('line', (line) => stderr.push(line));
++  t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
++  const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
++  const waitForMessage = async (predicate, label, timeoutMs = 4000) => {
++    const started = Date.now();
++    while (Date.now() - started < timeoutMs) {
++      const found = messages.find(predicate);
++      if (found) return found;
++      await new Promise((resolve) => setTimeout(resolve, 20));
++    }
++    throw new Error(`等待 stdio 消息超时：${label}; messages=${JSON.stringify(messages.map((m) => ({ id: m.id, method: m.method, error: m.error })))}; stderr=${JSON.stringify(stderr)}`);
++  };
++  return { child, messages, send, waitForMessage };
++}
++
++test('M1 真实 /rpc：content[0].text 内嵌 JSON 与 structuredContent 一致脱敏', async (t) => {
++  const testServer = await startTestServer({ confirmTimeoutMs: 4000 });
++  t.after(() => testServer.close());
++  const created = await post(testServer.base, '/rpc', {
++    jsonrpc: '2.0', id: 'create-for-redact', method: 'session.create', params: {}
++  });
++  const sid = created.json.result.sessionId;
++  const originalEnqueue = testServer.server.service.queue.enqueue;
++  const secret = 'sk-live_ABCDEFGH12345678';
++  testServer.server.service.queue.enqueue = () => ({
++    ok: true,
++    actionId: 'act_embedded',
++    status: 'waiting_confirmation',
++    confirmId: 'cfm_REAL_HIDE',
++    metadata: JSON.stringify({ authorization: `Bearer ${secret}`, escaped: JSON.stringify({ password: 'hunter2' }) }),
++    content: [{ type: 'text', text: JSON.stringify({ token: secret, nested: JSON.stringify({ confirmId: 'cfm_NESTED_HIDE' }) }) }]
++  });
++  t.after(() => { testServer.server.service.queue.enqueue = originalEnqueue; });
++  const response = await post(testServer.base, '/rpc', {
++    jsonrpc: '2.0', id: 'embedded-redact', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { sessionId: sid, type: 'file.delete', params: {} } }
++  });
++  // 上面的真实 /rpc 会再次调用被替换的 enqueue；直接检查 HTTP 外层对工具响应的处理。
++  assert.equal(response.status, 200);
++  const text = response.json.result.content[0].text;
++  const structured = response.json.result.structuredContent;
++  assert.equal(text.includes('cfm_REAL_HIDE'), false);
++  assert.equal(text.includes('cfm_NESTED_HIDE'), false);
++  assert.equal(text.includes(secret), false);
++  assert.equal(text.includes('hunter2'), false);
++  assert.equal(JSON.parse(text).confirmId, 'cfm_redacted');
++  assert.equal(structured.confirmId, 'cfm_redacted');
++});
++
++test('M1 无 token 真实 action_enqueue：文本与 structuredContent 均为 cfm_redacted', async (t) => {
++  const testServer = await startTestServer({ confirmTimeoutMs: 4000, actionLatencyMs: 0 });
++  t.after(() => testServer.close());
++  const created = await post(testServer.base, '/rpc', {
++    jsonrpc: '2.0', id: 'create-real-action', method: 'session.create', params: {}
++  });
++  const sid = created.json.result.sessionId;
++  const response = await post(testServer.base, '/rpc', {
++    jsonrpc: '2.0', id: 'enqueue-real-action', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { sessionId: sid, type: 'file.delete', params: { path: '/tmp/m1-redact-real.txt' } } }
++  });
++  assert.equal(response.status, 200);
++  const text = response.json.result.content[0].text;
++  const structured = response.json.result.structuredContent;
++  assert.equal(JSON.parse(text).confirmId, 'cfm_redacted');
++  assert.equal(structured.confirmId, 'cfm_redacted');
++  assert.doesNotMatch(text, /cfm_(?!redacted)[A-Za-z0-9_-]{8,}/);
++});
++
++test('M1 真实 stdio：token 事件流送达标准 confirm/request，response 完成批准', async (t) => {
++  const token = 'tok_stdio_confirm';
++  const testServer = await startTestServer({ confirmTimeoutMs: 5000, actionLatencyMs: 0, token });
++  t.after(() => testServer.close());
++  const client = startMcpStdio(t, testServer.base, token);
++  client.send({ jsonrpc: '2.0', id: 'init', method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'm1-stdio-test', version: '1' } } });
++  await client.waitForMessage((m) => m.id === 'init', 'initialize');
++  await new Promise((resolve) => setTimeout(resolve, 100));
++  client.send({ jsonrpc: '2.0', id: 'enqueue', method: 'tools/call', params: { name: 'action_enqueue', arguments: { type: 'file.delete', params: { path: '/tmp/m1-stdio-confirm.txt' } } } });
++  const enqueue = await client.waitForMessage((m) => m.id === 'enqueue', 'enqueue');
++  assert.equal(enqueue.error, undefined, JSON.stringify(enqueue.error));
++  const request = await client.waitForMessage((m) => m.method === 'confirm/request' && m.id !== undefined, 'standard confirm/request');
++  assert.match(request.params.confirmId, /^cfm_/);
++  client.send({ jsonrpc: '2.0', id: request.id, result: { approved: true } });
++  await waitFor(() => testServer.server.service.queue.list().some((action) => action.status === 'succeeded'), { label: 'M1 stdio approved action succeeded' });
++});
++
+ test('启用 token 时 /audit 返回完整 confirmId，且仍需正确 sessionId', async () => {
+   const token = 'tok_test_confirm';
+   const testServer = await startTestServer({ confirmTimeoutMs: 8000, token });
 diff --git a/m1/vendor/node-bridge/bin/mcp-stdio.mjs b/m1/vendor/node-bridge/bin/mcp-stdio.mjs
-index 690cf51..41f2771 100644
+index 690cf51..be6563c 100644
 --- a/m1/vendor/node-bridge/bin/mcp-stdio.mjs
 +++ b/m1/vendor/node-bridge/bin/mcp-stdio.mjs
 @@ -10,7 +10,7 @@
@@ -672,7 +1491,7 @@ index 690cf51..41f2771 100644
  
  function parseArgs(argv) {
    const args = {};
-@@ -31,14 +31,18 @@ function parseArgs(argv) {
+@@ -31,15 +31,20 @@ function parseArgs(argv) {
  }
  
  const args = parseArgs(process.argv.slice(2));
@@ -689,9 +1508,11 @@ index 690cf51..41f2771 100644
  let sessionId = null;
 +let sessionPromise = null;
  let streamAbort = null;
++let streamReady = null;
  let serverRequestSeq = 0;
  const pendingConfirms = new Map();
-@@ -49,6 +53,32 @@ function headers() {
+ 
+@@ -49,6 +54,32 @@ function headers() {
    return out;
  }
  
@@ -724,7 +1545,7 @@ index 690cf51..41f2771 100644
  function withBoundSession(message) {
    if (!sessionId || !message || typeof message !== 'object' || Array.isArray(message)) return message;
    if (message.method === 'tools/call') {
-@@ -60,7 +90,7 @@ function withBoundSession(message) {
+@@ -60,7 +91,7 @@ function withBoundSession(message) {
        };
      }
    }
@@ -733,7 +1554,7 @@ index 690cf51..41f2771 100644
      return { ...message, params: { ...message.params, sessionId } };
    }
    return message;
-@@ -70,34 +100,64 @@ function bindMessage(message) {
+@@ -70,46 +101,84 @@ function bindMessage(message) {
    return Array.isArray(message) ? message.map((item) => withBoundSession(item)) : withBoundSession(message);
  }
  
@@ -807,7 +1628,10 @@ index 690cf51..41f2771 100644
 +      params: { locale: 'zh-CN' }
 +    });
 +    sessionId = response?.result?.sessionId ?? null;
-+    if (sessionId && streamEnabled) void startStream();
++    if (sessionId && streamEnabled) {
++      const starting = startStream();
++      await Promise.race([streamReady, starting]);
++    }
 +    return sessionId;
 +  })().finally(() => {
 +    sessionPromise = null;
@@ -819,7 +1643,34 @@ index 690cf51..41f2771 100644
  }
  
  async function startStream() {
-@@ -157,81 +217,165 @@ function forwardServerMessage(message) {
+   if (!sessionId || streamAbort) return;
+   const controller = new AbortController();
+   streamAbort = controller;
++  let markReady;
++  streamReady = new Promise((resolve) => { markReady = resolve; });
+   try {
+     const response = await fetch(`${baseUrl}/events?sessionId=${encodeURIComponent(sessionId)}`, {
+-      headers: { accept: 'text/event-stream' },
++      headers: { accept: 'text/event-stream', ...headers() },
+       signal: controller.signal
+     });
+     if (!response.ok || !response.body) return;
++    // 响应头到达即表示订阅路由已建立；不要等待长 SSE 响应体结束。
++    markReady();
++    markReady = null;
+     const decoder = new TextDecoder();
+     let buffer = '';
+     for await (const chunk of response.body) {
+@@ -137,6 +206,8 @@ async function startStream() {
+   } catch (err) {
+     if (err?.name !== 'AbortError') log('事件流中断:', err?.message ?? String(err));
+   } finally {
++    markReady?.();
++    streamReady = null;
+     streamAbort = null;
+   }
+ }
+@@ -157,81 +228,168 @@ function forwardServerMessage(message) {
    if (message.jsonrpc === '2.0' && typeof message.method === 'string') emit(message);
  }
  
@@ -854,7 +1705,7 @@ index 690cf51..41f2771 100644
 +    jsonrpc: '2.0',
 +    id: `confirm-${Date.now()}`,
 +    method: 'confirm.respond',
-+    params: { confirmId, approved, reason: approved ? 'stdio_approved' : 'stdio_denied' }
++    params: { confirmId, ...(sessionId ? { sessionId } : {}), approved, reason: approved ? 'stdio_approved' : 'stdio_denied' }
 +  });
 +}
 +
@@ -882,7 +1733,10 @@ index 690cf51..41f2771 100644
 +    const response = await callRpc(item);
 +    if (item.method === 'session.create' && response?.result?.sessionId) {
 +      sessionId = response.result.sessionId;
-+      if (streamEnabled) void startStream();
++      if (streamEnabled) {
++        const starting = startStream();
++        await Promise.race([streamReady, starting]);
++      }
 +    }
 +    if (response) return response;
 +    return { jsonrpc: '2.0', id: item.id, result: {} };
@@ -1053,12 +1907,222 @@ index 1783a32..68f5680 100644
        case 'ping':
          return {};
        case 'tools/list':
+diff --git a/m1/vendor/node-bridge/src/session.mjs b/m1/vendor/node-bridge/src/session.mjs
+index e1ba1bf..8459262 100644
+--- a/m1/vendor/node-bridge/src/session.mjs
++++ b/m1/vendor/node-bridge/src/session.mjs
+@@ -548,9 +548,14 @@ export class VoiceSession {
+       timeoutMs: payload.timeoutMs ?? this.options.confirmTimeoutMs
+     };
+     this.notify('confirm.request', params);
+-    const requestFn = this.transport?.request;
++    const allowPostSink = payload.toolRequest === true;
++    const httpSink = this.requestTransports
++      ? [...this.requestTransports].find((item) => typeof item.request === 'function' && (item.persistent || allowPostSink))
++      : null;
++    const requestTransport = httpSink ?? this.transport;
++    const requestFn = requestTransport?.request;
+     if (typeof requestFn !== 'function') return;
+-    Promise.resolve(requestFn.call(this.transport, 'confirm/request', params, params.timeoutMs))
++    Promise.resolve(requestFn.call(requestTransport, 'confirm/request', params, params.timeoutMs))
+       .then((answer) => {
+         const approved = answer?.approved === true || answer?.result?.approved === true;
+         try {
+diff --git a/m1/vendor/node-bridge/src/tools.mjs b/m1/vendor/node-bridge/src/tools.mjs
+index f0b0d5d..7bbaa6d 100644
+--- a/m1/vendor/node-bridge/src/tools.mjs
++++ b/m1/vendor/node-bridge/src/tools.mjs
+@@ -12,11 +12,13 @@
+ 
+ import { RpcError, ErrorCodes } from './errors.mjs';
+ import { ACTION_SPECS } from './actions.mjs';
++import { redactToolPayload } from './util.mjs';
+ 
+ function textResult(payload, isError = false) {
++  const safePayload = redactToolPayload(payload);
+   return {
+-    content: [{ type: 'text', text: JSON.stringify(payload) }],
+-    structuredContent: payload,
++    content: [{ type: 'text', text: JSON.stringify(safePayload) }],
++    structuredContent: safePayload,
+     ...(isError ? { isError: true } : {})
+   };
+ }
+@@ -232,7 +234,7 @@ export function buildTools(service) {
+           summary: args?.summary ?? null,
+           risk: args?.risk ?? 'high',
+           timeoutMs: args?.timeoutMs,
+-          push: (payload) => session.pushConfirmation(payload)
++          push: (payload) => session.pushConfirmation({ ...payload, toolRequest: true })
+         });
+         return textResult({
+           ok: decision.approved,
+diff --git a/m1/vendor/node-bridge/src/util.mjs b/m1/vendor/node-bridge/src/util.mjs
+index 9ece84e..1189aea 100644
+--- a/m1/vendor/node-bridge/src/util.mjs
++++ b/m1/vendor/node-bridge/src/util.mjs
+@@ -4,6 +4,155 @@
+ 
+ import { createHash, randomBytes } from 'node:crypto';
+ 
++const REDACTED_SECRET = '[REDACTED:secret]';
++const REDACTED_PATH = '[REDACTED:path]';
++const MAX_REDACT_DEPTH = 12;
++const MAX_EMBEDDED_JSON_LENGTH = 262144;
++const MAX_REDACT_KEYS = 200;
++const MAX_REDACT_ITEMS = 200;
++
++const SENSITIVE_KEY = /(?:^|_)(?:tokens?|secrets?|passwords?|passwds?|authorization|cookies?|api_?keys?|access_?keys?|private_?keys?|credentials?)(?:$|_)/;
++const SENSITIVE_ID_KEY = /(?:^|_)(?:confirm_?ids?|ticket_?ids?|evidence_?ids?|action_?digests?|fingerprints?)$/;
++
++function normalizedKey(key) {
++  return String(key)
++    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
++    .replace(/[^A-Za-z0-9]+/g, '_')
++    .toLowerCase();
++}
++
++const SECRET_PATTERNS = [
++  [/(authorization\s*[:=]\s*bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_SECRET}`],
++  [/((?:token|secret|password|passwd|api[_-]?key)\s*["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi, `$1${REDACTED_SECRET}`],
++  [/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])ghp_[A-Za-z0-9]{20,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}/g, REDACTED_SECRET],
++  [/eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, REDACTED_SECRET],
++  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])tkt_[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])cfm_[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, (match, scheme) => `${scheme}[REDACTED]@`],
++  [
++    /(?<![\w.-])\/(?:home|Users|root|etc|var|tmp|opt|srv|mnt|media|private|data|Library)(?:\/[^\s"'`,;:)]*)?/g,
++    REDACTED_PATH
++  ],
++  [/\b[A-Za-z]:\\[^\s"'`,;]+/g, REDACTED_PATH],
++  [/\\\\[^\s"'`,;]+/g, REDACTED_PATH],
++  [/(?<!\w)~\/[^\s"'`,;:)]*/g, REDACTED_PATH]
++];
++
++function limitRedactedText(out, originalLength, maxLength) {
++  if (!maxLength || out.length <= maxLength) return out;
++  return `${out.slice(0, maxLength)}…(${originalLength})`;
++}
++
++function redactPlainText(text, maxLength = null) {
++  let out = String(text ?? '');
++  const originalLength = out.length;
++  // 与旧 security.redactText 一致：超长原文先截断，避免对超大字符串跑全部正则。
++  if (maxLength && originalLength > maxLength * 2) out = out.slice(0, maxLength * 2);
++  for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement);
++  return limitRedactedText(out, originalLength, maxLength);
++}
++
++function parseJsonContainer(text) {
++  const trimmed = text.trim();
++  if (trimmed.length < 2 || trimmed.length > MAX_EMBEDDED_JSON_LENGTH) return null;
++  const first = trimmed[0];
++  const last = trimmed.at(-1);
++  if (!((first === '{' && last === '}') || (first === '[' && last === ']') || (first === '"' && last === '"'))) return null;
++  try {
++    const parsed = JSON.parse(trimmed);
++    // JSON 字符串字面量也要继续解：它可能是再次转义的对象/数组。
++    return parsed !== null && (typeof parsed === 'object' || typeof parsed === 'string') ? parsed : null;
++  } catch {
++    return null;
++  }
++}
++
++/**
++ * 递归脱敏：除对象键与字符串中的凭证外，还解析字符串里的 JSON（含多层转义）。
++ * 解析成功的 JSON 重新序列化，因此 content[0].text 与结构化字段不会绕过同一规则。
++ */
++export function redactDeep(value, depth = 0, seen = new WeakSet(), options = {}) {
++  const maxDepth = options.maxDepth ?? MAX_REDACT_DEPTH;
++  const maxItems = options.maxItems ?? MAX_REDACT_ITEMS;
++  const maxKeys = options.maxKeys ?? MAX_REDACT_KEYS;
++  const maxTextLength = options.maxTextLength ?? null;
++  if (depth > maxDepth) return '[REDACTED:depth]';
++  if (typeof value === 'string') {
++    const embedded = parseJsonContainer(value);
++    if (embedded !== null) return JSON.stringify(redactDeep(embedded, depth + 1, seen, options));
++    return redactPlainText(value, maxTextLength);
++  }
++  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
++  if (typeof value !== 'object') return redactPlainText(String(value), maxTextLength);
++  if (seen.has(value)) return '[REDACTED:circular]';
++  seen.add(value);
++  try {
++    if (Array.isArray(value)) {
++      return value.slice(0, maxItems).map((item) => redactDeep(item, depth + 1, seen, options));
++    }
++    const out = {};
++    for (const [key, item] of Object.entries(value).slice(0, maxKeys)) {
++      const normalized = normalizedKey(key);
++      out[key] = SENSITIVE_KEY.test(normalized) || SENSITIVE_ID_KEY.test(normalized)
++        ? REDACTED_SECRET
++        : redactDeep(item, depth + 1, seen, options);
++    }
++    return out;
++  } finally {
++    seen.delete(value);
++  }
++}
++
++function isActionRecord(value) {
++  return value !== null && typeof value === 'object' && !Array.isArray(value)
++    && typeof value.actionId === 'string' && typeof value.status === 'string';
++}
++
++/** 仅恢复动作记录上的 confirmId；任意嵌套元数据中的同名字段不恢复。 */
++function restoreActionConfirmIds(source, target, depth = 0, seen = new WeakSet()) {
++  if (depth > MAX_REDACT_DEPTH || !source || typeof source !== 'object' || !target || typeof target !== 'object') return;
++  if (seen.has(source)) return;
++  seen.add(source);
++  if (isActionRecord(source) && typeof source.confirmId === 'string') target.confirmId = source.confirmId;
++  try {
++    if (Array.isArray(source) && Array.isArray(target)) {
++      for (let i = 0; i < target.length; i += 1) restoreActionConfirmIds(source[i], target[i], depth + 1, seen);
++      return;
++    }
++    for (const key of Object.keys(target)) restoreActionConfirmIds(source[key], target[key], depth + 1, seen);
++  } finally {
++    seen.delete(source);
++  }
++}
++
++/**
++ * MCP 工具信封与审计/普通展示不同：少量字段是后续协议调用必须原样回传的绑定值。
++ * 仅在明确的结果形状与顶层恢复，不能按字段名全局放行。
++ * M1 的无 token HTTP 外层仍会把 confirmId 统一替换为 cfm_redacted；有 token 时保留原值。
++ */
++export function redactToolPayload(payload) {
++  const redacted = redactDeep(payload);
++  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !redacted || typeof redacted !== 'object') {
++    return redacted;
++  }
++  if (typeof payload.previewId === 'string' && typeof payload.ticketId === 'string') {
++    redacted.ticketId = payload.ticketId;
++  }
++  if (typeof payload.confirmed === 'boolean' && typeof payload.confirmId === 'string') {
++    redacted.confirmId = payload.confirmId;
++  }
++  const isContextResult = payload.context !== null && typeof payload.context === 'object';
++  if ((isContextResult || typeof payload.previewId === 'string') && typeof payload.fingerprint === 'string') {
++    redacted.fingerprint = payload.fingerprint;
++  }
++  restoreActionConfirmIds(payload, redacted);
++  return redacted;
++}
++
+ export const now = () => Date.now();
+ 
+ export function newId(prefix = 'id', bytes = 9) {
 diff --git a/m1/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs b/m1/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs
 new file mode 100644
-index 0000000..bf4ad12
+index 0000000..9b2b89c
 --- /dev/null
 +++ b/m1/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,319 @@
 +/**
 + * MCP 剩余类别复核回归：
 + * - stdio 控制消息不被长确认请求队头阻塞；批次保持数组响应；旧 RPC 方法共享会话
@@ -1074,7 +2138,8 @@ index 0000000..bf4ad12
 +import { createInterface } from 'node:readline';
 +import { fileURLToPath } from 'node:url';
 +import { dirname, join } from 'node:path';
-+import { startTestServer, waitFor } from './helpers/harness.mjs';
++import { startTestServer, collectSse, connectWs, waitFor } from './helpers/harness.mjs';
++import { redactDeep, redactToolPayload } from '../src/util.mjs';
 +
 +const here = dirname(fileURLToPath(import.meta.url));
 +const bridgeScript = join(here, '..', 'bin', 'mcp-stdio.mjs');
@@ -1106,8 +2171,8 @@ index 0000000..bf4ad12
 +  return sid;
 +}
 +
-+function stdioClient(t, base, extraArgs = []) {
-+  const child = spawn(process.execPath, [bridgeScript, '--url', base, '--no-stream', ...extraArgs], {
++function stdioClient(t, base, extraArgs = [], { stream = false } = {}) {
++  const child = spawn(process.execPath, [bridgeScript, '--url', base, ...(stream ? [] : ['--no-stream']), ...extraArgs], {
 +    stdio: ['pipe', 'pipe', 'pipe']
 +  });
 +  t.after(() => {
@@ -1228,6 +2293,13 @@ index 0000000..bf4ad12
 +  client.send([]);
 +  const empty = await client.waitForMessage((m) => !Array.isArray(m) && m.error?.code === -32600, 'empty batch');
 +  assert.equal(empty.id, null);
++
++  client.child.stdin.write('{not-json}\n');
++  const parseError = await client.waitForMessage((m) => m.error?.code === -32700, 'parse error');
++  assert.equal(parseError.id, null);
++  client.send(null);
++  const invalid = await client.waitForMessage((m) => m.error?.code === -32600 && m.id === null, 'invalid request');
++  assert.equal(invalid.error.code, -32600);
 +});
 +
 +test('MCP-R6b：stdin EOF 不等待挂起确认，桥进程有界退出', async (t) => {
@@ -1320,6 +2392,56 @@ index 0000000..bf4ad12
 +  assert.equal(response.error?.code, -32005, JSON.stringify(response));
 +  assert.ok(Date.now() - started < 1500);
 +});
++
++test('MCP-R9a：内嵌 JSON、多层转义与嵌套票据字段不能绕过脱敏', async () => {
++  const secret = 'sk-live_ABCDEFGH12345678';
++  const payload = {
++    previewId: 'pv_protocol',
++    ticketId: 'tkt_PROTOCOL_KEEP',
++    ticket: { ticketId: 'tkt_NESTED_HIDE', evidenceId: 'ev_secret', actionDigest: 'digest_hide' },
++    content: [{ type: 'text', text: JSON.stringify({ token: secret, nested: JSON.stringify({ secret, password: 'hunter2' }) }) }]
++  };
++  const safe = redactDeep(payload);
++  const dumped = JSON.stringify(safe);
++  for (const forbidden of [secret, 'tkt_NESTED_HIDE', 'ev_secret', 'digest_hide', 'hunter2']) {
++    assert.equal(dumped.includes(forbidden), false, `泄漏 ${forbidden}`);
++  }
++  const toolSafe = redactToolPayload(payload);
++  assert.equal(toolSafe.ticketId, 'tkt_PROTOCOL_KEEP');
++  assert.equal(JSON.stringify(toolSafe.ticket).includes('tkt_NESTED_HIDE'), false);
++  const camel = redactDeep({ accessToken: secret, dbPassword: 'camel-password', nested: { apiKey: secret } });
++  assert.equal(JSON.stringify(camel).includes(secret), false);
++  assert.equal(JSON.stringify(camel).includes('camel-password'), false);
++  const actionSafe = redactToolPayload({ actionId: 'act_protocol', status: 'waiting_confirmation', confirmId: 'cfm_PROTOCOL_KEEP', metadata: { confirmId: 'cfm_NESTED_HIDE' } });
++  assert.equal(actionSafe.confirmId, 'cfm_PROTOCOL_KEEP');
++  assert.equal(actionSafe.metadata.confirmId, '[REDACTED:secret]');
++  const previewSafe = redactToolPayload({ previewId: 'pv_protocol', fingerprint: 'fp_PROTOCOL_KEEP' });
++  assert.equal(previewSafe.fingerprint, 'fp_PROTOCOL_KEEP');
++});
++
++test('MCP-R9d：stdio 把确认通知转换为带 id 的标准 confirm/request，响应完成批准', async (t) => {
++  const server = await startTestServer({ confirmTimeoutMs: 4000, actionLatencyMs: 0 });
++  const client = stdioClient(t, server.base, [], { stream: true });
++  t.after(async () => {
++    if (client.child.exitCode === null) client.child.kill('SIGKILL');
++    await server.close();
++  });
++  client.send({ jsonrpc: '2.0', id: 'init', method: 'initialize', params: {} });
++  await client.waitForMessage((message) => message.id === 'init', 'initialize');
++  await new Promise((resolve) => setTimeout(resolve, 100));
++  client.send({
++    jsonrpc: '2.0', id: 'enqueue-stdio', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { type: 'file.delete', params: { path: '/tmp/confirm-stdio.txt' } } }
++  });
++  const request = await client.waitForMessage((message) => message.method === 'confirm/request' && message.id, 'standard confirm/request', 2000);
++  assert.equal(request.params.confirmId.startsWith('cfm_'), true);
++  client.send({ jsonrpc: '2.0', id: request.id, result: { approved: true } });
++  try {
++    await waitFor(() => server.service.queue.list().some((action) => action.status === 'succeeded'), { label: 'stdio approved action succeeded', timeoutMs: 1500 });
++  } catch (err) {
++    throw new Error(`${err.message}; messages=${JSON.stringify(client.messages.map((m) => ({ id: m.id, method: m.method, error: m.error ?? null })))}; actions=${JSON.stringify(server.service.queue.list().map((a) => a.status))}; pending=${server.service.confirm.list().length}`);
++  }
++});
 diff --git a/mind2code/packages/mcp-server/src/server.ts b/mind2code/packages/mcp-server/src/server.ts
 index 2bbc7fb..d369674 100644
 --- a/mind2code/packages/mcp-server/src/server.ts
@@ -1396,10 +2518,10 @@ index 7b8a072..585137c 100644
    it('缺少 userInitiated → USER_INITIATED_REQUIRED', async () => {
      const h = await harness(NOTEPAD);
 diff --git a/node/bin/mcp-stdio.mjs b/node/bin/mcp-stdio.mjs
-index 20dcb94..41f2771 100644
+index 20dcb94..be6563c 100644
 --- a/node/bin/mcp-stdio.mjs
 +++ b/node/bin/mcp-stdio.mjs
-@@ -35,11 +35,14 @@ reportEnvConflicts();
+@@ -35,12 +35,16 @@ reportEnvConflicts();
  const baseUrl = (args.url ?? envValue('URL') ?? 'http://127.0.0.1:4590').replace(/\/+$/, '');
  const token = args.token ?? envValue('TOKEN') ?? null;
  const streamEnabled = args.stream !== false;
@@ -1412,9 +2534,11 @@ index 20dcb94..41f2771 100644
  let sessionId = null;
 +let sessionPromise = null;
  let streamAbort = null;
++let streamReady = null;
  let serverRequestSeq = 0;
  const pendingConfirms = new Map();
-@@ -50,6 +53,32 @@ function headers() {
+ 
+@@ -50,6 +54,32 @@ function headers() {
    return out;
  }
  
@@ -1447,7 +2571,7 @@ index 20dcb94..41f2771 100644
  function withBoundSession(message) {
    if (!sessionId || !message || typeof message !== 'object' || Array.isArray(message)) return message;
    if (message.method === 'tools/call') {
-@@ -61,7 +90,7 @@ function withBoundSession(message) {
+@@ -61,7 +91,7 @@ function withBoundSession(message) {
        };
      }
    }
@@ -1456,7 +2580,7 @@ index 20dcb94..41f2771 100644
      return { ...message, params: { ...message.params, sessionId } };
    }
    return message;
-@@ -71,34 +100,64 @@ function bindMessage(message) {
+@@ -71,46 +101,84 @@ function bindMessage(message) {
    return Array.isArray(message) ? message.map((item) => withBoundSession(item)) : withBoundSession(message);
  }
  
@@ -1530,7 +2654,10 @@ index 20dcb94..41f2771 100644
 +      params: { locale: 'zh-CN' }
 +    });
 +    sessionId = response?.result?.sessionId ?? null;
-+    if (sessionId && streamEnabled) void startStream();
++    if (sessionId && streamEnabled) {
++      const starting = startStream();
++      await Promise.race([streamReady, starting]);
++    }
 +    return sessionId;
 +  })().finally(() => {
 +    sessionPromise = null;
@@ -1542,7 +2669,34 @@ index 20dcb94..41f2771 100644
  }
  
  async function startStream() {
-@@ -158,81 +217,165 @@ function forwardServerMessage(message) {
+   if (!sessionId || streamAbort) return;
+   const controller = new AbortController();
+   streamAbort = controller;
++  let markReady;
++  streamReady = new Promise((resolve) => { markReady = resolve; });
+   try {
+     const response = await fetch(`${baseUrl}/events?sessionId=${encodeURIComponent(sessionId)}`, {
+-      headers: { accept: 'text/event-stream' },
++      headers: { accept: 'text/event-stream', ...headers() },
+       signal: controller.signal
+     });
+     if (!response.ok || !response.body) return;
++    // 响应头到达即表示订阅路由已建立；不要等待长 SSE 响应体结束。
++    markReady();
++    markReady = null;
+     const decoder = new TextDecoder();
+     let buffer = '';
+     for await (const chunk of response.body) {
+@@ -138,6 +206,8 @@ async function startStream() {
+   } catch (err) {
+     if (err?.name !== 'AbortError') log('事件流中断:', err?.message ?? String(err));
+   } finally {
++    markReady?.();
++    streamReady = null;
+     streamAbort = null;
+   }
+ }
+@@ -158,81 +228,168 @@ function forwardServerMessage(message) {
    if (message.jsonrpc === '2.0' && typeof message.method === 'string') emit(message);
  }
  
@@ -1577,7 +2731,7 @@ index 20dcb94..41f2771 100644
 +    jsonrpc: '2.0',
 +    id: `confirm-${Date.now()}`,
 +    method: 'confirm.respond',
-+    params: { confirmId, approved, reason: approved ? 'stdio_approved' : 'stdio_denied' }
++    params: { confirmId, ...(sessionId ? { sessionId } : {}), approved, reason: approved ? 'stdio_approved' : 'stdio_denied' }
 +  });
 +}
 +
@@ -1605,7 +2759,10 @@ index 20dcb94..41f2771 100644
 +    const response = await callRpc(item);
 +    if (item.method === 'session.create' && response?.result?.sessionId) {
 +      sessionId = response.result.sessionId;
-+      if (streamEnabled) void startStream();
++      if (streamEnabled) {
++        const starting = startStream();
++        await Promise.race([streamReady, starting]);
++      }
 +    }
 +    if (response) return response;
 +    return { jsonrpc: '2.0', id: item.id, result: {} };
@@ -1763,7 +2920,7 @@ index 20dcb94..41f2771 100644
  
  log(`已连接 ${baseUrl}${streamEnabled ? '（事件流已开启）' : ''}`);
 diff --git a/node/docs/protocol.md b/node/docs/protocol.md
-index a83ea74..61d5d2e 100644
+index a83ea74..92fc642 100644
 --- a/node/docs/protocol.md
 +++ b/node/docs/protocol.md
 @@ -17,6 +17,8 @@
@@ -1775,6 +2932,15 @@ index a83ea74..61d5d2e 100644
  | WebSocket | `ws://host:port/ws` | JSON-RPC 文本帧、PCM16 二进制帧 | JSON-RPC 文本帧（含服务端请求） | 浏览器、手机、实时语音 |
  | stdio | `bin/mcp-stdio.mjs` | 宿主 stdin 的 JSON-RPC 行 | stdout JSON 行（只允许报文） | Claude Desktop / Cursor |
  
+@@ -53,7 +55,7 @@
+ 
+ ### 2.4 服务端→客户端请求
+ 
+-仅 WS 与 stdio（桥内转换）支持。目前只有一种：`confirm/request`。
++WS、stdio（桥内转换）与 MCP HTTP SSE 支持。目前只有一种：`confirm/request`。HTTP 标准请求优先经独立 GET `/mcp`（旧版为 GET `/sse`）发送；`confirm_request` 工具调用期间也可经当前 POST SSE 发送。客户端对服务端请求返回标准 JSON-RPC response，POST `/mcp` 或 `/messages` 会按请求 ID 与所属会话结算；跨会话应答返回 HTTP 403 / `-32009`，且不消耗原确认。`action_enqueue` 即返后的异步确认不绑定短生命周期 POST 流，没有 GET 流时仍可通过 `confirm.respond` 应答。
+ 
+ ```json
+ {"jsonrpc":"2.0","id":"srv-1","method":"confirm/request",
 @@ -119,7 +121,9 @@ M1 服务（首选 `wordspirit serve`，旧 `skydive serve` 等价）在升级
  
  ### 3.3 MCP 会话
@@ -1795,7 +2961,16 @@ index a83ea74..61d5d2e 100644
  | -32006 | QUEUE_FULL | 队列活跃数达到 `maxQueueSize`（默认 64） |
  | -32007 | UNSUPPORTED_ACTION | 未知动作类型（返回支持列表） |
  | -32009 | CROSS_SESSION_DENIED | 跨会话使用确认、预览或票据；HTTP 入口同时返回 403 |
-@@ -457,6 +463,7 @@ curl -s 'http://127.0.0.1:4590/audit/verify?sessionId=ses_x'
+@@ -367,6 +373,8 @@ HTTP 层错误（非 JSON-RPC）：`401` 鉴权失败、`403` 跨会话归属拒
+ 
+ 默认拒绝是硬约束：没有拿到 `approved === true` 就不执行，任何含混回答都按拒绝处理。`confirm.respond` 对已结算的 `confirmId` 返回 `-32602`，便于客户端清理 UI。
+ 
++工具结果的 `content[0].text` 与 `structuredContent` 使用同一递归脱敏结果：字符串中的 JSON、多层转义 JSON、嵌套对象/数组以及 camelCase 敏感键都会被处理。`action_confirm` 签发结果顶层的 `ticketId`、屏幕上下文/预览顶层的 `fingerprint`、动作或确认结果顶层的 `confirmId` 是后续协议调用所需字段，按明确结果形状保留；任意嵌套元数据中的同名字段仍遮蔽。M1 外层在未启用 token 时继续把 HTTP/SSE 可见的 `confirmId` 统一替换为 `cfm_redacted`，因此无 token 的 stdio 客户端即使收到 `confirm/request`，也不能用该占位值完成 response 批准；需要启用 token，或由绑定会话的既有 `/confirm`、WS/HUD 通道完成确认。
++
+ ## 9. 叫停语义
+ 
+ `session.abort`（或 `POST /tools/call session_abort`）一次性处理：
+@@ -457,6 +465,7 @@ curl -s 'http://127.0.0.1:4590/audit/verify?sessionId=ses_x'
  | --- | --- |
  | `initialize` | 协商 `protocolVersion`（支持 `2025-06-18` / `2025-03-26` / `2024-11-05`，未知值回落到最新），返回 serverInfo、capabilities、instructions |
  | `notifications/initialized` | 无响应（HTTP 202） |
@@ -1866,8 +3041,47 @@ index d01660d..8f91007 100644
          this.#kill(err);
          reject(err);
        }, timeoutMs);
+diff --git a/node/src/security.mjs b/node/src/security.mjs
+index ad6aaad..ea89294 100644
+--- a/node/src/security.mjs
++++ b/node/src/security.mjs
+@@ -4,6 +4,8 @@
+  * 脱敏只用于“对外输出 / 落盘审计”，不改变业务内部使用的原始值。
+  */
+ 
++import { redactDeep } from './util.mjs';
++
+ const MAX_TEXT = 4096;
+ const MAX_ITEMS = 50;
+ const SECRET = '[REDACTED:secret]';
+@@ -39,18 +41,13 @@ export function redactText(value, { maxLength = MAX_TEXT } = {}) {
+ }
+ 
+ export function redactValue(value, depth = 0) {
+-  if (depth > 8) return '[REDACTED:depth]';
+-  if (typeof value === 'string') return redactText(value);
+-  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+-  if (Array.isArray(value)) return value.slice(0, MAX_ITEMS).map((item) => redactValue(item, depth + 1));
+-  if (typeof value === 'object') {
+-    const out = {};
+-    for (const [key, item] of Object.entries(value).slice(0, MAX_ITEMS)) {
+-      out[key] = redactValue(item, depth + 1);
+-    }
+-    return out;
+-  }
+-  return redactText(String(value));
++  // 保留旧审计/队列口径：深度 8、每层 50 项、普通文本 4096 字符；同时解析内嵌 JSON。
++  return redactDeep(value, depth, new WeakSet(), {
++    maxDepth: 8,
++    maxItems: MAX_ITEMS,
++    maxKeys: MAX_ITEMS,
++    maxTextLength: MAX_TEXT
++  });
+ }
+ 
+ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 diff --git a/node/src/server.mjs b/node/src/server.mjs
-index 7e594ed..ea2b85e 100644
+index 7e594ed..a8edb28 100644
 --- a/node/src/server.mjs
 +++ b/node/src/server.mjs
 @@ -18,7 +18,7 @@ import { BridgeService } from './service.mjs';
@@ -1879,7 +3093,15 @@ index 7e594ed..ea2b85e 100644
  import { envValue, reportEnvConflicts } from './compat.mjs';
  import {
    hostAllowed,
-@@ -68,7 +68,8 @@ function sseHead(res, extraHeaders = {}) {
+@@ -56,6 +56,7 @@ function responseStatus(response) {
+ }
+ 
+ function sseHead(res, extraHeaders = {}) {
++  res._mcpSse = true;
+   res.writeHead(200, {
+     'Content-Type': 'text/event-stream; charset=utf-8',
+     'Cache-Control': 'no-cache, no-transform',
+@@ -68,7 +69,8 @@ function sseHead(res, extraHeaders = {}) {
  
  function writeSse(res, event, data) {
    if (res.writableEnded) return;
@@ -1889,16 +3111,135 @@ index 7e594ed..ea2b85e 100644
  }
  
  function corsHeaders(req, allowedOrigins) {
-@@ -206,6 +207,8 @@ export function createBridgeServer(options = {}) {
+@@ -115,6 +117,66 @@ function isMobileCandidate(text) {
+   }
+ }
+ 
++function makeHttpServerRequestTransport({ kind, sessionId, send, pendingBySession, requestSeq }) {
++  const pending = new Map();
++  let seq = 0;
++  return {
++    id: newId('tx'),
++    kind,
++    sessionId,
++    closed: false,
++    send,
++    request(method, params, timeoutMs = 15000) {
++      const id = `mcp-srv-${++requestSeq.value}-${++seq}`;
++      return new Promise((resolve, reject) => {
++        const timer = setTimeout(() => {
++          pending.delete(id);
++          pendingBySession.delete(id);
++          reject(new Error(`server request timeout: ${method}`));
++        }, timeoutMs);
++        timer.unref?.();
++        const record = { resolve, reject, timer, sessionId };
++        pending.set(id, record);
++        pendingBySession.set(id, record);
++        try {
++          send({ jsonrpc: '2.0', id, method, params });
++        } catch (err) {
++          clearTimeout(timer);
++          pending.delete(id);
++          pendingBySession.delete(id);
++          reject(err);
++        }
++      });
++    },
++    onResponse(id, message) {
++      const record = pending.get(id);
++      if (!record) return false;
++      clearTimeout(record.timer);
++      pending.delete(id);
++      pendingBySession.delete(id);
++      if (message.error) record.reject(new RpcError(message.error.code ?? -32603, message.error.message ?? 'client error'));
++      else record.resolve(message.result ?? {});
++      return true;
++    },
++    get pendingCount() {
++      return pending.size;
++    },
++    close({ rejectPending = true } = {}) {
++      this.closed = true;
++      if (!rejectPending) {
++        pending.clear();
++        return;
++      }
++      for (const [id, record] of pending) {
++        clearTimeout(record.timer);
++        pendingBySession.delete(id);
++        record.reject(new Error('transport closed'));
++      }
++      pending.clear();
++    }
++  };
++}
++
+ function makeWsTransport(conn, service) {  const pending = new Map();
+   let serverSeq = 0;
+   const transport = {
+@@ -206,6 +268,60 @@ export function createBridgeServer(options = {}) {
      allowedHosts.push(String(options.host).toLowerCase());
    }
    const connections = new Set();
 +  // 2024-11-05 HTTP+SSE：sessionId -> 长连接 transport；POST /messages 只负责接收。
 +  const legacySseTransports = new Map();
++  // Streamable HTTP 的服务端请求（如 confirm/request）：按会话关联 pending 与当前事件 sink。
++  const mcpServerRequests = new Map();
++  const mcpServerRequestSeq = { value: 0 };
++  const sseResponses = new Set();
++
++  function bindRequestSink(session, transport, { persistent = false } = {}) {
++    if (transport.response) {
++      sseResponses.add(transport.response);
++      transport.response.once('close', () => sseResponses.delete(transport.response));
++    }
++    if (!session.requestTransports) session.requestTransports = new Set();
++    transport.persistent = persistent;
++    session.requestTransports.add(transport);
++    const all = [...session.requestTransports];
++    // 优先独立 GET/旧 SSE 长连接；普通 POST SSE 只在自身请求处理期间承载确认。
++    session.requestTransport = all.find((item) => item.persistent) ?? null;
++  }
++
++  function unbindRequestSink(session, transport) {
++    session.requestTransports?.delete(transport);
++    const remaining = session.requestTransports ? [...session.requestTransports] : [];
++    session.requestTransport = remaining.find((item) => item.persistent) ?? remaining.at(-1) ?? null;
++    // 连接断开只意味着不能继续推送；客户端仍可能通过独立 POST 应答同一 request id。
++    // pending 保留到响应或自身超时，不能因 SSE close 立刻删除。
++    transport.close({ rejectPending: false });
++  }
++
++  function isServerResponse(item) {
++    return item !== null && typeof item === 'object' && !Array.isArray(item)
++      && item.method === undefined
++      && (Object.prototype.hasOwnProperty.call(item, 'result') || Object.prototype.hasOwnProperty.call(item, 'error'));
++  }
++
++  function hasCrossSessionServerResponse(payload, sessionId) {
++    const items = Array.isArray(payload) ? payload : [payload];
++    return items.some((item) => {
++      if (!isServerResponse(item)) return false;
++      const record = mcpServerRequests.get(item.id);
++      return Boolean(record) && record.sessionId !== sessionId;
++    });
++  }
++
++  function settleServerResponse(message, sessionId) {
++    const record = mcpServerRequests.get(message?.id);
++    // HTTP 应答必须来自接收该服务端请求的同一会话；request id 不是跨会话能力凭证。
++    if (!record || record.sessionId !== sessionId) return false;
++    clearTimeout(record.timer);
++    mcpServerRequests.delete(message.id);
++    if (message.error) record.reject(new RpcError(message.error.code ?? ErrorCodes.INTERNAL_ERROR, message.error.message ?? 'client error'));
++    else record.resolve(message.result ?? {});
++    return true;
++  }
    const heartbeat = setInterval(() => {
      for (const conn of connections) {
        try {
-@@ -351,6 +354,16 @@ export function createBridgeServer(options = {}) {
+@@ -351,6 +467,16 @@ export function createBridgeServer(options = {}) {
        return;
      }
  
@@ -1915,7 +3256,31 @@ index 7e594ed..ea2b85e 100644
      if (req.method === 'GET' && path === '/events') {
        handleEvents(res, url);
        return;
-@@ -397,6 +410,25 @@ export function createBridgeServer(options = {}) {
+@@ -369,6 +495,15 @@ export function createBridgeServer(options = {}) {
+       const session = service.sessions.get(sid);
+       sseHead(res, { 'Mcp-Session-Id': sid });
+       writeSse(res, 'endpoint', { sessionId: sid, session: session.snapshot() });
++      const requestTransport = makeHttpServerRequestTransport({
++        kind: 'mcp-get-sse',
++        sessionId: sid,
++        response: res,
++        send: (msg) => writeSse(res, 'message', msg),
++        pendingBySession: mcpServerRequests,
++        requestSeq: mcpServerRequestSeq
++      });
++      bindRequestSink(session, requestTransport, { persistent: true });
+       const unsubscribe = session.subscribe((msg) => writeSse(res, 'message', msg));
+       const ping = setInterval(() => {
+         if (!res.writableEnded) res.write(': ping\n\n');
+@@ -377,6 +512,7 @@ export function createBridgeServer(options = {}) {
+       res.on('close', () => {
+         clearInterval(ping);
+         unsubscribe();
++        unbindRequestSink(session, requestTransport);
+       });
+       return;
+     }
+@@ -397,7 +533,50 @@ export function createBridgeServer(options = {}) {
        return;
      }
  
@@ -1939,9 +3304,34 @@ index 7e594ed..ea2b85e 100644
 +    }
 +
      const headerSid = req.headers['mcp-session-id'];
++    const responseSessionId = typeof headerSid === 'string' ? headerSid : null;
++    if (hasCrossSessionServerResponse(payload, responseSessionId)) {
++      sendJson(res, 403, {
++        jsonrpc: '2.0', id: payload?.id ?? null,
++        error: { code: ErrorCodes.CROSS_SESSION_DENIED, message: '服务端请求应答不属于当前 MCP 会话' }
++      });
++      return;
++    }
++
++    // 客户端对 confirm/request 等服务端请求的应答：id 在进入普通 RPC 分发前结算。
++    const responses = Array.isArray(payload) ? payload : [payload];
++    let handledResponses = 0;
++    for (const item of responses) {
++      if (isServerResponse(item) && settleServerResponse(item, responseSessionId)) handledResponses += 1;
++    }
++    if (handledResponses > 0) {
++      if (!Array.isArray(payload) || handledResponses === payload.length) {
++        res.writeHead(202);
++        res.end();
++        return;
++      }
++      payload = payload.filter((item) => !isServerResponse(item));
++    }
++
      if (typeof headerSid === 'string' && headerSid && !service.sessions.has(headerSid)) {
        sendJson(res, 404, {
-@@ -411,15 +443,16 @@ export function createBridgeServer(options = {}) {
+         jsonrpc: '2.0',
+@@ -411,15 +590,16 @@ export function createBridgeServer(options = {}) {
  
      const transport = makeHttpTransport();
      transport.kind = 'mcp';
@@ -1963,7 +3353,7 @@ index 7e594ed..ea2b85e 100644
        }
        const response = await service.handleMessage(JSON.stringify(payload), transport);
        const sessionId = transport.closedSessionId ?? transport.sessionId ?? null;
-@@ -434,26 +467,86 @@ export function createBridgeServer(options = {}) {
+@@ -434,24 +614,124 @@ export function createBridgeServer(options = {}) {
      }
  
      // 流式：先建会话，保证事件与最终响应都写进同一条 SSE 流。
@@ -1972,6 +3362,15 @@ index 7e594ed..ea2b85e 100644
 +      ? service.sessions.get(transport.sessionId)
 +      : service.bindSession(transport, { attach: false });
      sseHead(res, { 'Mcp-Session-Id': session.id });
++    const requestTransport = makeHttpServerRequestTransport({
++      kind: 'mcp-post-sse',
++      sessionId: session.id,
++      response: res,
++      send: (msg) => writeSse(res, 'message', msg),
++      pendingBySession: mcpServerRequests,
++      requestSeq: mcpServerRequestSeq
++    });
++    bindRequestSink(session, requestTransport);
      const unsubscribe = session.subscribe((msg) => writeSse(res, 'message', msg));
 -    const send = (msg) => writeSse(res, 'message', msg);
 -    transport.send = send;
@@ -1989,10 +3388,11 @@ index 7e594ed..ea2b85e 100644
 +      writeSse(res, 'message', { jsonrpc: '2.0', id: payload?.id ?? null, error: { code: -32603, message: err?.message ?? 'internal error' } });
      } finally {
        unsubscribe();
-       res.end();
-     }
-   }
- 
++      unbindRequestSink(session, requestTransport);
++      res.end();
++    }
++  }
++
 +  async function handleLegacySse(req, res, url) {
 +    const transport = makeHttpTransport();
 +    transport.kind = 'mcp-legacy-sse';
@@ -2003,6 +3403,15 @@ index 7e594ed..ea2b85e 100644
 +    // 旧客户端把该相对 URI 作为后续 POST 地址；sessionId 仅用于关联本条 SSE。
 +    // 2024-11-05 的 endpoint data 是 URI 文本；官方 SDK 直接传给 new URL(data, sseUrl)。
 +    writeSse(res, 'endpoint', `/messages?sessionId=${encodeURIComponent(session.id)}`);
++    const requestTransport = makeHttpServerRequestTransport({
++      kind: 'mcp-legacy-sse-request',
++      sessionId: session.id,
++      response: res,
++      send: (msg) => writeSse(res, 'message', msg),
++      pendingBySession: mcpServerRequests,
++      requestSeq: mcpServerRequestSeq
++    });
++    bindRequestSink(session, requestTransport, { persistent: true });
 +    const unsubscribe = session.subscribe((msg) => writeSse(res, 'message', msg));
 +    const ping = setInterval(() => {
 +      if (!res.writableEnded) res.write(': ping\n\n');
@@ -2012,6 +3421,7 @@ index 7e594ed..ea2b85e 100644
 +      clearInterval(ping);
 +      unsubscribe();
 +      if (legacySseTransports.get(session.id) === transport) legacySseTransports.delete(session.id);
++      unbindRequestSink(session, requestTransport);
 +      if (session.transport === transport) session.detachTransport(transport);
 +    });
 +  }
@@ -2037,6 +3447,26 @@ index 7e594ed..ea2b85e 100644
 +      sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: ErrorCodes.INVALID_REQUEST, message: '空请求体' } });
 +      return;
 +    }
++    if (hasCrossSessionServerResponse(payload, sessionId)) {
++      sendJson(res, 403, {
++        jsonrpc: '2.0', id: payload?.id ?? null,
++        error: { code: ErrorCodes.CROSS_SESSION_DENIED, message: '服务端请求应答不属于当前 MCP 会话' }
++      });
++      return;
++    }
++    const responses = Array.isArray(payload) ? payload : [payload];
++    let handledResponses = 0;
++    for (const item of responses) {
++      if (isServerResponse(item) && settleServerResponse(item, sessionId)) handledResponses += 1;
++    }
++    if (handledResponses > 0 && (!Array.isArray(payload) || handledResponses === payload.length)) {
++      res.writeHead(202);
+       res.end();
++      return;
++    }
++    if (handledResponses > 0) {
++      payload = payload.filter((item) => !isServerResponse(item));
+     }
 +    // POST 只表示已接收，不能等确认/长工具结束；所有响应与通知走该会话的 SSE。
 +    void service.handleMessage(JSON.stringify(payload), transport)
 +      .then((response) => {
@@ -2051,11 +3481,34 @@ index 7e594ed..ea2b85e 100644
 +      });
 +    res.writeHead(202);
 +    res.end();
-+  }
-+
+   }
+ 
    function handleEvents(res, url) {
-     const sessionId = url.searchParams.get('sessionId');
-     const from = Number(url.searchParams.get('from') ?? 0);
+@@ -479,6 +759,8 @@ export function createBridgeServer(options = {}) {
+       return;
+     }
+     sseHead(res);
++    sseResponses.add(res);
++    res.once('close', () => sseResponses.delete(res));
+     writeSse(res, 'hello', { mode: 'session', sessionId: session.id, state: session.state, head: { seq: session.notifySeq } });
+     for (const msg of session.eventsSince(from)) writeSse(res, 'message', msg);
+     const unsubscribe = session.subscribe((msg) => writeSse(res, 'message', msg));
+@@ -640,6 +922,15 @@ export function createBridgeServer(options = {}) {
+     async close() {
+       clearInterval(heartbeat);
+       detach();
++      for (const [id, record] of mcpServerRequests) {
++        clearTimeout(record.timer);
++        record.reject(new Error('server closing'));
++        mcpServerRequests.delete(id);
++      }
++      for (const res of sseResponses) {
++        try { res.end(); } catch { /* 已关闭 */ }
++      }
++      sseResponses.clear();
+       for (const conn of connections) conn.destroy();
+       connections.clear();
+       await new Promise((resolve) => server.close(() => resolve()));
 diff --git a/node/src/service.mjs b/node/src/service.mjs
 index b148192..394b1e2 100644
 --- a/node/src/service.mjs
@@ -2104,12 +3557,222 @@ index b148192..394b1e2 100644
                'GET /events',
                'GET /audit',
                'GET /audit/verify',
+diff --git a/node/src/session.mjs b/node/src/session.mjs
+index e0ca746..66fba2f 100644
+--- a/node/src/session.mjs
++++ b/node/src/session.mjs
+@@ -546,9 +546,14 @@ export class VoiceSession {
+       timeoutMs: payload.timeoutMs ?? this.options.confirmTimeoutMs
+     };
+     this.notify('confirm.request', params);
+-    const requestFn = this.transport?.request;
++    const allowPostSink = payload.toolRequest === true;
++    const httpSink = this.requestTransports
++      ? [...this.requestTransports].find((item) => typeof item.request === 'function' && (item.persistent || allowPostSink))
++      : null;
++    const requestTransport = httpSink ?? this.transport;
++    const requestFn = requestTransport?.request;
+     if (typeof requestFn !== 'function') return;
+-    Promise.resolve(requestFn.call(this.transport, 'confirm/request', params, params.timeoutMs))
++    Promise.resolve(requestFn.call(requestTransport, 'confirm/request', params, params.timeoutMs))
+       .then((answer) => {
+         const approved = answer?.approved === true || answer?.result?.approved === true;
+         try {
+diff --git a/node/src/tools.mjs b/node/src/tools.mjs
+index c1f0f32..268da44 100644
+--- a/node/src/tools.mjs
++++ b/node/src/tools.mjs
+@@ -12,11 +12,13 @@
+ 
+ import { RpcError, ErrorCodes } from './errors.mjs';
+ import { ACTION_SPECS } from './actions.mjs';
++import { redactToolPayload } from './util.mjs';
+ 
+ function textResult(payload, isError = false) {
++  const safePayload = redactToolPayload(payload);
+   return {
+-    content: [{ type: 'text', text: JSON.stringify(payload) }],
+-    structuredContent: payload,
++    content: [{ type: 'text', text: JSON.stringify(safePayload) }],
++    structuredContent: safePayload,
+     ...(isError ? { isError: true } : {})
+   };
+ }
+@@ -234,7 +236,7 @@ export function buildTools(service) {
+           summary: args?.summary ?? null,
+           risk: args?.risk ?? 'high',
+           timeoutMs: args?.timeoutMs,
+-          push: (payload) => session.pushConfirmation(payload)
++          push: (payload) => session.pushConfirmation({ ...payload, toolRequest: true })
+         });
+         return textResult({
+           ok: decision.approved,
+diff --git a/node/src/util.mjs b/node/src/util.mjs
+index 9ece84e..1189aea 100644
+--- a/node/src/util.mjs
++++ b/node/src/util.mjs
+@@ -4,6 +4,155 @@
+ 
+ import { createHash, randomBytes } from 'node:crypto';
+ 
++const REDACTED_SECRET = '[REDACTED:secret]';
++const REDACTED_PATH = '[REDACTED:path]';
++const MAX_REDACT_DEPTH = 12;
++const MAX_EMBEDDED_JSON_LENGTH = 262144;
++const MAX_REDACT_KEYS = 200;
++const MAX_REDACT_ITEMS = 200;
++
++const SENSITIVE_KEY = /(?:^|_)(?:tokens?|secrets?|passwords?|passwds?|authorization|cookies?|api_?keys?|access_?keys?|private_?keys?|credentials?)(?:$|_)/;
++const SENSITIVE_ID_KEY = /(?:^|_)(?:confirm_?ids?|ticket_?ids?|evidence_?ids?|action_?digests?|fingerprints?)$/;
++
++function normalizedKey(key) {
++  return String(key)
++    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
++    .replace(/[^A-Za-z0-9]+/g, '_')
++    .toLowerCase();
++}
++
++const SECRET_PATTERNS = [
++  [/(authorization\s*[:=]\s*bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_SECRET}`],
++  [/((?:token|secret|password|passwd|api[_-]?key)\s*["']?\s*[:=]\s*["']?)[^"'\s,}]+/gi, `$1${REDACTED_SECRET}`],
++  [/(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])ghp_[A-Za-z0-9]{20,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}/g, REDACTED_SECRET],
++  [/eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, REDACTED_SECRET],
++  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])tkt_[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(?<![A-Za-z0-9])cfm_[A-Za-z0-9_-]{8,}/g, REDACTED_SECRET],
++  [/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, (match, scheme) => `${scheme}[REDACTED]@`],
++  [
++    /(?<![\w.-])\/(?:home|Users|root|etc|var|tmp|opt|srv|mnt|media|private|data|Library)(?:\/[^\s"'`,;:)]*)?/g,
++    REDACTED_PATH
++  ],
++  [/\b[A-Za-z]:\\[^\s"'`,;]+/g, REDACTED_PATH],
++  [/\\\\[^\s"'`,;]+/g, REDACTED_PATH],
++  [/(?<!\w)~\/[^\s"'`,;:)]*/g, REDACTED_PATH]
++];
++
++function limitRedactedText(out, originalLength, maxLength) {
++  if (!maxLength || out.length <= maxLength) return out;
++  return `${out.slice(0, maxLength)}…(${originalLength})`;
++}
++
++function redactPlainText(text, maxLength = null) {
++  let out = String(text ?? '');
++  const originalLength = out.length;
++  // 与旧 security.redactText 一致：超长原文先截断，避免对超大字符串跑全部正则。
++  if (maxLength && originalLength > maxLength * 2) out = out.slice(0, maxLength * 2);
++  for (const [pattern, replacement] of SECRET_PATTERNS) out = out.replace(pattern, replacement);
++  return limitRedactedText(out, originalLength, maxLength);
++}
++
++function parseJsonContainer(text) {
++  const trimmed = text.trim();
++  if (trimmed.length < 2 || trimmed.length > MAX_EMBEDDED_JSON_LENGTH) return null;
++  const first = trimmed[0];
++  const last = trimmed.at(-1);
++  if (!((first === '{' && last === '}') || (first === '[' && last === ']') || (first === '"' && last === '"'))) return null;
++  try {
++    const parsed = JSON.parse(trimmed);
++    // JSON 字符串字面量也要继续解：它可能是再次转义的对象/数组。
++    return parsed !== null && (typeof parsed === 'object' || typeof parsed === 'string') ? parsed : null;
++  } catch {
++    return null;
++  }
++}
++
++/**
++ * 递归脱敏：除对象键与字符串中的凭证外，还解析字符串里的 JSON（含多层转义）。
++ * 解析成功的 JSON 重新序列化，因此 content[0].text 与结构化字段不会绕过同一规则。
++ */
++export function redactDeep(value, depth = 0, seen = new WeakSet(), options = {}) {
++  const maxDepth = options.maxDepth ?? MAX_REDACT_DEPTH;
++  const maxItems = options.maxItems ?? MAX_REDACT_ITEMS;
++  const maxKeys = options.maxKeys ?? MAX_REDACT_KEYS;
++  const maxTextLength = options.maxTextLength ?? null;
++  if (depth > maxDepth) return '[REDACTED:depth]';
++  if (typeof value === 'string') {
++    const embedded = parseJsonContainer(value);
++    if (embedded !== null) return JSON.stringify(redactDeep(embedded, depth + 1, seen, options));
++    return redactPlainText(value, maxTextLength);
++  }
++  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
++  if (typeof value !== 'object') return redactPlainText(String(value), maxTextLength);
++  if (seen.has(value)) return '[REDACTED:circular]';
++  seen.add(value);
++  try {
++    if (Array.isArray(value)) {
++      return value.slice(0, maxItems).map((item) => redactDeep(item, depth + 1, seen, options));
++    }
++    const out = {};
++    for (const [key, item] of Object.entries(value).slice(0, maxKeys)) {
++      const normalized = normalizedKey(key);
++      out[key] = SENSITIVE_KEY.test(normalized) || SENSITIVE_ID_KEY.test(normalized)
++        ? REDACTED_SECRET
++        : redactDeep(item, depth + 1, seen, options);
++    }
++    return out;
++  } finally {
++    seen.delete(value);
++  }
++}
++
++function isActionRecord(value) {
++  return value !== null && typeof value === 'object' && !Array.isArray(value)
++    && typeof value.actionId === 'string' && typeof value.status === 'string';
++}
++
++/** 仅恢复动作记录上的 confirmId；任意嵌套元数据中的同名字段不恢复。 */
++function restoreActionConfirmIds(source, target, depth = 0, seen = new WeakSet()) {
++  if (depth > MAX_REDACT_DEPTH || !source || typeof source !== 'object' || !target || typeof target !== 'object') return;
++  if (seen.has(source)) return;
++  seen.add(source);
++  if (isActionRecord(source) && typeof source.confirmId === 'string') target.confirmId = source.confirmId;
++  try {
++    if (Array.isArray(source) && Array.isArray(target)) {
++      for (let i = 0; i < target.length; i += 1) restoreActionConfirmIds(source[i], target[i], depth + 1, seen);
++      return;
++    }
++    for (const key of Object.keys(target)) restoreActionConfirmIds(source[key], target[key], depth + 1, seen);
++  } finally {
++    seen.delete(source);
++  }
++}
++
++/**
++ * MCP 工具信封与审计/普通展示不同：少量字段是后续协议调用必须原样回传的绑定值。
++ * 仅在明确的结果形状与顶层恢复，不能按字段名全局放行。
++ * M1 的无 token HTTP 外层仍会把 confirmId 统一替换为 cfm_redacted；有 token 时保留原值。
++ */
++export function redactToolPayload(payload) {
++  const redacted = redactDeep(payload);
++  if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !redacted || typeof redacted !== 'object') {
++    return redacted;
++  }
++  if (typeof payload.previewId === 'string' && typeof payload.ticketId === 'string') {
++    redacted.ticketId = payload.ticketId;
++  }
++  if (typeof payload.confirmed === 'boolean' && typeof payload.confirmId === 'string') {
++    redacted.confirmId = payload.confirmId;
++  }
++  const isContextResult = payload.context !== null && typeof payload.context === 'object';
++  if ((isContextResult || typeof payload.previewId === 'string') && typeof payload.fingerprint === 'string') {
++    redacted.fingerprint = payload.fingerprint;
++  }
++  restoreActionConfirmIds(payload, redacted);
++  return redacted;
++}
++
+ export const now = () => Date.now();
+ 
+ export function newId(prefix = 'id', bytes = 9) {
 diff --git a/node/tests/mcp-remaining-recheck.test.mjs b/node/tests/mcp-remaining-recheck.test.mjs
 new file mode 100644
-index 0000000..dc1349c
+index 0000000..5979c49
 --- /dev/null
 +++ b/node/tests/mcp-remaining-recheck.test.mjs
-@@ -0,0 +1,420 @@
+@@ -0,0 +1,704 @@
 +/**
 + * MCP 剩余类别复核回归：
 + * - stdio 控制消息不被长确认请求队头阻塞；批次保持数组响应；旧 RPC 方法共享会话
@@ -2127,6 +3790,7 @@ index 0000000..dc1349c
 +import { dirname, join } from 'node:path';
 +import { startTestServer, collectSse, connectWs, waitFor } from './helpers/harness.mjs';
 +import { PlatformBridge } from '../src/platform.mjs';
++import { redactDeep, redactToolPayload } from '../src/util.mjs';
 +
 +const here = dirname(fileURLToPath(import.meta.url));
 +const bridgeScript = join(here, '..', 'bin', 'mcp-stdio.mjs');
@@ -2158,8 +3822,8 @@ index 0000000..dc1349c
 +  return sid;
 +}
 +
-+function stdioClient(t, base, extraArgs = []) {
-+  const child = spawn(process.execPath, [bridgeScript, '--url', base, '--no-stream', ...extraArgs], {
++function stdioClient(t, base, extraArgs = [], { stream = false } = {}) {
++  const child = spawn(process.execPath, [bridgeScript, '--url', base, ...(stream ? [] : ['--no-stream']), ...extraArgs], {
 +    stdio: ['pipe', 'pipe', 'pipe']
 +  });
 +  t.after(() => {
@@ -2509,6 +4173,289 @@ index 0000000..dc1349c
 +  const response = await client.waitForMessage((message) => message.id === 'hang-rpc', 'RPC timeout', 1500);
 +  assert.equal(response.error?.code, -32005, JSON.stringify(response));
 +  assert.ok(Date.now() - started < 1500);
++});
++
++test('MCP-R9a：content[0].text 内嵌 JSON、多层转义与嵌套票据字段不能绕过脱敏', async (t) => {
++  const secret = 'sk-live_ABCDEFGH12345678';
++  const payload = {
++    previewId: 'pv_test',
++    ticketId: 'tkt_PROTOCOL_KEEP',
++    ticket: {
++      ticketId: 'tkt_NESTED_HIDE',
++      evidenceId: 'ev_secret',
++      actionDigest: 'digest_hide',
++      metadata: JSON.stringify({
++        authorization: `Bearer ${secret}`,
++        escaped: JSON.stringify({ token: secret, password: 'hunter2' })
++      })
++    },
++    content: [{
++      type: 'text',
++      text: JSON.stringify({ token: secret, nested: JSON.stringify({ secret, deep: [{ password: secret }] }) })
++    }]
++  };
++  const safe = redactDeep(payload);
++  const dumped = JSON.stringify(safe);
++  for (const forbidden of [secret, 'tkt_NESTED_HIDE', 'ev_secret', 'digest_hide', 'hunter2']) {
++    assert.equal(dumped.includes(forbidden), false, `泄漏 ${forbidden}`);
++  }
++  assert.equal(safe.ticketId, '[REDACTED:secret]', '通用递归不区分协议顶层字段');
++
++  const camel = redactDeep({
++    accessToken: secret,
++    dbPassword: 'camel-password',
++    nested: { apiKey: secret },
++    quoted: JSON.stringify(JSON.stringify({ refreshToken: secret }))
++  });
++  assert.equal(JSON.stringify(camel).includes(secret), false);
++  assert.equal(JSON.stringify(camel).includes('camel-password'), false);
++
++  const server = await startTestServer();
++  t.after(() => server.close());
++  const tool = server.service.tools.find((item) => item.name === 'action_confirm');
++  // 直接验证统一 textResult 出口：顶层 ticketId 保留，ticket 元数据与文本内嵌 JSON 不泄漏。
++  const original = server.service.platformService.confirm;
++  server.service.platformService.confirm = async () => payload;
++  t.after(() => { server.service.platformService.confirm = original; });
++  const sid = await initializeMcp(server.base);
++  const result = await tool.handler({ previewId: 'pv_test', sessionId: sid }, { service: server.service, transport: null });
++  assert.equal(result.structuredContent.ticketId, 'tkt_PROTOCOL_KEEP');
++  const textPayload = JSON.parse(result.content[0].text);
++  assert.equal(textPayload.ticketId, 'tkt_PROTOCOL_KEEP');
++  assert.equal(JSON.stringify(textPayload.ticket).includes('tkt_NESTED_HIDE'), false);
++  assert.equal(result.content[0].text.includes(secret), false);
++  assert.equal(result.content[0].text.includes('hunter2'), false);
++
++  const actionSafe = redactToolPayload({
++    ok: true,
++    actionId: 'act_protocol',
++    status: 'waiting_confirmation',
++    confirmId: 'cfm_PROTOCOL_KEEP',
++    metadata: { confirmId: 'cfm_NESTED_HIDE' }
++  });
++  assert.equal(actionSafe.confirmId, 'cfm_PROTOCOL_KEEP');
++  assert.equal(actionSafe.metadata.confirmId, '[REDACTED:secret]');
++  const previewSafe = redactToolPayload({ previewId: 'pv_protocol', fingerprint: 'fp_PROTOCOL_KEEP' });
++  assert.equal(previewSafe.fingerprint, 'fp_PROTOCOL_KEEP');
++  assert.equal(redactDeep({ fingerprint: 'fp_NESTED_HIDE' }).fingerprint, '[REDACTED:secret]');
++});
++
++test('MCP-R9f：MCP 屏幕动作链保留上下文指纹与签发票据，脱敏后仍可执行', async (t) => {
++  const server = await startTestServer({ platformMode: 'mock', actionLatencyMs: 0 });
++  t.after(() => server.close());
++  const sid = await initializeMcp(server.base);
++  const ctx = { service: server.service, transport: null };
++  const tool = (name) => server.service.tools.find((item) => item.name === name);
++
++  const context = await tool('screen_context').handler({ sessionId: sid }, ctx);
++  const fingerprint = context.structuredContent.fingerprint;
++  assert.equal(typeof fingerprint, 'string');
++  assert.notEqual(fingerprint, '[REDACTED:secret]');
++
++  const preview = await tool('action_preview').handler({
++    sessionId: sid,
++    kind: 'click',
++    point: { x: 68, y: 476 },
++    contextFingerprint: fingerprint
++  }, ctx);
++  assert.equal(preview.structuredContent.fingerprint, fingerprint);
++  assert.notEqual(preview.structuredContent.error, 'FINGERPRINT_MISMATCH');
++
++  const confirmed = await tool('action_confirm').handler({
++    sessionId: sid,
++    previewId: preview.structuredContent.previewId,
++    approved: true,
++    channel: 'button',
++    evidenceId: 'mcp-r9f'
++  }, ctx);
++  const ticketId = confirmed.structuredContent.ticketId;
++  assert.match(ticketId, /^tkt_/);
++
++  const executed = await tool('action_execute').handler({
++    sessionId: sid,
++    previewId: preview.structuredContent.previewId,
++    ticketId
++  }, ctx);
++  assert.equal(executed.structuredContent.ok, true, JSON.stringify(executed.structuredContent));
++  assert.equal(executed.structuredContent.status, 'succeeded');
++});
++
++test('MCP-R9b：confirm_request 经 POST SSE 发出标准 JSON-RPC 请求，客户端应答可批准', async (t) => {
++  const server = await startTestServer({ confirmTimeoutMs: 4000 });
++  t.after(() => server.close());
++  const sid = await initializeMcp(server.base, { stream: true });
++  const response = await mcpPost(server.base, {
++    jsonrpc: '2.0', id: 'confirm-tool', method: 'tools/call',
++    params: { name: 'confirm_request', arguments: { question: 'approve?', timeoutMs: 3000 } }
++  }, { sid, stream: true });
++  let answered = false;
++  let confirmId = null;
++  const eventsPromise = collectSse(response, {
++    until: (list) => {
++      const requestEvent = list.find((item) => item.data?.method === 'confirm/request');
++      if (requestEvent && !answered) {
++        answered = true;
++        const request = requestEvent.data;
++        confirmId = request.params.confirmId;
++        assert.ok(request.id);
++        assert.equal(confirmId.startsWith('cfm_'), true);
++        void mcpPost(server.base, { jsonrpc: '2.0', id: request.id, result: { approved: true } }, { sid });
++      }
++      return list.some((item) => item.data?.id === 'confirm-tool');
++    },
++    timeoutMs: 3000
++  });
++  const finalEvents = await eventsPromise;
++  assert.equal(answered, true);
++  const final = finalEvents.find((item) => item.data?.id === 'confirm-tool');
++  assert.equal(final.data.result.structuredContent.confirmed, true);
++  assert.equal(final.data.result.structuredContent.confirmId, confirmId);
++  assert.equal(JSON.parse(final.data.result.content[0].text).confirmId, confirmId);
++  assert.equal(server.service.confirm.list().length, 0);
++});
++
++test('MCP-R9c：action_enqueue 后独立 GET /mcp 收到标准 confirm/request，POST 应答可执行', async (t) => {
++  const server = await startTestServer({ confirmTimeoutMs: 4000, actionLatencyMs: 0 });
++  t.after(() => server.close());
++  const sid = await initializeMcp(server.base, { stream: true });
++  const controller = new AbortController();
++  t.after(() => controller.abort());
++  const getResponse = await fetch(`${server.base}/mcp`, {
++    headers: { accept: 'text/event-stream', 'mcp-session-id': sid }, signal: controller.signal
++  });
++  const reader = getResponse.body.getReader();
++  const decoder = new TextDecoder();
++  let buffer = '';
++  let request = null;
++  const readRequest = async () => {
++    const deadline = Date.now() + 2000;
++    while (!request && Date.now() < deadline) {
++      const next = await Promise.race([
++        reader.read(),
++        new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), 25))
++      ]);
++      if (!next.value) continue;
++      buffer += decoder.decode(next.value, { stream: true });
++      let boundary = buffer.indexOf('\n\n');
++      while (boundary !== -1) {
++        const frame = buffer.slice(0, boundary);
++        buffer = buffer.slice(boundary + 2);
++        const data = frame.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('');
++        if (data) {
++          const message = JSON.parse(data);
++          if (message.method === 'confirm/request') request = message;
++        }
++        boundary = buffer.indexOf('\n\n');
++      }
++    }
++  };
++  await new Promise((resolve) => setTimeout(resolve, 50));
++  const enqueue = await mcpPost(server.base, {
++    jsonrpc: '2.0', id: 'enqueue-async', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { type: 'file.delete', params: { path: '/tmp/confirm-get.txt' } } }
++  }, { sid });
++  assert.equal(enqueue.status, 200);
++  await enqueue.json();
++  await readRequest();
++  controller.abort();
++  assert.ok(request?.id, 'GET /mcp 应收到标准 confirm/request');
++  assert.ok(request.id);
++  const answer = await mcpPost(server.base, { jsonrpc: '2.0', id: request.id, result: { approved: true } }, { sid });
++  assert.equal(answer.status, 202);
++  const actionId = server.service.queue.list()[0]?.actionId;
++  const statusTool = server.service.tools.find((item) => item.name === 'action_status');
++  const statusResult = await statusTool.handler({ sessionId: sid, actionId }, { service: server.service, transport: null });
++  assert.equal(statusResult.structuredContent.action.confirmId, request.params.confirmId, '动作记录保留协议应答所需 confirmId');
++  assert.equal(JSON.parse(statusResult.content[0].text).action.confirmId, request.params.confirmId);
++  await waitFor(() => server.service.queue.list().some((action) => action.status === 'succeeded'), { label: 'approved action succeeded' });
++});
++
++test('MCP-R9e：其他 MCP 会话不能应答 confirm/request，原会话随后仍可批准', async (t) => {
++  const server = await startTestServer({ confirmTimeoutMs: 4000, actionLatencyMs: 0 });
++  t.after(() => server.close());
++  const a = await initializeMcp(server.base);
++  const b = await initializeMcp(server.base);
++  const controller = new AbortController();
++  let getResponse = null;
++  t.after(() => {
++    controller.abort();
++    getResponse?.body?.cancel().catch(() => {});
++  });
++  getResponse = await fetch(`${server.base}/mcp`, {
++    headers: { accept: 'text/event-stream', 'mcp-session-id': a }, signal: controller.signal
++  });
++  const reader = getResponse.body.getReader();
++  const decoder = new TextDecoder();
++  let buffer = '';
++  let request = null;
++  await new Promise((resolve) => setTimeout(resolve, 50));
++  const enqueue = await mcpPost(server.base, {
++    jsonrpc: '2.0', id: 'enqueue-cross-session', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { type: 'file.delete', params: { path: '/tmp/confirm-cross-session.txt' } } }
++  }, { sid: a });
++  assert.equal(enqueue.status, 200);
++  await enqueue.json();
++  const deadline = Date.now() + 2000;
++  while (!request && Date.now() < deadline) {
++    const next = await Promise.race([
++      reader.read(),
++      new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), 25))
++    ]);
++    if (!next.value) continue;
++    buffer += decoder.decode(next.value, { stream: true });
++    let boundary = buffer.indexOf('\n\n');
++    while (boundary !== -1) {
++      const frame = buffer.slice(0, boundary);
++      buffer = buffer.slice(boundary + 2);
++      const data = frame.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('');
++      if (data) {
++        const message = JSON.parse(data);
++        if (message.method === 'confirm/request') request = message;
++      }
++      boundary = buffer.indexOf('\n\n');
++    }
++  }
++  assert.ok(request?.id, 'A 会话应收到确认请求');
++  controller.abort();
++  await getResponse.body.cancel().catch(() => {});
++  const denied = await mcpPost(server.base, {
++    jsonrpc: '2.0', id: request.id, result: { approved: true }
++  }, { sid: b });
++  assert.equal(denied.status, 403);
++  const deniedBody = await denied.json();
++  assert.equal(deniedBody.error.code, -32009);
++  assert.equal(server.service.confirm.list({ sessionId: a }).length, 1);
++  assert.equal(server.service.queue.list().some((action) => action.status === 'succeeded'), false);
++
++  const approved = await mcpPost(server.base, {
++    jsonrpc: '2.0', id: request.id, result: { approved: true }
++  }, { sid: a });
++  assert.equal(approved.status, 202);
++  await waitFor(() => server.service.queue.list().some((action) => action.status === 'succeeded'), { label: 'owner response still settles request' });
++});
++
++test('MCP-R9d：stdio 把确认通知转换为带 id 的标准 confirm/request，响应完成批准', async (t) => {
++  const server = await startTestServer({ confirmTimeoutMs: 4000, actionLatencyMs: 0 });
++  const client = stdioClient(t, server.base, [], { stream: true });
++  t.after(async () => {
++    if (client.child.exitCode === null) client.child.kill('SIGKILL');
++    await server.close();
++  });
++  client.send({ jsonrpc: '2.0', id: 'init', method: 'initialize', params: {} });
++  await client.waitForMessage((message) => message.id === 'init', 'initialize');
++  await new Promise((resolve) => setTimeout(resolve, 100));
++  client.send({
++    jsonrpc: '2.0', id: 'enqueue-stdio', method: 'tools/call',
++    params: { name: 'action_enqueue', arguments: { type: 'file.delete', params: { path: '/tmp/confirm-stdio.txt' } } }
++  });
++  const request = await client.waitForMessage((message) => message.method === 'confirm/request' && message.id, 'standard confirm/request', 2000);
++  assert.equal(request.params.confirmId.startsWith('cfm_'), true);
++  client.send({ jsonrpc: '2.0', id: request.id, result: { approved: true } });
++  try {
++    await waitFor(() => server.service.queue.list().some((action) => action.status === 'succeeded'), { label: 'stdio approved action succeeded', timeoutMs: 1500 });
++  } catch (err) {
++    throw new Error(`${err.message}; messages=${JSON.stringify(client.messages.map((m) => ({ id: m.id, method: m.method, error: m.error ?? null })))}; actions=${JSON.stringify(server.service.queue.list().map((a) => a.status))}; pending=${server.service.confirm.list().length}`);
++  }
 +});
 +
 +test('MCP-R8：sidecar 超时分类为 PLATFORM_TIMEOUT，而非 UNAVAILABLE', async (t) => {

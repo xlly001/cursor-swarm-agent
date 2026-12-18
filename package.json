@@ -98,6 +98,7 @@
     "demo:layers": "node demo/record-layers.mjs"
   },
   "dependencies": {
+    "node": "^20.20.2",
     "node-html-parser": "^9.0.17",
     "three": "^0.187.0",
     "tsx": "^4.23.15",

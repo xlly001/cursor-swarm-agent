@@ -11,7 +11,10 @@
 - 上一轮材料：`mcp-fix/REPORT.md`、`MANIFEST.json` 已读。其 SHA-256 分别为：
   - REPORT：`140b90e6b088308f5fc97caa57a5cd61bf9856203e1b398689970744937bc868`
   - MANIFEST：`2ab93679297d1a7481475fb8e971b60065ce5e2993a4cd34bd0fd5c0a2c28a31`
-  - 上一轮补丁：`de65ed3d860f9578d5e2cb9fe7736d40a036258241cee4c55872e4cd0fdd56a1`
+  - 最初七条修复补丁：`de65ed3d860f9578d5e2cb9fe7736d40a036258241cee4c55872e4cd0fdd56a1`
+  - 本轮第一次五类复核补丁：`27026ab5b4f24d2390623a3471626bc0e1e242e1c6224f0c151334dcb8c4c034`（16 文件，已被最终补丁取代）
+- **最终补丁：30 个文件，SHA-256 `76382d929a56944e6d08a9ca261bf1f729472ccc4b05faddc1a3a02864d1c01d`。**
+- 最终实测：Node 22/20 各 **185/185**，M1 主测试与 app `test:m1` 各 **183/183**，M1 vendor **54/54**，mind2code **26/26** 且 TypeScript 构建通过；干净 `8301be16` 应用最终补丁后 Node 新增回归 **19/19**、M1 主测试 **183/183**、vendor **54/54**。详见 §4 与 §7。
 
 ### 原始五类的映射限制
 
@@ -97,18 +100,21 @@
 
 ### 3.1 新增测试
 
-- `node/tests/mcp-remaining-recheck.test.mjs`：13 个顶层用例，覆盖 schema 已覆盖项、取消通知、协议头、SSE 去重、WS 通道、旧 HTTP+SSE、stdio 阻塞/批次/EOF/close 竞态/旧 RPC/上游超时/sidecar 超时。
-- `m1/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs` 与 app 镜像：8 个适用用例（不含主 Node 专属 `/mcp`、平台 sidecar 用例）。
+- `node/tests/mcp-remaining-recheck.test.mjs`：最终 **19 个顶层用例**。最初 13 个覆盖 schema 已覆盖项、取消通知、协议头、SSE 去重、WS 通道、旧 HTTP+SSE、stdio 阻塞/批次/EOF/close 竞态/旧 RPC/上游超时/sidecar 超时；追加 R9a–R9f 覆盖递归文本 JSON 脱敏、HTTP POST/GET 与 stdio 标准确认、跨会话应答拒绝、屏幕动作协议字段保留。
+- `m1/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs` 与 app 镜像：**10 个适用用例**（不含主 Node 专属 `/mcp`、平台 sidecar 用例）。
+- `m1/tests/confirm-binding.test.mjs` 与 app 镜像：原有 5 条加新增 3 条，共 **8 条**；新增覆盖真实 M1 `/rpc` 文本 JSON 脱敏、无 token 真实 `action_enqueue` 双内容一致脱敏、真实 stdio + token 标准请求应答。
 - `mind2code/packages/mcp-server/tests/security.test.ts`：新增 1 个用例，并在其中断言两个工具的未知字段拒绝。
 
 ### 3.2 基线反证
 
-把最终主 Node 测试复制到未修补的 `8301be16` 后运行：
+> 以下“1/13、12/13”是**上一轮 13 条版本**的记录，对应日志在本轮环境清理后未找回，因此仅作为上一轮结论保留，不计入本轮最终交付日志。本轮重新直接复现了追加问题的基线，见 §7.1。
+
+把上一轮主 Node 测试复制到未修补的 `8301be16` 后运行：
 
 - **1/13 通过**：通过的是 `MCP-R1a` schema 已覆盖项；
 - **12/13 失败**：对应取消通知、协议头、SSE 重复、WS 抢占、旧 SSE、stdio 阻塞/批次/EOF/close 竞态/旧 RPC/两类超时。
 
-这证明测试不是只验证修复后 happy path。完整 TAP 见 `logs/regression-on-baseline.log`。
+这证明上一轮测试不是只验证修复后 happy path；该轮完整 TAP 日志在本轮环境清理后未找回，因此这里只保留上述计数记录。本轮新增问题的基线复现日志已随交付保存。
 
 ### 3.3 干净补丁应用
 
@@ -121,31 +127,33 @@ node --test node/tests/mcp-remaining-recheck.test.mjs
 cd m1 && node scripts/run-tests.mjs vendor/node-bridge/tests
 ```
 
-结果：主 Node **13/13**，M1 **52/52**。补丁没有依赖本任务临时的 `node_modules`、`dist` 或绝对路径。
+上一轮 13 条版本结果：主 Node **13/13**，M1 **52/52**。最终 30 文件版本的干净应用结果已更新为 **19/19、183/183、54/54**，见 §4。补丁没有依赖本任务临时的 `node_modules`、`dist` 或绝对路径。
 
 ## 4. 最终测试计数
 
-| 门禁 | 基线 | 最终 | 结果 |
+| 门禁 | 上一轮计数 | 本轮最终 | 结果 |
 | --- | ---: | ---: | --- |
-| Node 22 `node --test`（`node/`） | 166 | **179** | 179 pass / 0 fail |
-| Node 20.20.2 `node --test`（`node/`） | 未单独跑基线 | **179** | 179 pass / 0 fail |
-| M1 主测试 `m1/scripts/run-tests.mjs tests` | 180 | **180** | 180 pass / 0 fail |
-| M1 vendor 桥接测试 | 44 | **52** | 52 pass / 0 fail |
-| `app npm run test:m1`（app 运行时的 M1 主目录） | 180 | **180** | 180 pass / 0 fail |
-| app `.runtime/m1` 的 vendor 桥接测试 | 未单独记录 | **52** | 52 pass / 0 fail |
-| `@mind2code/mcp-server` Vitest | 25 | **26** | 26 pass / 0 fail |
-| mcp-server TypeScript `tsc -p` | — | 通过 | exit 0 |
-| MCP/stdio/安全定向集合 | — | **35** | 35 pass / 0 fail |
-| 干净应用后主 Node 新增回归 | — | **13** | 13 pass / 0 fail |
-| 干净应用后 M1 vendor | — | **52** | 52 pass / 0 fail |
+| Node 22 `node --test`（`node/`） | 179 | **185** | 185 pass / 0 fail |
+| Node 20.20.2 `node --test`（`node/`） | 179 | **185** | 185 pass / 0 fail |
+| M1 主测试 `m1/scripts/run-tests.mjs tests` | 180 | **183** | 183 pass / 0 fail |
+| M1 vendor 桥接测试 | 52 | **54** | 54 pass / 0 fail（其中新增回归文件 10 条） |
+| `app npm run test:m1`（app 运行时的 M1 主目录） | 180 | **183** | 183 pass / 0 fail |
+| `@mind2code/mcp-server` Vitest | 26 | **26** | 26 pass / 0 fail |
+| mcp-server TypeScript `tsc` | 通过 | **通过** | exit 0 |
+| 主 Node 新增回归文件 | 13 | **19** | 19 pass / 0 fail |
+| 干净应用最终补丁后主 Node 新增回归 | — | **19** | 19 pass / 0 fail |
+| 干净应用最终补丁后 M1 主测试 | — | **183** | 183 pass / 0 fail |
+| 干净应用最终补丁后 M1 vendor | — | **54** | 54 pass / 0 fail |
 
-口径说明：M1 主测试与 `vendor/node-bridge/tests` 是两个目录，**180 与 52 不应相加**；app 的 `test:m1` 默认执行前者，本报告另行执行了后者。SDK 测试使用共享仓库已有 pnpm 依赖和临时链接完成，未改锁文件；临时 `voice-input/dist` 链接已移除，未纳入补丁。
+口径说明：M1 主测试与 `vendor/node-bridge/tests` 是两个目录，**183 与 54 不应相加**；app 的 `test:m1` 默认执行前者。app 的 vendor 镜像与 m1 vendor 逐字节同步，但本轮没有单独再执行 app vendor 全量，故只把 m1 vendor 的 54 计入实测。SDK 测试使用共享仓库已有 pnpm 依赖和临时链接完成，未改锁文件；`node_modules`、`dist` 等临时链接/构建产物未纳入补丁。
+
+上一轮“基线 Node 166、M1 180、vendor 44、Vitest 25”来自此前记录；本轮没有重新在干净基线跑这些全量门禁，因此不把它们冒充为本轮新测的基线计数。
 
 ## 5. 交付物与校验
 
-- `mcp-remaining-8301be16.patch`：16 个文件，可在 `8301be16` 根目录 `git apply`。
-- 补丁 SHA-256：`27026ab5b4f24d2390623a3471626bc0e1e242e1c6224f0c151334dcb8c4c034`。
-- `MANIFEST.json`：基线、tree、归档 SHA-256、16 个源文件的字节数与 SHA-256、测试计数。
+- `mcp-remaining-8301be16.patch`：**30 个文件、202575 字节**，可在 `8301be16` 根目录 `git apply`；包含上一轮五类修复和本轮真实链路追加修复。
+- 补丁 SHA-256：`76382d929a56944e6d08a9ca261bf1f729472ccc4b05faddc1a3a02864d1c01d`。
+- `MANIFEST.json`：基线、tree、归档 SHA-256、30 个源文件的字节数与 SHA-256、测试计数。
 - `SHA256SUMS`：补丁、清单、报告、日志与探针 JSON 的哈希。
 - `logs/`：最终全量、基线反证、干净应用、TypeScript 与官方客户端日志。
 - `probes/`：关键前后 JSON 证据；正式最小复现固化在上述测试文件中。
@@ -158,7 +166,72 @@ git apply --check /path/to/mcp-remaining-8301be16.patch
 git apply /path/to/mcp-remaining-8301be16.patch
 ```
 
-## 6. 明确未测项 / 残余风险（UNVERIFIED）
+## 6. 真实链路验收追加问题（本轮）
+
+本节对应独立 Linux 验收报告 `wordspirit-linux-acceptance-20261218-final/REPORT.md` §4.2–4.3。该报告的原始环境是 **M1 + `m1/src/server.mjs` `/rpc` + stdio MCP 桥**，不是主 `node/src/server.mjs` 的 Streamable HTTP `/mcp`。本轮同时核查了两条服务路径，避免用一套实现的结果替代另一套。
+
+### 6.1 `content[0].text` 内嵌 JSON 绕过脱敏
+
+**判定：真实，已修复并补回归。**
+
+基线 `8301be16` 的直接工具出口复现（`probes/baseline-redact-content.mjs`、`logs/baseline-redact-content.log`）：
+
+- `content[0].text` 中的 `sk-live_…`、嵌套 `cfm_NESTED_BASELINE`、`hunter2` 均原样存在；
+- 原因是 `textResult()` 先 `JSON.stringify(payload)`，而既有脱敏只遍历 HTTP 响应对象的字段，不解析 `text` 字符串内部的 JSON；
+- M1 外层 `redactConfirmIds()` 也只处理对象键 `confirmId`，不处理文本内嵌 JSON，因此真实 `action_enqueue` 出现过：文本是真实 `cfm_…`，`structuredContent.action.confirmId` 却是 `cfm_redacted`。
+
+修复分两层：
+
+1. 主 Node / M1 / app 共享 `util.mjs`：新增 `redactDeep()` 与 `redactToolPayload()`，递归处理对象、数组、字符串中的 JSON 容器和多层转义字符串；敏感键支持 snake_case、kebab-case 归一化后的 camelCase（如 `accessToken`、`dbPassword`、`apiKey`），并保留 token、Bearer、JWT、私钥、`tkt_*`、`cfm_*`、URL userinfo、绝对路径等文本规则。
+2. M1 与 app 的 `src/server.mjs`：`redactConfirmIds()` 同样递归解析 JSON 字符串；无 token 时把 HTTP/SSE 可见的 `confirmId`（包括 `content[0].text` 内嵌值）统一替换为 `cfm_redacted`。有 token 时按原信任语义保留原值。
+
+**协议字段不是一律删除**：`action_confirm` 顶层 `ticketId`、屏幕上下文/预览顶层 `fingerprint`、动作或确认结果顶层 `confirmId` 是后续调用所需绑定值，按明确结果形状保留；任意嵌套元数据中的同名字段仍遮蔽。`security.redactValue()` 保留旧审计/队列路径的深度 8、每层 50 项、文本 4096 字符上限；MCP 工具出口使用单独的有界深度 12、200 项和内嵌 JSON 256 KiB 限制。
+
+回归：
+
+- 主 Node `MCP-R9a`：真实 `action_confirm` 工具出口、文本/结构化同源、多层转义、camelCase、嵌套敏感字段；
+- 主 Node `MCP-R9f`：真实 mock 屏幕上下文 → 点击预览 → 确认领票 → 执行成功，证明 `fingerprint` 与 `ticketId` 未被误遮蔽；
+- M1 `M1 真实 /rpc …`：注入的内嵌 JSON/密钥/密码在真实 HTTP 响应中不泄漏；
+- M1 `M1 无 token 真实 action_enqueue …`：真实高风险动作的 `content[0].text` 与 `structuredContent` 都为 `cfm_redacted`；
+- 既有 `confirm-binding`、`confirm-redaction`、`mcp-legacy-safety`、`security-014`、`m2-click` 全部通过。
+
+### 6.2 标准 `confirm/request` 未观察到送达客户端
+
+**判定：真实，主 Node HTTP 与真实 M1 stdio 各有独立根因；已修复并补回归。**
+
+基线在干净 `8301be16` 上用真实 M1 + stdio 复现（`probes/m1-baseline-stdio-probe.mjs`、`logs/baseline-m1-stdio.log`）：
+
+```json
+{
+  "receivedStandardRequest": false,
+  "textHasRealConfirmId": true,
+  "structuredConfirmId": "cfm_redacted",
+  "pending": 1
+}
+```
+
+根因与修复：
+
+1. **主 Node Streamable HTTP 原来只发 `confirm.request` 通知**，没有可结算的服务端 JSON-RPC request。现在 `/mcp` GET、POST SSE 与旧 `/sse` 都有 request transport，生成 `mcp-srv-…` id；客户端 response 在普通 RPC 分发前结算。`confirm_request` 可在当前 POST SSE 内完成；`action_enqueue` 即返后的异步确认需要独立 GET `/mcp`（或旧 `/sse`），不能绑定已经结束的短 POST 流。
+2. **真实 M1 `/rpc` 会话没有 run，因此不在 M1 的 runner 事件总线上**。`m1/src/server.mjs` 只在 `/listen` 的 `runSession.onEvent` 中调用 `broadcast()`；直接 `/rpc` 创建的会话虽写入 `session.history`，但 `/events` 收不到实时通知。现在为直接 `/rpc` 会话建立单独桥接，已有 `/listen` runner 的会话不重复桥接，关闭时解绑。
+3. **stdio 桥的 `/events` 请求漏带 token**，且会话建立后事件流在后台连接，极端情况下首个工具调用早于订阅。现在事件请求携带同一 Bearer token，并在 `session.create` / MCP initialize 后只等待 SSE 响应头就绪，不等待长流结束。
+4. **stdio 标准 response 转 `confirm.respond` 时补上已绑定 `sessionId`**，满足 M1 的会话归属校验；服务端仍校验确认票据属于该会话。
+5. **跨会话 response 加固**：主 Node 的服务端 request 按 `request id + sessionId` 结算。此前本轮新增的原始探针证明 B 会话可凭 A 的 request id 批准并使动作成功（`logs/cross-session-response-before.log`）；现在返回 HTTP 403 / `-32009`，原确认仍 pending，A 随后可正常批准（`MCP-R9e`）。
+
+### 6.3 验证边界：mock、SDK、原始协议与真实宿主
+
+| 验证层 | 实际完成 | 不能外推的结论 |
+| --- | --- | --- |
+| 真实 M1 服务 + stdio 子进程 + JSON-RPC | 有 token 时收到带 id 的 `confirm/request`，response 批准后 mock 动作 `succeeded`；无 token 时请求也送达，但 `confirmId=cfm_redacted`，动作保持 `waiting_confirmation` | 不等于真实桌面动作、真实宿主 UI 或真实用户点击已验证 |
+| 官方 MCP SDK 1.32.2，stdio + 真实 M1 | 显式注册 handler 后收到 `confirm/request`；有 token 时批准成功，无 token 时不执行。SDK handler 的 request 对象不向回调暴露 JSON-RPC `id`，线上 id 由原始 stdio 用例断言 | 不等于 TRAE / Claude Code / Cursor 已注册该自定义方法或会弹出确认框 |
+| 官方 MCP SDK 1.32.2，主 Node HTTP | `confirm_request` 探针收到 `confirm/request`，返回 `confirmed:true` | `action_enqueue` 的 SDK 自动 GET 流与自动应答未验证；SDK 不会自动建立本实现所需的 GET 流 |
+| 原始 HTTP GET/POST SSE 探针 | 独立 GET `/mcp` 收到带 id 请求，POST response 202，动作 `succeeded`；旧 `/sse` 握手与 tools/list 由上一轮测试覆盖 | 未覆盖断线重放、`Last-Event-ID`、真实反向代理和高负载 |
+| 平台执行 | 使用仓库内置 mock 动作/平台服务；`file.delete` 等不会真的删除文件，屏幕链使用 mock X11 数据 | 不证明真实 X11 点击/输入、真实文件副作用或真实 ASR/LLM 已可用 |
+| 真实宿主交互 | **未执行** TRAE、Claude Code、Cursor 等宿主的交互验收 | `confirm/request` 不是 MCP 预定义标准方法名；宿主必须注册自定义 handler 并把它呈现给用户，不能宣称“标准宿主确认 UI 已兼容” |
+
+因此，“标准方法送达”在本报告中指 **JSON-RPC 2.0 服务端→客户端请求形态（有 `id`、`method`、`params`，客户端可返回 response）**，不是指 MCP 官方已经定义了名为 `confirm/request` 的内置方法。真实宿主是否显示确认、如何回传 result，仍是 **UNVERIFIED**。
+
+## 7. 明确未测项 / 残余风险（UNVERIFIED）
 
 1. **原始 findings 编号映射**：原始五类标题与脚本缺失，无法声称逐条对应原编号。
 2. **真实 MCP 宿主 UI**：未在 TRAE、Claude Code、Cursor 等宿主中做交互验收；已测官方 SDK 客户端和 stdio/HTTP 协议。
@@ -169,3 +242,6 @@ git apply /path/to/mcp-remaining-8301be16.patch
 7. **平台与网络**：Windows、macOS、Android/iOS 未运行；TLS、HTTPS/WSS、反向代理、真实鉴权网关未覆盖。Node 20 Linux 已实测，不再列为未测。
 8. **通用出站 MCP 客户端**：仓库没有生产实现可测；若原始审计指的是某个外部客户端或宿主内置客户端，该对象在当前仓库之外，需提供名称/版本后另测。
 9. **全量 monorepo 门禁**：本轮只跑受影响的 Node/M1/app-vendor/mcp-server 测试与类型构建，未跑完整 mind2code 11 包、桌面 Electron、Android 或 Playwright UI 套件；这些模块未被本次补丁直接修改。
+10. **真实宿主的确认 handler**：官方 SDK 探针是显式注册自定义 `confirm/request` handler 的 mock 客户端；未验证任何真实宿主的自动弹窗、用户选择、response 格式与超时行为。`action_enqueue` 在主 Node HTTP 上的 SDK 自动 GET/应答也未验证。
+11. **无 token M1 的自动批准**：按既有安全策略，HTTP/SSE 中的 `confirmId` 为 `cfm_redacted`；本轮没有验证也没有宣称“无 token 时标准 response 可自动批准”。需要 token，或由绑定会话的 `/confirm`、WS/HUD 完成。
+12. **补丁提交状态**：改动在独立分支工作区已暂存但未创建 commit；共享仓库 `integration` 仍为 `32bc3d3`，其工作区原有两处 `mind2code/apps/voice-bridge` 修改不是本任务产生，未触碰。

@@ -9,13 +9,26 @@
   "baseline_git_archive_tar_sha256": "4706a1a213bbde410a8c25c6532ddab350818b031c8e9216b3d05eda440996ae",
   "branch": "agent/security/mcp-remaining-recheck",
   "patch": "mcp-remaining-8301be16.patch",
-  "patch_sha256": "27026ab5b4f24d2390623a3471626bc0e1e242e1c6224f0c151334dcb8c4c034",
-  "file_count": 16,
+  "patch_bytes": 202575,
+  "patch_sha256": "76382d929a56944e6d08a9ca261bf1f729472ccc4b05faddc1a3a02864d1c01d",
+  "file_count": 30,
   "files": [
     {
+      "path": "app/vendor/m1-src/src/server.mjs",
+      "bytes": 53987,
+      "sha256": "4f4e67138f368e75460ea59f98e66f8c98846f6dd6c8da83244d3bbb955244d4",
+      "status": "modified"
+    },
+    {
+      "path": "app/vendor/m1-src/tests/confirm-binding.test.mjs",
+      "bytes": 12230,
+      "sha256": "9f09c681dc96ecc591f63553b9b697b109576c4983df06b10184de17a2988f72",
+      "status": "modified"
+    },
+    {
       "path": "app/vendor/m1-src/vendor/node-bridge/bin/mcp-stdio.mjs",
-      "bytes": 13244,
-      "sha256": "97e8cea13a5dc5ff3ee73e2f524a0311ac8f95fb4c68d16d37ab0db41912f759",
+      "bytes": 13740,
+      "sha256": "a94883602c554d1b4be6e3ef500b93b50f285d15ddfd1393523e0db62f3e8c1d",
       "status": "modified"
     },
     {
@@ -25,15 +38,45 @@
       "status": "modified"
     },
     {
+      "path": "app/vendor/m1-src/vendor/node-bridge/src/session.mjs",
+      "bytes": 23479,
+      "sha256": "65ac24905c676cff73a428e00da747d92d90dce5410d879c7667fbf7dcb3acc4",
+      "status": "modified"
+    },
+    {
+      "path": "app/vendor/m1-src/vendor/node-bridge/src/tools.mjs",
+      "bytes": 15022,
+      "sha256": "6c244df477b80d01ce2b4a3455683c117c887c85b3f3f0a9913b7c8ef2026d16",
+      "status": "modified"
+    },
+    {
+      "path": "app/vendor/m1-src/vendor/node-bridge/src/util.mjs",
+      "bytes": 8757,
+      "sha256": "77c1abca3c86c996eb1c2ce9b7adc6ce224811c7f8018df8d2c4a007b11103fc",
+      "status": "modified"
+    },
+    {
       "path": "app/vendor/m1-src/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs",
-      "bytes": 12282,
-      "sha256": "4cb655f3d0003aa6c3324a3fba03c3f9c3cf98391905c29a9dca2beb2ce58a01",
+      "bytes": 15995,
+      "sha256": "40d063fdfbb204465920562bb189ce3e7d8687b03e879edaedfecfcf1b556d1e",
       "status": "added"
     },
     {
+      "path": "m1/src/server.mjs",
+      "bytes": 53987,
+      "sha256": "4f4e67138f368e75460ea59f98e66f8c98846f6dd6c8da83244d3bbb955244d4",
+      "status": "modified"
+    },
+    {
+      "path": "m1/tests/confirm-binding.test.mjs",
+      "bytes": 12230,
+      "sha256": "9f09c681dc96ecc591f63553b9b697b109576c4983df06b10184de17a2988f72",
+      "status": "modified"
+    },
+    {
       "path": "m1/vendor/node-bridge/bin/mcp-stdio.mjs",
-      "bytes": 13244,
-      "sha256": "97e8cea13a5dc5ff3ee73e2f524a0311ac8f95fb4c68d16d37ab0db41912f759",
+      "bytes": 13740,
+      "sha256": "a94883602c554d1b4be6e3ef500b93b50f285d15ddfd1393523e0db62f3e8c1d",
       "status": "modified"
     },
     {
@@ -43,9 +86,27 @@
       "status": "modified"
     },
     {
+      "path": "m1/vendor/node-bridge/src/session.mjs",
+      "bytes": 23479,
+      "sha256": "65ac24905c676cff73a428e00da747d92d90dce5410d879c7667fbf7dcb3acc4",
+      "status": "modified"
+    },
+    {
+      "path": "m1/vendor/node-bridge/src/tools.mjs",
+      "bytes": 15022,
+      "sha256": "6c244df477b80d01ce2b4a3455683c117c887c85b3f3f0a9913b7c8ef2026d16",
+      "status": "modified"
+    },
+    {
+      "path": "m1/vendor/node-bridge/src/util.mjs",
+      "bytes": 8757,
+      "sha256": "77c1abca3c86c996eb1c2ce9b7adc6ce224811c7f8018df8d2c4a007b11103fc",
+      "status": "modified"
+    },
+    {
       "path": "m1/vendor/node-bridge/tests/mcp-remaining-recheck.test.mjs",
-      "bytes": 12282,
-      "sha256": "4cb655f3d0003aa6c3324a3fba03c3f9c3cf98391905c29a9dca2beb2ce58a01",
+      "bytes": 15995,
+      "sha256": "40d063fdfbb204465920562bb189ce3e7d8687b03e879edaedfecfcf1b556d1e",
       "status": "added"
     },
     {
@@ -62,14 +123,14 @@
     },
     {
       "path": "node/bin/mcp-stdio.mjs",
-      "bytes": 13244,
-      "sha256": "97e8cea13a5dc5ff3ee73e2f524a0311ac8f95fb4c68d16d37ab0db41912f759",
+      "bytes": 13740,
+      "sha256": "a94883602c554d1b4be6e3ef500b93b50f285d15ddfd1393523e0db62f3e8c1d",
       "status": "modified"
     },
     {
       "path": "node/docs/protocol.md",
-      "bytes": 33558,
-      "sha256": "cfb24ab743c764d431504750dfb350b8740e74e20d4e0ec14ee05fc5123b75dd",
+      "bytes": 34818,
+      "sha256": "7530fedfa7cc850c27fce56f97d786f657dc32fea628ff02157978891315974e",
       "status": "modified"
     },
     {
@@ -91,9 +152,15 @@
       "status": "modified"
     },
     {
+      "path": "node/src/security.mjs",
+      "bytes": 3502,
+      "sha256": "8c9477f205b352784196c82718656abc500824935c6cd2fdb0475c046f494c03",
+      "status": "modified"
+    },
+    {
       "path": "node/src/server.mjs",
-      "bytes": 27661,
-      "sha256": "4388a02097f1f79f8e6574c4c6ef487a9a591d7e941b1674f751e658560f25ce",
+      "bytes": 35467,
+      "sha256": "6966c362c72ad0d8f432fe34f6510851fe1dad3ce337bfc7cce314526768a3ec",
       "status": "modified"
     },
     {
@@ -103,74 +170,117 @@
       "status": "modified"
     },
     {
+      "path": "node/src/session.mjs",
+      "bytes": 23261,
+      "sha256": "c08640e58ef64a52cbc870a7b522084b1e18c4c45c2e45e0750457b13a44d755",
+      "status": "modified"
+    },
+    {
+      "path": "node/src/tools.mjs",
+      "bytes": 23233,
+      "sha256": "841f5f671d7ca8aeea537f4f8af8acb4d1582848ccba856282a2ac7f086eff40",
+      "status": "modified"
+    },
+    {
+      "path": "node/src/util.mjs",
+      "bytes": 8757,
+      "sha256": "77c1abca3c86c996eb1c2ce9b7adc6ce224811c7f8018df8d2c4a007b11103fc",
+      "status": "modified"
+    },
+    {
       "path": "node/tests/mcp-remaining-recheck.test.mjs",
-      "bytes": 19477,
-      "sha256": "a34b81904069fece5168781e2a91f0ac317efa9c88c46bc056f58e6f31139ee9",
+      "bytes": 33133,
+      "sha256": "bc290da8f813e4d70ddbc2c1e381cd6dc312e756c8685a7ef3a2f63e8bfde52f",
       "status": "added"
     }
   ],
   "test_counts": {
     "node22_node_test": {
-      "baseline": 166,
-      "tests": 179,
-      "pass": 179,
-      "fail": 0
+      "tests": 185,
+      "pass": 185,
+      "fail": 0,
+      "log": "logs/node22-185.log"
     },
     "node20_node_test": {
-      "tests": 179,
-      "pass": 179,
-      "fail": 0
+      "tests": 185,
+      "pass": 185,
+      "fail": 0,
+      "log": "logs/node20-185.log"
     },
     "m1_main": {
-      "baseline": 180,
-      "tests": 180,
-      "pass": 180,
-      "fail": 0
+      "tests": 183,
+      "pass": 183,
+      "fail": 0,
+      "log": "logs/m1-main-183.log",
+      "final_resource_cleanup_rerun": true
     },
     "m1_vendor": {
-      "baseline": 44,
-      "tests": 52,
-      "pass": 52,
+      "tests": 54,
+      "pass": 54,
       "fail": 0,
-      "new": 8
+      "log": "logs/m1-vendor-54-final.log"
     },
-    "app_test_m1_runtime": {
-      "tests": 180,
-      "pass": 180,
-      "fail": 0
+    "app_test_m1": {
+      "tests": 183,
+      "pass": 183,
+      "fail": 0,
+      "log": "logs/app-m1-183.log"
     },
-    "app_vendor": {
-      "tests": 52,
-      "pass": 52,
-      "fail": 0
-    },
-    "mcp_sdk_security": {
-      "baseline": 25,
+    "mind2code_vitest": {
       "tests": 26,
       "pass": 26,
       "fail": 0,
-      "new": 1
+      "log": "logs/mind2code-vitest-26.log"
     },
-    "mcp_focused": {
-      "tests": 35,
-      "pass": 35,
-      "fail": 0
+    "mind2code_tsc": {
+      "exit_code": 0,
+      "log": "logs/mind2code-tsc.log"
     },
-    "clean_patch_apply_node": {
-      "tests": 13,
-      "pass": 13,
-      "fail": 0
+    "node_new_regression_file": {
+      "tests": 19,
+      "pass": 19,
+      "fail": 0,
+      "log": "logs/mcp-remaining-19.log"
     },
-    "clean_patch_apply_m1_vendor": {
-      "tests": 52,
-      "pass": 52,
-      "fail": 0
+    "clean_patch_node_new_regression": {
+      "tests": 19,
+      "pass": 19,
+      "fail": 0,
+      "log": "logs/clean-final-node-19.log"
     },
-    "baseline_regression": {
+    "clean_patch_m1_main": {
+      "tests": 183,
+      "pass": 183,
+      "fail": 0,
+      "log": "logs/clean-final-m1-183.log",
+      "worktree": "/tmp/skydive-mcp-clean-final2"
+    },
+    "clean_patch_m1_vendor": {
+      "tests": 54,
+      "pass": 54,
+      "fail": 0,
+      "log": "logs/clean-final-m1-vendor-54.log"
+    },
+    "m1_confirm_binding": {
+      "tests": 8,
+      "pass": 8,
+      "fail": 0,
+      "note": "part of m1_main 183"
+    },
+    "previous_round_13_test_baseline": {
       "tests": 13,
       "pass": 1,
       "fail": 12,
-      "note": "only schema-covered R1a passes on baseline"
+      "note": "previous-round record; TAP log not preserved after environment cleanup"
     }
-  }
+  },
+  "validation_scope": {
+    "real_m1_service_with_stdio_json_rpc": "token: standard request with id and approved mock action; no token: request delivered with cfm_redacted and no approval",
+    "official_sdk_1_32_2": "explicit custom confirm/request handler only; not a real host UI",
+    "real_hosts": "UNVERIFIED for TRAE, Claude Code, Cursor and other hosts",
+    "platform_side_effects": "mock action/platform only; no real X11 click/input, file deletion, ASR or LLM validation",
+    "main_node_action_enqueue_sdk_get": "SDK automatic GET/response unverified; raw HTTP GET/POST verified",
+    "no_token_m1_standard_response_approval": "not available by design because confirmId is cfm_redacted"
+  },
+  "previous_superseded_patch_sha256": "27026ab5b4f24d2390623a3471626bc0e1e242e1c6224f0c151334dcb8c4c034"
 }
