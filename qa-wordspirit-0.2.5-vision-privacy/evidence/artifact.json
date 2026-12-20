@@ -1,0 +1,19 @@
+{
+  "bytes": 117741491,
+  "sha256": "e8eefd1a2de015c3c7751c03058fc15fa828be102cf27094606f99904f64c5c8",
+  "deltaSha256": "2ca829102b23dd364c789a5df421f7c5439795fcce827ce53d7cf1d56d7894aa",
+  "checks": {
+    "bytes": true,
+    "sha": true,
+    "delta": true
+  },
+  "pass": true,
+  "postTest": {
+    "sha256sumsOk": 64,
+    "sha256sumsBad": 0,
+    "bytes": 117741491,
+    "sha256": "e8eefd1a2de015c3c7751c03058fc15fa828be102cf27094606f99904f64c5c8",
+    "pass": true,
+    "log": "logs/27-final-sha256sums-after-all.log"
+  }
+}

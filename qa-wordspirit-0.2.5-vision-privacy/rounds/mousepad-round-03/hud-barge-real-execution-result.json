@@ -1,0 +1,1342 @@
+{
+  "schema": "wordspirit-applaunch-e2e-v1",
+  "mode": "applaunch",
+  "ok": true,
+  "generatedAt": "2026-12-20T14:00:00.268Z",
+  "package": {
+    "appVersion": "0.2.5",
+    "packaged": true,
+    "appPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/work/appimage/root/resources/app.asar",
+    "resourcesPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/work/appimage/root/resources",
+    "execPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/work/appimage/root/wordspirit-desktop",
+    "appImageEnv": null,
+    "appDirEnv": null,
+    "resolvedPlatformDir": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/work/appimage/root/resources/vendor/platform",
+    "resolvedM1Dir": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/work/appimage/root/resources/vendor/m1",
+    "gitBase": "b79babc45fa790e09c306167b90879d60611a62a"
+  },
+  "instruction": "打开文本编辑器输入你好世界并保存",
+  "checks": [
+    {
+      "name": "真实中文 WAV 经 Paraformer 转写并回填 HUD，确认前零 Mousepad",
+      "ok": true,
+      "at": "2026-12-20T13:59:38.819Z",
+      "details": {
+        "rawText": "mock",
+        "engine": null,
+        "stopLatencyMs": 62
+      }
+    },
+    {
+      "name": "启动前 Mousepad 完全未运行",
+      "ok": true,
+      "at": "2026-12-20T13:59:59.565Z",
+      "details": {
+        "pgrepBefore": ""
+      }
+    },
+    {
+      "name": "launch_app 经 HUD 确认、平台预览/票据并真实聚焦新窗口",
+      "ok": true,
+      "at": "2026-12-20T13:59:59.566Z",
+      "details": {
+        "launchStep": {
+          "step": 1,
+          "at": 1797775180824,
+          "frameId": "v00001",
+          "sourceSeq": 17,
+          "videoSequence": 1,
+          "sourceAfterAction": null,
+          "waitedForSource": true,
+          "sourceWaitTimedOut": false,
+          "samplingFps": 2,
+          "capturePipeline": "persistent-video-stream",
+          "fromVideoStream": true,
+          "modelMode": "openai",
+          "modelVerification": "UNVERIFIED",
+          "modelEvidence": {
+            "provider": "openai-compatible",
+            "model": "local-mock-multimodal",
+            "requestId": "local-vision-0",
+            "usage": {
+              "total_tokens": 32,
+              "prompt_tokens": null,
+              "completion_tokens": null
+            },
+            "latencyMs": 3,
+            "frameId": "v00001",
+            "frameFingerprint": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+            "fullJpegBytes": 22643,
+            "dirtyRegions": [],
+            "imageParts": 1,
+            "tools": []
+          },
+          "decisionId": "dec_6b5080a8-b37c-41ce-8bfd-e37d1463df12",
+          "requestId": "local-vision-0",
+          "frameSha256": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+          "frameHash": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+          "frameFingerprint": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+          "masked": true,
+          "maskRevision": "de265247f616ce2344ec58e3",
+          "model": "REAL-UNVERIFIED:local-mock-multimodal",
+          "mocked": false,
+          "semantic": null,
+          "action": {
+            "action": "launch_app",
+            "risk": "low",
+            "appId": "mousepad",
+            "args": [
+              "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/editor.txt"
+            ],
+            "outsideWhitelist": false,
+            "targetHash": "add57bd9"
+          },
+          "safety": {
+            "verdict": "confirm",
+            "code": "LAUNCH_REQUIRES_HUMAN_CONFIRMATION",
+            "risk": "medium"
+          },
+          "targetBox": null,
+          "status": "executed",
+          "preview": {
+            "previewId": "pv_1685abdd5abd4084",
+            "verdict": "require_confirm",
+            "ruleId": "POL-107",
+            "reasons": [
+              "policy.launch_requires_confirmation"
+            ],
+            "fingerprint": "2a63ea3a21d00adc100b18eb4bbc7a84"
+          },
+          "approvedBy": "button",
+          "approvalEvidenceId": "hud:live_CVpZfYo-uYjO6g:1",
+          "testOnlyApproval": false,
+          "execution": {
+            "ok": true,
+            "status": "succeeded",
+            "verification": "verified",
+            "performed": true,
+            "error": null,
+            "detail": "",
+            "notes": [
+              "launch.direct-known-binary",
+              "launch.window-focused",
+              "window-id:52428803"
+            ],
+            "durationMs": 4520
+          },
+          "launchContext": {
+            "ok": true,
+            "app": "mousepad",
+            "windowId": "52428803",
+            "title": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/editor.txt - Mousepad"
+          }
+        },
+        "approvals": 2
+      }
+    },
+    {
+      "name": "启动→点击→输入→保存真实动作闭环，随后 done",
+      "ok": true,
+      "at": "2026-12-20T13:59:59.566Z",
+      "details": {
+        "actions": [
+          "launch_app",
+          "click",
+          "type",
+          "key",
+          "done"
+        ]
+      }
+    },
+    {
+      "name": "文件精确等于“你好世界”UTF-8 字节",
+      "ok": true,
+      "at": "2026-12-20T13:59:59.566Z",
+      "details": {
+        "exists": true,
+        "bytes": 12,
+        "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172",
+        "exactText": "你好世界",
+        "expectedBytes": 12,
+        "expectedSha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172",
+        "exactMatch": true,
+        "firstTextAbsent": true,
+        "mtimeMs": 1797775196193.57
+      }
+    },
+    {
+      "name": "视频流/标注/解码保持正常",
+      "ok": true,
+      "at": "2026-12-20T13:59:59.566Z",
+      "details": {
+        "annotations": {
+          "enabled": true,
+          "transport": "electron-overlay-or-cli-host",
+          "gatePort": 41251,
+          "records": [
+            {
+              "id": "ann_1_2",
+              "previewId": "pv_e1ea2f2d0a7b422a",
+              "step": 2,
+              "action": "click",
+              "label": "Mousepad 正文编辑区",
+              "phase": "done",
+              "requestedAt": 1797775187020,
+              "shownAt": 1797775188336,
+              "readyAt": 1797775188457,
+              "fadedAt": 1797775189779,
+              "cleanKeyframeAt": 1797775189838,
+              "suppressionRevision": 1,
+              "targetRect": {
+                "x": 363,
+                "y": 285,
+                "width": 638,
+                "height": 446
+              },
+              "point": {
+                "x": 684,
+                "y": 442
+              },
+              "request": {
+                "type": "before-perform",
+                "step": 2,
+                "previewId": "pv_e1ea2f2d0a7b422a",
+                "action": "click",
+                "point": {
+                  "x": 684,
+                  "y": 442
+                },
+                "targetRect": {
+                  "x": 363,
+                  "y": 285,
+                  "width": 638,
+                  "height": 446
+                },
+                "focusedRect": {
+                  "x": 363,
+                  "y": 285,
+                  "width": 638,
+                  "height": 446
+                },
+                "targetName": ""
+              },
+              "cleanKeyframeSequence": 11,
+              "cleanSourceSeq": 222,
+              "error": null,
+              "showError": null,
+              "beforePerformHook": null,
+              "beforePerformHookError": null
+            },
+            {
+              "id": "ann_2_3",
+              "previewId": "pv_16d52e69170341a3",
+              "step": 3,
+              "action": "type",
+              "label": "Mousepad 正文",
+              "phase": "done",
+              "requestedAt": 1797775190501,
+              "shownAt": 1797775191917,
+              "readyAt": 1797775192037,
+              "fadedAt": 1797775193553,
+              "cleanKeyframeAt": 1797775193605,
+              "suppressionRevision": 3,
+              "targetRect": {
+                "x": 363,
+                "y": 285,
+                "width": 638,
+                "height": 446
+              },
+              "point": null,
+              "request": {
+                "type": "before-perform",
+                "step": 3,
+                "previewId": "pv_16d52e69170341a3",
+                "action": "type_text",
+                "point": null,
+                "targetRect": {
+                  "x": 363,
+                  "y": 285,
+                  "width": 638,
+                  "height": 446
+                },
+                "focusedRect": {
+                  "x": 363,
+                  "y": 285,
+                  "width": 638,
+                  "height": 446
+                },
+                "targetName": ""
+              },
+              "cleanKeyframeSequence": 12,
+              "cleanSourceSeq": 334,
+              "error": null,
+              "showError": null,
+              "beforePerformHook": null,
+              "beforePerformHookError": null
+            },
+            {
+              "id": "ann_3_4",
+              "previewId": "pv_f914eddc2908406d",
+              "step": 4,
+              "action": "key",
+              "label": "Mousepad",
+              "phase": "done",
+              "requestedAt": 1797775194523,
+              "shownAt": 1797775195975,
+              "readyAt": 1797775196095,
+              "fadedAt": 1797775197331,
+              "cleanKeyframeAt": 1797775197406,
+              "suppressionRevision": 5,
+              "targetRect": {
+                "x": 363,
+                "y": 285,
+                "width": 638,
+                "height": 446
+              },
+              "point": null,
+              "request": {
+                "type": "before-perform",
+                "step": 4,
+                "previewId": "pv_f914eddc2908406d",
+                "action": "press_key",
+                "point": null,
+                "targetRect": null,
+                "focusedRect": {
+                  "x": 363,
+                  "y": 285,
+                  "width": 638,
+                  "height": 446
+                },
+                "targetName": ""
+              },
+              "cleanKeyframeSequence": 15,
+              "cleanSourceSeq": 447,
+              "error": null,
+              "showError": null,
+              "beforePerformHook": null,
+              "beforePerformHookError": null
+            }
+          ],
+          "shown": 3,
+          "faded": 3,
+          "cleanKeyframes": 3,
+          "failed": 0
+        },
+        "capture": {
+          "decisions": 5,
+          "lastTargetFps": 2,
+          "throttleMsTotal": 0,
+          "minFps": 2,
+          "maxFps": 10
+        },
+        "launchAnnotation": null
+      }
+    },
+    {
+      "name": "未知程序返回稳定白名单错误且零启动",
+      "ok": true,
+      "at": "2026-12-20T14:00:00.267Z",
+      "details": {
+        "previewError": "APP_NOT_IN_LAUNCH_WHITELIST",
+        "processSearch": ""
+      }
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-12-20T13:59:33.394Z",
+      "type": "VISION_CONFIG_SAVED",
+      "baseUrl": "http://127.0.0.1:40891/v1",
+      "model": "local-mock-multimodal",
+      "plannerMode": "openai",
+      "timeoutMs": 30000,
+      "loopbackHttpAllowed": true,
+      "endpoint": "http://127.0.0.1:40891/v1/chat/completions",
+      "configFile": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/home/.wordspirit/config/llm.json",
+      "fileMode": 384,
+      "apiKeyConfigured": true,
+      "apiKeySource": "file",
+      "envManaged": false,
+      "missing": [],
+      "ready": true,
+      "verification": "UNVERIFIED",
+      "hudTestResult": "连接成功 18 ms；仅证明该兼容端点响应；不证明支持视觉、坐标准确或真实任务成功。",
+      "hudSaveClicked": true,
+      "hudTestClicked": true
+    },
+    {
+      "at": "2026-12-20T13:59:34.611Z",
+      "type": "APPLAUNCH_NO_MOUSEPAD_BEFORE_START"
+    },
+    {
+      "at": "2026-12-20T13:59:38.774Z",
+      "type": "APPLAUNCH_ASR_TRANSCRIPT",
+      "rawText": "mock",
+      "engine": null,
+      "stopLatencyMs": 62,
+      "pcmBytes": 123346
+    },
+    {
+      "at": "2026-12-20T13:59:40.350Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:40.365Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:40.712Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:40.834Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:40.957Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": false,
+      "state": "confirm",
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:40.975Z",
+      "type": "VISION_HUD_APPROVAL_REQUIRED",
+      "action": {
+        "action": "launch_app",
+        "reason": "打开文本编辑器",
+        "target": "文本编辑器",
+        "risk": "low",
+        "appId": "mousepad",
+        "args": [
+          "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/editor.txt"
+        ],
+        "outsideWhitelist": false
+      },
+      "step": 1
+    },
+    {
+      "at": "2026-12-20T13:59:46.211Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:46.758Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:47.018Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:49.849Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:50.378Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:50.500Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:53.615Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:54.146Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:54.267Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": false,
+      "state": "confirm",
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:54.270Z",
+      "type": "VISION_HUD_APPROVAL_REQUIRED",
+      "action": {
+        "action": "key",
+        "reason": "保存文件",
+        "target": "Mousepad",
+        "risk": "high",
+        "keys": "ctrl+s"
+      },
+      "step": 4
+    },
+    {
+      "at": "2026-12-20T13:59:54.521Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:57.417Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:58.034Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": true,
+      "state": null,
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:58.683Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": false,
+      "state": "done",
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:58.685Z",
+      "type": "HUD_VISIBILITY",
+      "hidden": false,
+      "state": "done",
+      "destroyed": false
+    },
+    {
+      "at": "2026-12-20T13:59:58.697Z",
+      "type": "RESULT",
+      "runGeneration": 1,
+      "interruptGeneration": 0,
+      "outcome": "done",
+      "stopReason": null
+    }
+  ],
+  "asr": {
+    "wav": "/trae/shared/agv2_0ec865dcba09807984760bf35f190ed474a0e9a3/skydive/live-loop-applaunch/evidence/asr/instruction-16k.wav",
+    "wavSha256": "58793246f9c2aba1b17bd3a3c36a0cd1b75b9a03c81708fa8bc28dfcec0f9b4e",
+    "rawText": "mock",
+    "confirmedText": "打开文本编辑器输入你好世界并保存",
+    "editedFromAsr": true,
+    "engine": null,
+    "stopLatencyMs": 62,
+    "transport": "WAV PCM through renderer preload/IPC; not a human microphone"
+  },
+  "result": {
+    "outcome": "done",
+    "stopReason": null,
+    "interruptSource": null,
+    "generation": 0,
+    "requiresUserConfirmationToResume": false,
+    "requiresNewInstructionConfirmation": false,
+    "userInputEvent": null,
+    "voiceBargeIn": null,
+    "annotations": {
+      "enabled": true,
+      "transport": "electron-overlay-or-cli-host",
+      "gatePort": 41251,
+      "records": [
+        {
+          "id": "ann_1_2",
+          "previewId": "pv_e1ea2f2d0a7b422a",
+          "step": 2,
+          "action": "click",
+          "label": "Mousepad 正文编辑区",
+          "phase": "done",
+          "requestedAt": 1797775187020,
+          "shownAt": 1797775188336,
+          "readyAt": 1797775188457,
+          "fadedAt": 1797775189779,
+          "cleanKeyframeAt": 1797775189838,
+          "suppressionRevision": 1,
+          "targetRect": {
+            "x": 363,
+            "y": 285,
+            "width": 638,
+            "height": 446
+          },
+          "point": {
+            "x": 684,
+            "y": 442
+          },
+          "request": {
+            "type": "before-perform",
+            "step": 2,
+            "previewId": "pv_e1ea2f2d0a7b422a",
+            "action": "click",
+            "point": {
+              "x": 684,
+              "y": 442
+            },
+            "targetRect": {
+              "x": 363,
+              "y": 285,
+              "width": 638,
+              "height": 446
+            },
+            "focusedRect": {
+              "x": 363,
+              "y": 285,
+              "width": 638,
+              "height": 446
+            },
+            "targetName": ""
+          },
+          "cleanKeyframeSequence": 11,
+          "cleanSourceSeq": 222,
+          "error": null,
+          "showError": null,
+          "beforePerformHook": null,
+          "beforePerformHookError": null
+        },
+        {
+          "id": "ann_2_3",
+          "previewId": "pv_16d52e69170341a3",
+          "step": 3,
+          "action": "type",
+          "label": "Mousepad 正文",
+          "phase": "done",
+          "requestedAt": 1797775190501,
+          "shownAt": 1797775191917,
+          "readyAt": 1797775192037,
+          "fadedAt": 1797775193553,
+          "cleanKeyframeAt": 1797775193605,
+          "suppressionRevision": 3,
+          "targetRect": {
+            "x": 363,
+            "y": 285,
+            "width": 638,
+            "height": 446
+          },
+          "point": null,
+          "request": {
+            "type": "before-perform",
+            "step": 3,
+            "previewId": "pv_16d52e69170341a3",
+            "action": "type_text",
+            "point": null,
+            "targetRect": {
+              "x": 363,
+              "y": 285,
+              "width": 638,
+              "height": 446
+            },
+            "focusedRect": {
+              "x": 363,
+              "y": 285,
+              "width": 638,
+              "height": 446
+            },
+            "targetName": ""
+          },
+          "cleanKeyframeSequence": 12,
+          "cleanSourceSeq": 334,
+          "error": null,
+          "showError": null,
+          "beforePerformHook": null,
+          "beforePerformHookError": null
+        },
+        {
+          "id": "ann_3_4",
+          "previewId": "pv_f914eddc2908406d",
+          "step": 4,
+          "action": "key",
+          "label": "Mousepad",
+          "phase": "done",
+          "requestedAt": 1797775194523,
+          "shownAt": 1797775195975,
+          "readyAt": 1797775196095,
+          "fadedAt": 1797775197331,
+          "cleanKeyframeAt": 1797775197406,
+          "suppressionRevision": 5,
+          "targetRect": {
+            "x": 363,
+            "y": 285,
+            "width": 638,
+            "height": 446
+          },
+          "point": null,
+          "request": {
+            "type": "before-perform",
+            "step": 4,
+            "previewId": "pv_f914eddc2908406d",
+            "action": "press_key",
+            "point": null,
+            "targetRect": null,
+            "focusedRect": {
+              "x": 363,
+              "y": 285,
+              "width": 638,
+              "height": 446
+            },
+            "targetName": ""
+          },
+          "cleanKeyframeSequence": 15,
+          "cleanSourceSeq": 447,
+          "error": null,
+          "showError": null,
+          "beforePerformHook": null,
+          "beforePerformHookError": null
+        }
+      ],
+      "shown": 3,
+      "faded": 3,
+      "cleanKeyframes": 3,
+      "failed": 0
+    },
+    "inputMonitor": {
+      "status": "ready",
+      "backend": "xinput2-non-xtest",
+      "armed": false,
+      "lastArmReason": "loop-active-after-action",
+      "lastDisarmReason": "action-finished",
+      "lastAckAt": 1797775197418,
+      "userInputCount": 0,
+      "lastEvent": null,
+      "xtestDeviceIds": [
+        4,
+        5
+      ],
+      "devices": [
+        {
+          "id": 2,
+          "name": "Virtual core pointer"
+        },
+        {
+          "id": 3,
+          "name": "Virtual core keyboard"
+        },
+        {
+          "id": 4,
+          "name": "Virtual core XTEST pointer"
+        },
+        {
+          "id": 5,
+          "name": "Virtual core XTEST keyboard"
+        },
+        {
+          "id": 6,
+          "name": "TigerVNC pointer"
+        },
+        {
+          "id": 7,
+          "name": "TigerVNC keyboard"
+        }
+      ],
+      "error": null,
+      "stderrTail": ""
+    },
+    "steps": [
+      {
+        "step": 1,
+        "at": 1797775180824,
+        "frameId": "v00001",
+        "sourceSeq": 17,
+        "videoSequence": 1,
+        "sourceAfterAction": null,
+        "waitedForSource": true,
+        "sourceWaitTimedOut": false,
+        "samplingFps": 2,
+        "capturePipeline": "persistent-video-stream",
+        "fromVideoStream": true,
+        "modelMode": "openai",
+        "modelVerification": "UNVERIFIED",
+        "modelEvidence": {
+          "provider": "openai-compatible",
+          "model": "local-mock-multimodal",
+          "requestId": "local-vision-0",
+          "usage": {
+            "total_tokens": 32,
+            "prompt_tokens": null,
+            "completion_tokens": null
+          },
+          "latencyMs": 3,
+          "frameId": "v00001",
+          "frameFingerprint": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+          "fullJpegBytes": 22643,
+          "dirtyRegions": [],
+          "imageParts": 1,
+          "tools": []
+        },
+        "decisionId": "dec_6b5080a8-b37c-41ce-8bfd-e37d1463df12",
+        "requestId": "local-vision-0",
+        "frameSha256": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+        "frameHash": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+        "frameFingerprint": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+        "masked": true,
+        "maskRevision": "de265247f616ce2344ec58e3",
+        "model": "REAL-UNVERIFIED:local-mock-multimodal",
+        "mocked": false,
+        "semantic": null,
+        "action": {
+          "action": "launch_app",
+          "risk": "low",
+          "appId": "mousepad",
+          "args": [
+            "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/editor.txt"
+          ],
+          "outsideWhitelist": false,
+          "targetHash": "add57bd9"
+        },
+        "safety": {
+          "verdict": "confirm",
+          "code": "LAUNCH_REQUIRES_HUMAN_CONFIRMATION",
+          "risk": "medium"
+        },
+        "targetBox": null,
+        "status": "executed",
+        "preview": {
+          "previewId": "pv_1685abdd5abd4084",
+          "verdict": "require_confirm",
+          "ruleId": "POL-107",
+          "reasons": [
+            "policy.launch_requires_confirmation"
+          ],
+          "fingerprint": "2a63ea3a21d00adc100b18eb4bbc7a84"
+        },
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_CVpZfYo-uYjO6g:1",
+        "testOnlyApproval": false,
+        "execution": {
+          "ok": true,
+          "status": "succeeded",
+          "verification": "verified",
+          "performed": true,
+          "error": null,
+          "detail": "",
+          "notes": [
+            "launch.direct-known-binary",
+            "launch.window-focused",
+            "window-id:52428803"
+          ],
+          "durationMs": 4520
+        },
+        "launchContext": {
+          "ok": true,
+          "app": "mousepad",
+          "windowId": "52428803",
+          "title": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/editor.txt - Mousepad"
+        }
+      },
+      {
+        "step": 2,
+        "at": 1797775187007,
+        "frameId": "v00002",
+        "sourceSeq": 119,
+        "videoSequence": 9,
+        "sourceAfterAction": 17,
+        "waitedForSource": true,
+        "sourceWaitTimedOut": false,
+        "samplingFps": 2,
+        "capturePipeline": "persistent-video-stream",
+        "fromVideoStream": true,
+        "modelMode": "openai",
+        "modelVerification": "UNVERIFIED",
+        "modelEvidence": {
+          "provider": "openai-compatible",
+          "model": "local-mock-multimodal",
+          "requestId": "local-vision-1",
+          "usage": {
+            "total_tokens": 32,
+            "prompt_tokens": null,
+            "completion_tokens": null
+          },
+          "latencyMs": 145,
+          "frameId": "v00002",
+          "frameFingerprint": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+          "fullJpegBytes": 163783,
+          "dirtyRegions": [],
+          "imageParts": 1,
+          "tools": []
+        },
+        "decisionId": "dec_12baa9af-0ac8-4f97-8212-6ebc9bb88b4a",
+        "requestId": "local-vision-1",
+        "frameSha256": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+        "frameHash": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+        "frameFingerprint": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+        "masked": true,
+        "maskRevision": "4f53cda18c2baa0c0354bb5f",
+        "model": "REAL-UNVERIFIED:local-mock-multimodal",
+        "mocked": false,
+        "semantic": null,
+        "action": {
+          "action": "click",
+          "risk": "low",
+          "x": 684,
+          "y": 442,
+          "frameFingerprint": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+          "targetHash": "381257ae"
+        },
+        "safety": {
+          "verdict": "allow",
+          "code": "ORDINARY_VISION_ACTION",
+          "risk": "low"
+        },
+        "targetBox": {
+          "x": 684,
+          "y": 442
+        },
+        "status": "executed",
+        "annotationId": "ann_1_2",
+        "preview": {
+          "previewId": "pv_e1ea2f2d0a7b422a",
+          "verdict": "allow",
+          "ruleId": "POL-106",
+          "reasons": [],
+          "fingerprint": "d5e17082ba73cef04c2be679cfc371a6"
+        },
+        "execution": {
+          "ok": true,
+          "status": "executed_unverified",
+          "verification": "unavailable",
+          "performed": true,
+          "error": null,
+          "detail": "",
+          "notes": [
+            "annotation-shown",
+            "pointer-moved",
+            "click-at:<coords>"
+          ],
+          "durationMs": 1202
+        }
+      },
+      {
+        "step": 3,
+        "at": 1797775190490,
+        "frameId": "v00003",
+        "sourceSeq": 222,
+        "videoSequence": 11,
+        "sourceAfterAction": 119,
+        "waitedForSource": true,
+        "sourceWaitTimedOut": false,
+        "samplingFps": 2,
+        "capturePipeline": "persistent-video-stream",
+        "fromVideoStream": true,
+        "modelMode": "openai",
+        "modelVerification": "UNVERIFIED",
+        "modelEvidence": {
+          "provider": "openai-compatible",
+          "model": "local-mock-multimodal",
+          "requestId": "local-vision-2",
+          "usage": {
+            "total_tokens": 32,
+            "prompt_tokens": null,
+            "completion_tokens": null
+          },
+          "latencyMs": 5,
+          "frameId": "v00003",
+          "frameFingerprint": "ce7467fbebcbedea63d77502c14be3b3b9c92f73bfab2ff97ba15c7def51d608",
+          "fullJpegBytes": 139614,
+          "dirtyRegions": [],
+          "imageParts": 1,
+          "tools": []
+        },
+        "decisionId": "dec_25fe7b45-8324-48c1-a044-d72c6dcd1d5d",
+        "requestId": "local-vision-2",
+        "frameSha256": "ce7467fbebcbedea63d77502c14be3b3b9c92f73bfab2ff97ba15c7def51d608",
+        "frameHash": "ce7467fbebcbedea63d77502c14be3b3b9c92f73bfab2ff97ba15c7def51d608",
+        "frameFingerprint": "ce7467fbebcbedea63d77502c14be3b3b9c92f73bfab2ff97ba15c7def51d608",
+        "masked": true,
+        "maskRevision": "4f53cda18c2baa0c0354bb5f",
+        "model": "REAL-UNVERIFIED:local-mock-multimodal",
+        "mocked": false,
+        "semantic": null,
+        "action": {
+          "action": "type",
+          "risk": "low",
+          "targetHash": "e1052e3d",
+          "textChars": 4,
+          "textSha256Prefix": "1cfda414"
+        },
+        "safety": {
+          "verdict": "allow",
+          "code": "ORDINARY_VISION_ACTION",
+          "risk": "low"
+        },
+        "targetBox": null,
+        "status": "executed",
+        "annotationId": "ann_2_3",
+        "preview": {
+          "previewId": "pv_16d52e69170341a3",
+          "verdict": "allow",
+          "ruleId": "POL-100",
+          "reasons": [],
+          "fingerprint": "d5e17082ba73cef04c2be679cfc371a6"
+        },
+        "execution": {
+          "ok": true,
+          "status": "succeeded",
+          "verification": "verified",
+          "performed": true,
+          "error": null,
+          "detail": "",
+          "notes": [
+            "annotation-shown",
+            "clipboard-restored",
+            "verify.context_changed"
+          ],
+          "durationMs": 1411
+        }
+      },
+      {
+        "step": 4,
+        "at": 1797775194258,
+        "frameId": "v00004",
+        "sourceSeq": 334,
+        "videoSequence": 12,
+        "sourceAfterAction": 222,
+        "waitedForSource": true,
+        "sourceWaitTimedOut": false,
+        "samplingFps": 2,
+        "capturePipeline": "persistent-video-stream",
+        "fromVideoStream": true,
+        "modelMode": "openai",
+        "modelVerification": "UNVERIFIED",
+        "modelEvidence": {
+          "provider": "openai-compatible",
+          "model": "local-mock-multimodal",
+          "requestId": "local-vision-3",
+          "usage": {
+            "total_tokens": 32,
+            "prompt_tokens": null,
+            "completion_tokens": null
+          },
+          "latencyMs": 5,
+          "frameId": "v00004",
+          "frameFingerprint": "ce3e3df8cee4f3b64ac735eaff82672605a7fbcfb28e9ea93cfaf6da4e10297f",
+          "fullJpegBytes": 140066,
+          "dirtyRegions": [],
+          "imageParts": 1,
+          "tools": []
+        },
+        "decisionId": "dec_9649a69a-988a-4f31-8e5e-0b00afb5fa7c",
+        "requestId": "local-vision-3",
+        "frameSha256": "ce3e3df8cee4f3b64ac735eaff82672605a7fbcfb28e9ea93cfaf6da4e10297f",
+        "frameHash": "ce3e3df8cee4f3b64ac735eaff82672605a7fbcfb28e9ea93cfaf6da4e10297f",
+        "frameFingerprint": "ce3e3df8cee4f3b64ac735eaff82672605a7fbcfb28e9ea93cfaf6da4e10297f",
+        "masked": true,
+        "maskRevision": "4f53cda18c2baa0c0354bb5f",
+        "model": "REAL-UNVERIFIED:local-mock-multimodal",
+        "mocked": false,
+        "semantic": null,
+        "action": {
+          "action": "key",
+          "risk": "high",
+          "keys": "ctrl+s",
+          "targetHash": "822829f9"
+        },
+        "safety": {
+          "verdict": "strong_confirm",
+          "code": "MODEL_DECLARED_HIGH_RISK",
+          "risk": "high"
+        },
+        "targetBox": null,
+        "status": "executed",
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_CVpZfYo-uYjO6g:4",
+        "testOnlyApproval": false,
+        "annotationId": "ann_3_4",
+        "preview": {
+          "previewId": "pv_f914eddc2908406d",
+          "verdict": "allow",
+          "ruleId": "POL-102",
+          "reasons": [],
+          "fingerprint": "0023b73189e031561a09bfe138dba911"
+        },
+        "execution": {
+          "ok": true,
+          "status": "succeeded",
+          "verification": "not_applicable",
+          "performed": true,
+          "error": null,
+          "detail": "",
+          "notes": [
+            "annotation-shown",
+            "hotkey",
+            "verify.context_changed",
+            "verify.no_state_to_check"
+          ],
+          "durationMs": 1135
+        }
+      },
+      {
+        "step": 5,
+        "at": 1797775198140,
+        "frameId": "v00005",
+        "sourceSeq": 447,
+        "videoSequence": 15,
+        "sourceAfterAction": 334,
+        "waitedForSource": true,
+        "sourceWaitTimedOut": false,
+        "samplingFps": 2,
+        "capturePipeline": "persistent-video-stream",
+        "fromVideoStream": true,
+        "modelMode": "openai",
+        "modelVerification": "UNVERIFIED",
+        "modelEvidence": {
+          "provider": "openai-compatible",
+          "model": "local-mock-multimodal",
+          "requestId": "local-vision-4",
+          "usage": {
+            "total_tokens": 32,
+            "prompt_tokens": null,
+            "completion_tokens": null
+          },
+          "latencyMs": 8,
+          "frameId": "v00005",
+          "frameFingerprint": "ae8e87906e9a2990746f47f3b0f381c57ce892acaef82ae4ba2e20f111babba4",
+          "fullJpegBytes": 140119,
+          "dirtyRegions": [],
+          "imageParts": 1,
+          "tools": []
+        },
+        "decisionId": "dec_5a9e6512-a75a-4357-a138-4c9878ae1911",
+        "requestId": "local-vision-4",
+        "frameSha256": "ae8e87906e9a2990746f47f3b0f381c57ce892acaef82ae4ba2e20f111babba4",
+        "frameHash": "ae8e87906e9a2990746f47f3b0f381c57ce892acaef82ae4ba2e20f111babba4",
+        "frameFingerprint": "ae8e87906e9a2990746f47f3b0f381c57ce892acaef82ae4ba2e20f111babba4",
+        "masked": true,
+        "maskRevision": "4f53cda18c2baa0c0354bb5f",
+        "model": "REAL-UNVERIFIED:local-mock-multimodal",
+        "mocked": false,
+        "semantic": null,
+        "action": {
+          "action": "done",
+          "risk": "low",
+          "targetHash": "822829f9"
+        },
+        "safety": {
+          "verdict": "allow",
+          "code": "ORDINARY_VISION_ACTION",
+          "risk": "low"
+        },
+        "targetBox": null,
+        "status": "done",
+        "terminalEvidencePath": null,
+        "terminalFrameId": "v00005-terminal"
+      }
+    ],
+    "bandwidth": {
+      "captures": 5,
+      "changedFrames": 0,
+      "unchangedFrames": 5,
+      "changedTiles": 0,
+      "tileBytes": 0,
+      "localEvidenceBytes": 606225,
+      "modelImageBytes": 606225,
+      "elapsedMs": 18336,
+      "tileBytesPerSecond": 0,
+      "tileKilobitsPerSecond": 0,
+      "note": "tileBytes 仅含 dirty-region JPEG；本地证据图与 LLM 最近帧重传另计"
+    },
+    "stopLatencyMs": null,
+    "durationMs": 18336,
+    "error": null,
+    "errorCode": null,
+    "model": "REAL-UNVERIFIED:local-mock-multimodal",
+    "modelMode": "openai",
+    "modelVerification": "UNVERIFIED",
+    "runGeneration": 1,
+    "capturePipeline": {
+      "mode": "persistent-dirty-jpeg-stream",
+      "ready": true,
+      "sourceSeq": 447,
+      "videoSequence": 15,
+      "messages": 15,
+      "keyframes": 4,
+      "patches": 19,
+      "recoveries": 0,
+      "decodeErrors": 0,
+      "overlaySuppressed": false,
+      "overlaySuppressionRevision": 6,
+      "overlaySuppressionAcks": 6,
+      "overlayCleanKeyframes": 3,
+      "lastProtocolError": null,
+      "serverStderrTail": "",
+      "decoderStderrTail": "",
+      "sampling": {
+        "decisions": 5,
+        "lastTargetFps": 2,
+        "throttleMsTotal": 0,
+        "minFps": 2,
+        "maxFps": 10
+      }
+    },
+    "receivedAt": "2026-12-20T13:59:58.697Z"
+  },
+  "finalFile": {
+    "exists": true,
+    "bytes": 12,
+    "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172",
+    "exactText": "你好世界",
+    "expectedBytes": 12,
+    "expectedSha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172",
+    "exactMatch": true,
+    "firstTextAbsent": true,
+    "mtimeMs": 1797775196193.57
+  },
+  "vision": {
+    "requests": [
+      {
+        "requestIndex": 0,
+        "at": "2026-12-20T13:59:40.820Z",
+        "generation": 1,
+        "phase": "launch",
+        "model": "local-mock-multimodal",
+        "tools": null,
+        "toolChoice": null,
+        "imageCount": 1,
+        "images": [
+          {
+            "bytes": 22643,
+            "sha256": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+            "jpegMagic": true
+          }
+        ],
+        "fingerprint": "927846194daa3954aeff9de0885405ec474c85270dde3f5cccefe3a88bf2c46d",
+        "fingerprintMatchesJpeg": true,
+        "dirtyText": [],
+        "promptHasNoScreenshotTools": true,
+        "aborted": false
+      },
+      {
+        "requestIndex": 1,
+        "at": "2026-12-20T13:59:46.866Z",
+        "generation": 1,
+        "phase": "click",
+        "model": "local-mock-multimodal",
+        "tools": null,
+        "toolChoice": null,
+        "imageCount": 1,
+        "images": [
+          {
+            "bytes": 163783,
+            "sha256": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+            "jpegMagic": true
+          }
+        ],
+        "fingerprint": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+        "fingerprintMatchesJpeg": true,
+        "dirtyText": [],
+        "promptHasNoScreenshotTools": true,
+        "aborted": false
+      },
+      {
+        "requestIndex": 2,
+        "at": "2026-12-20T13:59:50.489Z",
+        "generation": 1,
+        "phase": "type",
+        "model": "local-mock-multimodal",
+        "tools": null,
+        "toolChoice": null,
+        "imageCount": 1,
+        "images": [
+          {
+            "bytes": 139614,
+            "sha256": "ce7467fbebcbedea63d77502c14be3b3b9c92f73bfab2ff97ba15c7def51d608",
+            "jpegMagic": true
+          }
+        ],
+        "fingerprint": "ce7467fbebcbedea63d77502c14be3b3b9c92f73bfab2ff97ba15c7def51d608",
+        "fingerprintMatchesJpeg": true,
+        "dirtyText": [],
+        "promptHasNoScreenshotTools": true,
+        "aborted": false
+      },
+      {
+        "requestIndex": 3,
+        "at": "2026-12-20T13:59:54.257Z",
+        "generation": 1,
+        "phase": "save",
+        "model": "local-mock-multimodal",
+        "tools": null,
+        "toolChoice": null,
+        "imageCount": 1,
+        "images": [
+          {
+            "bytes": 140066,
+            "sha256": "ce3e3df8cee4f3b64ac735eaff82672605a7fbcfb28e9ea93cfaf6da4e10297f",
+            "jpegMagic": true
+          }
+        ],
+        "fingerprint": "ce3e3df8cee4f3b64ac735eaff82672605a7fbcfb28e9ea93cfaf6da4e10297f",
+        "fingerprintMatchesJpeg": true,
+        "dirtyText": [],
+        "promptHasNoScreenshotTools": true,
+        "aborted": false
+      },
+      {
+        "requestIndex": 4,
+        "at": "2026-12-20T13:59:58.135Z",
+        "generation": 1,
+        "phase": "verify",
+        "model": "local-mock-multimodal",
+        "tools": null,
+        "toolChoice": null,
+        "imageCount": 1,
+        "images": [
+          {
+            "bytes": 140119,
+            "sha256": "ae8e87906e9a2990746f47f3b0f381c57ce892acaef82ae4ba2e20f111babba4",
+            "jpegMagic": true
+          }
+        ],
+        "fingerprint": "ae8e87906e9a2990746f47f3b0f381c57ce892acaef82ae4ba2e20f111babba4",
+        "fingerprintMatchesJpeg": true,
+        "dirtyText": [],
+        "promptHasNoScreenshotTools": true,
+        "aborted": false
+      }
+    ],
+    "desktopCapturerCalls": 0,
+    "approvals": 2
+  },
+  "unknownProgram": {
+    "preview": {
+      "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+      "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+    },
+    "zeroProcess": true
+  },
+  "limitations": [
+    "LOCAL_PROTOCOL_STUB_NOT_REAL_VISION",
+    "DOM_AUTOMATION_NOT_HUMAN",
+    "LINUX_X11_ONLY",
+    "WINDOWS_UNVERIFIED"
+  ],
+  "editorOutput": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/editor.txt"
+}

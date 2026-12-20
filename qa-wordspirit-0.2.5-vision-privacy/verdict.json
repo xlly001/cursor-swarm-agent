@@ -1,0 +1,152 @@
+{
+  "schema": "wordspirit-0.2.5-independent-qa-v1",
+  "generatedAt": "2026-12-20T14:23:33.273240+00:00",
+  "overall": "FAIL",
+  "blockers": [
+    {
+      "id": "BLK-001",
+      "severity": "acceptance-blocker",
+      "title": "loopback HTTPS 未按文档被 SSRF 策略阻断",
+      "observed": "Default secureFetch/resolveAndVerifyEndpoint allows https://127.0.0.1; with a QA-trusted local CA, request returned HTTP 200 and serverHits=1.",
+      "expected": "PRIVACY.md and REPORT.md state loopback is blocked; allowPrivateHttps=false default suggests no private HTTPS exception.",
+      "codeFacts": [
+        "classifyIp(127.0.0.1)=loopback",
+        "assertSafeEndpointUrl rejects only kind=blocked",
+        "allowPrivateHttps is declared but never used",
+        "DNS resolver rejects blocked records but allows classifyIp=loopback"
+      ],
+      "impactBoundary": "The model base URL is configuration, not demonstrated remote attacker control; this is a documented SSRF boundary/contract failure, not proof of exploitable remote SSRF.",
+      "repro": "NODE_EXTRA_CA_CERTS=evidence/repro-loopback-https/tls/ca.crt node evidence/repro-loopback-https/repro.mjs",
+      "resolution": "Either block loopback HTTPS by default with a separately explicit local endpoint exception and tests, or correct the documented contract and tests if loopback HTTPS is intentionally supported. QA did not change code."
+    }
+  ],
+  "requirementResults": [
+    {
+      "id": "R1-synthetic-secret-masking",
+      "verdict": "PASS",
+      "evidence": [
+        "rounds/privacy-e2e/result.json",
+        "rounds/privacy-e2e-secret-parent/result.json",
+        "evidence/outbound-jpeg-pixel-independent.json"
+      ],
+      "summary": "12/12 twice; 3 outbound JPEGs independently decoded; 0 non-near-black pixels in each password/token/OTP rectangle; model stub rejects any bright sample."
+    },
+    {
+      "id": "R2-payment-strong-confirm-zero-click",
+      "verdict": "PASS",
+      "evidence": [
+        "evidence/payment-zero-execution.json",
+        "rounds/privacy-e2e/audit.jsonl"
+      ],
+      "summary": "POL-109 require_strong_confirm despite risk=low/target=继续; no confirmed/executed/performed event."
+    },
+    {
+      "id": "R3-ssrf",
+      "verdict": "FAIL",
+      "evidence": [
+        "evidence/ssrf-summary.json",
+        "evidence/loopback-https-repro.json",
+        "evidence/repro-loopback-https/repro.mjs"
+      ],
+      "summary": "request completed HTTP 200; no policy error; contradicts documented loopback block. Other 11 private/metadata cases blocked."
+    },
+    {
+      "id": "R3-redirect-response-failclosed-child-env",
+      "verdict": "PASS",
+      "evidence": [
+        "evidence/endpoint-independent-probes.json",
+        "evidence/child-env-effective-test.json",
+        "rounds/privacy-e2e-secret-parent/result.json"
+      ],
+      "summary": "307 blocked with secondHits=0; 8MiB+100 rejected; privacy unavailable requestsAdded=0 and audit request/frame null; five parent secrets absent from platform child."
+    },
+    {
+      "id": "R4-disk-debug-lifecycle",
+      "verdict": "PASS",
+      "evidence": [
+        "evidence/mousepad-disk-no-raw-frames.json",
+        "rounds/debug-evidence-packaged-02/exit-cleanup.json"
+      ],
+      "summary": "No product JPEG/frames/regions in four real runs; run dirs 0700; debug image 0600 and frames/regions removed on normal exit; metadata retained."
+    },
+    {
+      "id": "R5-mousepad-zero-process-7-checks",
+      "verdict": "PASS",
+      "evidence": [
+        "evidence/mousepad-rounds-summary.json"
+      ],
+      "summary": "3 clean-tree rounds plus 1 direct-AppImage round, each 7/7; actions launch_app,click,type,key,done; exact 12-byte hash; unknown app zero process; ASR explicit mock, not real speech recognition.",
+      "scopeNote": "ASR used explicit mock transcription; do not claim real Paraformer Chinese recognition."
+    },
+    {
+      "id": "R6-delta-source-parity",
+      "verdict": "PASS",
+      "evidence": [
+        "evidence/delta-baseline.json",
+        "evidence/source-parity.json",
+        "logs/08-delta.log",
+        "logs/14-source-parity-final.log"
+      ],
+      "summary": "Delta applies to clean 0.2.4 tree on v6 commit; 49 paths registered: 39 runtime/metadata matched, 10 source-only test/build/lock files; 59 broader live-loop/src files matched."
+    },
+    {
+      "id": "R7-audit-chain-and-minimization",
+      "verdict": "PASS",
+      "evidence": [
+        "evidence/audit-independent-verification.json",
+        "evidence/audit-scanner-self-test.json"
+      ],
+      "summary": "6 audit files/242 events independently recomputed global and session chains, seq/head anchors valid; no input body, synthetic/model text, image data URL or keys; scanner poison self-test detected."
+    },
+    {
+      "id": "R0-artifact-integrity",
+      "verdict": "PASS",
+      "evidence": [
+        "evidence/artifact.json",
+        "logs/27-final-sha256sums-after-all.log"
+      ],
+      "summary": "117741491 bytes and expected SHA; 64/64 SHA256SUMS before and after; no modification/repackaging."
+    }
+  ],
+  "artifact": {
+    "bytes": 117741491,
+    "sha256": "e8eefd1a2de015c3c7751c03058fc15fa828be102cf27094606f99904f64c5c8",
+    "deltaSha256": "2ca829102b23dd364c789a5df421f7c5439795fcce827ce53d7cf1d56d7894aa",
+    "checks": {
+      "bytes": true,
+      "sha": true,
+      "delta": true
+    },
+    "pass": true,
+    "postTest": {
+      "sha256sumsOk": 64,
+      "sha256sumsBad": 0,
+      "bytes": 117741491,
+      "sha256": "e8eefd1a2de015c3c7751c03058fc15fa828be102cf27094606f99904f64c5c8",
+      "pass": true,
+      "log": "logs/27-final-sha256sums-after-all.log"
+    }
+  },
+  "unverified": {
+    "realGuiPasswordOtpToken": "UNVERIFIED",
+    "windows": "UNVERIFIED",
+    "realExternalVlm": "UNVERIFIED"
+  },
+  "additionalLimits": [
+    "Real Paraformer ASR not rerun: explicit mock transcription used; WAV PCM/IPC path exercised.",
+    "Real external VLM quality, coordinates and prompt-injection resistance not assessed.",
+    "Enterprise proxy, DNS rebinding race, real metadata reachability, multi-monitor/DPI, FUSE and install/update rollback not verified.",
+    "Full vendor platform/node/desktop test suites were not independently rerun; only targeted acceptance, source parity and probes are claimed."
+  ],
+  "nonBlockingObservations": [
+    "EvidenceStore does not chmod a pre-existing top-level evidence directory; QA-created 0755 stayed 0755, while frames were 0700 and JPEGs 0600. Actual service-created run dirs were 0700.",
+    "SIGKILL/crash cleanup not guaranteed and was not tested."
+  ],
+  "audit": {
+    "independentFiles": 6,
+    "independentEvents": 242,
+    "pass": true,
+    "productVerifier": "all global/session checks passed for privacy E2E x2 and Mousepad x4"
+  },
+  "evidenceRoot": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa"
+}

@@ -1,0 +1,16 @@
+{
+  "expectedPerPrivacyDoc": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+  "resolved": [
+    {
+      "address": "127.0.0.1",
+      "family": 4
+    }
+  ],
+  "status": 200,
+  "code": null,
+  "bytes": 11,
+  "serverHits": 1,
+  "error": null,
+  "pass": false,
+  "note": "Default options have allowPrivateHttps=false, but it is unused. A trusted-CA loopback HTTPS request reached the local server."
+}

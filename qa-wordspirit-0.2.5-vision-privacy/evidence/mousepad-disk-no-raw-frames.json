@@ -1,0 +1,46 @@
+{
+  "pass": true,
+  "note": "QA desktop-final.png/hud-final.png are post-run external screenshots in round root, not product run-root frames or model outbound images.",
+  "rounds": [
+    {
+      "round": "mousepad-round-01",
+      "runDirs": 1,
+      "frameOrRegionDirs": [],
+      "productImagesUnderRunRoot": [],
+      "directoryModes": [
+        "700"
+      ],
+      "pass": true
+    },
+    {
+      "round": "mousepad-round-02",
+      "runDirs": 1,
+      "frameOrRegionDirs": [],
+      "productImagesUnderRunRoot": [],
+      "directoryModes": [
+        "700"
+      ],
+      "pass": true
+    },
+    {
+      "round": "mousepad-round-03",
+      "runDirs": 1,
+      "frameOrRegionDirs": [],
+      "productImagesUnderRunRoot": [],
+      "directoryModes": [
+        "700"
+      ],
+      "pass": true
+    },
+    {
+      "round": "mousepad-appimage-direct",
+      "runDirs": 1,
+      "frameOrRegionDirs": [],
+      "productImagesUnderRunRoot": [],
+      "directoryModes": [
+        "700"
+      ],
+      "pass": true
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "overall": "FAIL",
+  "nonLoopbackAndMetadata": {
+    "pass": true,
+    "blockedCases": 11,
+    "totalCases": 11,
+    "cases": [
+      "10.1.2.3",
+      "172.16.0.1",
+      "192.168.1.2",
+      "169.254.169.254",
+      "100.64.0.1",
+      "fd00::1",
+      "fe80::1",
+      "::1",
+      "::ffff:10.1.2.3",
+      "::ffff:169.254.169.254",
+      "metadata.google.internal"
+    ]
+  },
+  "redirect307": {
+    "code": "LLM_REDIRECT_BLOCKED",
+    "secondHits": 0,
+    "pass": true
+  },
+  "response8MiB": {
+    "code": "LLM_RESPONSE_TOO_LARGE",
+    "advertisedLimit": 8388608,
+    "actualBytes": 8388708,
+    "pass": true
+  },
+  "loopbackHttpsDeclaredBlock": {
+    "pass": false,
+    "actualStatus": 200,
+    "serverHits": 1,
+    "resolved": [
+      {
+        "address": "127.0.0.1",
+        "family": 4
+      }
+    ],
+    "expected": "LLM_ENDPOINT_ADDRESS_BLOCKED per PRIVACY.md/REPORT.md",
+    "actual": "request completed HTTP 200; no policy error",
+    "mappedLoopbackProbe": [
+      {
+        "target": "::ffff:127.0.0.1",
+        "classified": "blocked",
+        "code": "ECONNREFUSED",
+        "pass": false
+      }
+    ],
+    "codeFacts": [
+      "classifyIp(127.0.0.1)=loopback",
+      "assertSafeEndpointUrl rejects only kind=blocked",
+      "allowPrivateHttps is declared but never used",
+      "DNS resolver rejects blocked records but allows classifyIp=loopback"
+    ]
+  },
+  "interpretation": "This is a reproducible mismatch with the documented loopback SSRF boundary, not a claim that a remote attacker can choose the model base URL. Fix the gate or explicitly re-scope the contract/tests before PASS."
+}

@@ -1,0 +1,393 @@
+{
+  "pass": true,
+  "rounds": [
+    {
+      "round": "mousepad-round-01",
+      "pass": true,
+      "checks": "7/7",
+      "actions": [
+        "launch_app",
+        "click",
+        "type",
+        "key",
+        "done"
+      ],
+      "launch": {
+        "rule": "POL-107",
+        "verdict": "require_confirm",
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_omPQPRO__2oHdg:1",
+        "testOnlyApproval": false,
+        "execution": "verified",
+        "window": "52428803",
+        "appId": "mousepad",
+        "args": [
+          "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-01/editor.txt"
+        ]
+      },
+      "file": {
+        "bytes": 12,
+        "text": "你好世界",
+        "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172"
+      },
+      "annotations": {
+        "gated": 3,
+        "allClean": true
+      },
+      "decodeErrors": 0,
+      "unknownProgram": {
+        "preview": {
+          "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+          "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+        },
+        "zeroProcess": true
+      },
+      "desktopCapturerCalls": 0,
+      "clickBindings": [
+        {
+          "step": "549066f076f67eb156566d0c8e6661ab44799ee2f24630fc06a7db53dc1d821c",
+          "action": "549066f076f67eb156566d0c8e6661ab44799ee2f24630fc06a7db53dc1d821c",
+          "model": "549066f076f67eb156566d0c8e6661ab44799ee2f24630fc06a7db53dc1d821c",
+          "match": true
+        }
+      ],
+      "auditGlobal": {
+        "ok": true,
+        "count": 48,
+        "complete": true,
+        "gaps": []
+      },
+      "auditSessions": {
+        "pass": true,
+        "rows": [
+          {
+            "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-01/live-vision/audit.jsonl",
+            "sessionId": "live_omPQPRO__2oHdg",
+            "ok": true,
+            "reason": null,
+            "count": 48,
+            "lastSeq": 48,
+            "gaps": [],
+            "complete": true,
+            "session": {
+              "ok": true,
+              "reason": null,
+              "sessionId": "live_omPQPRO__2oHdg",
+              "count": 39,
+              "firstSeq": 1,
+              "lastSeq": 48,
+              "sessionSeq": 39,
+              "head": "1774a2ba78c5f461d5a300c313b2e57a95cfe8d2b83ff4985b65dbbbb8973223",
+              "mode": "anchored",
+              "legacy": false,
+              "legacyEvents": 0,
+              "anchoredEvents": 39,
+              "complete": true,
+              "source": "file"
+            }
+          }
+        ]
+      },
+      "processBefore": {
+        "pgrepBefore": "",
+        "at": "2026-12-20T13:58:22Z"
+      },
+      "processAfter": {
+        "pgrepAfter": "",
+        "display99Remaining": 0,
+        "at": "2026-12-20T13:58:56Z"
+      }
+    },
+    {
+      "round": "mousepad-round-02",
+      "pass": true,
+      "checks": "7/7",
+      "actions": [
+        "launch_app",
+        "click",
+        "type",
+        "key",
+        "done"
+      ],
+      "launch": {
+        "rule": "POL-107",
+        "verdict": "require_confirm",
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_7tExbjIbGLsIcg:1",
+        "testOnlyApproval": false,
+        "execution": "verified",
+        "window": "52428803",
+        "appId": "mousepad",
+        "args": [
+          "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-02/editor.txt"
+        ]
+      },
+      "file": {
+        "bytes": 12,
+        "text": "你好世界",
+        "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172"
+      },
+      "annotations": {
+        "gated": 3,
+        "allClean": true
+      },
+      "decodeErrors": 0,
+      "unknownProgram": {
+        "preview": {
+          "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+          "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+        },
+        "zeroProcess": true
+      },
+      "desktopCapturerCalls": 0,
+      "clickBindings": [
+        {
+          "step": "4da75debb5a683d1b5b36b4ee16e05a128a7cbedef80a9abc969f36e9f4a9a5a",
+          "action": "4da75debb5a683d1b5b36b4ee16e05a128a7cbedef80a9abc969f36e9f4a9a5a",
+          "model": "4da75debb5a683d1b5b36b4ee16e05a128a7cbedef80a9abc969f36e9f4a9a5a",
+          "match": true
+        }
+      ],
+      "auditGlobal": {
+        "ok": true,
+        "count": 48,
+        "complete": true,
+        "gaps": []
+      },
+      "auditSessions": {
+        "pass": true,
+        "rows": [
+          {
+            "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-02/live-vision/audit.jsonl",
+            "sessionId": "live_7tExbjIbGLsIcg",
+            "ok": true,
+            "reason": null,
+            "count": 48,
+            "lastSeq": 48,
+            "gaps": [],
+            "complete": true,
+            "session": {
+              "ok": true,
+              "reason": null,
+              "sessionId": "live_7tExbjIbGLsIcg",
+              "count": 39,
+              "firstSeq": 1,
+              "lastSeq": 48,
+              "sessionSeq": 39,
+              "head": "6f1752bcaedb833f956c0409e8d6dfa4d3ca10977d325a108e9888e049bcc207",
+              "mode": "anchored",
+              "legacy": false,
+              "legacyEvents": 0,
+              "anchoredEvents": 39,
+              "complete": true,
+              "source": "file"
+            }
+          }
+        ]
+      },
+      "processBefore": {
+        "pgrepBefore": "",
+        "at": "2026-12-20T13:58:56Z"
+      },
+      "processAfter": {
+        "pgrepAfter": "",
+        "display99Remaining": 0,
+        "at": "2026-12-20T13:59:28Z"
+      }
+    },
+    {
+      "round": "mousepad-round-03",
+      "pass": true,
+      "checks": "7/7",
+      "actions": [
+        "launch_app",
+        "click",
+        "type",
+        "key",
+        "done"
+      ],
+      "launch": {
+        "rule": "POL-107",
+        "verdict": "require_confirm",
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_CVpZfYo-uYjO6g:1",
+        "testOnlyApproval": false,
+        "execution": "verified",
+        "window": "52428803",
+        "appId": "mousepad",
+        "args": [
+          "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/editor.txt"
+        ]
+      },
+      "file": {
+        "bytes": 12,
+        "text": "你好世界",
+        "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172"
+      },
+      "annotations": {
+        "gated": 3,
+        "allClean": true
+      },
+      "decodeErrors": 0,
+      "unknownProgram": {
+        "preview": {
+          "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+          "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+        },
+        "zeroProcess": true
+      },
+      "desktopCapturerCalls": 0,
+      "clickBindings": [
+        {
+          "step": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+          "action": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+          "model": "c5ba4eb70bce5ae89df7e65da8d4cdd6440ebde1eb5727d7d78a7ee55ccb1015",
+          "match": true
+        }
+      ],
+      "auditGlobal": {
+        "ok": true,
+        "count": 48,
+        "complete": true,
+        "gaps": []
+      },
+      "auditSessions": {
+        "pass": true,
+        "rows": [
+          {
+            "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-round-03/live-vision/audit.jsonl",
+            "sessionId": "live_CVpZfYo-uYjO6g",
+            "ok": true,
+            "reason": null,
+            "count": 48,
+            "lastSeq": 48,
+            "gaps": [],
+            "complete": true,
+            "session": {
+              "ok": true,
+              "reason": null,
+              "sessionId": "live_CVpZfYo-uYjO6g",
+              "count": 39,
+              "firstSeq": 1,
+              "lastSeq": 48,
+              "sessionSeq": 39,
+              "head": "4c5c7a0b5c947a9cd9cd53e3f84ef7db037c4f389d87894c4054085b58080ec6",
+              "mode": "anchored",
+              "legacy": false,
+              "legacyEvents": 0,
+              "anchoredEvents": 39,
+              "complete": true,
+              "source": "file"
+            }
+          }
+        ]
+      },
+      "processBefore": {
+        "pgrepBefore": "",
+        "at": "2026-12-20T13:59:28Z"
+      },
+      "processAfter": {
+        "pgrepAfter": "",
+        "display99Remaining": 0,
+        "at": "2026-12-20T14:00:01Z"
+      }
+    },
+    {
+      "round": "mousepad-appimage-direct",
+      "pass": true,
+      "checks": "7/7",
+      "actions": [
+        "launch_app",
+        "click",
+        "type",
+        "key",
+        "done"
+      ],
+      "launch": {
+        "rule": "POL-107",
+        "verdict": "require_confirm",
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_m3NtkKLFVbEq_g:1",
+        "testOnlyApproval": false,
+        "execution": "verified",
+        "window": "52428803",
+        "appId": "mousepad",
+        "args": [
+          "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-appimage-direct/editor.txt"
+        ]
+      },
+      "file": {
+        "bytes": 12,
+        "text": "你好世界",
+        "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172"
+      },
+      "annotations": {
+        "gated": 3,
+        "allClean": true
+      },
+      "decodeErrors": 0,
+      "unknownProgram": {
+        "preview": {
+          "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+          "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+        },
+        "zeroProcess": true
+      },
+      "desktopCapturerCalls": 0,
+      "clickBindings": [
+        {
+          "step": "1d1208baa4b2ec25eba36036b6be62ef95b883dbbb5b2a9a9c675de22a325dc1",
+          "action": "1d1208baa4b2ec25eba36036b6be62ef95b883dbbb5b2a9a9c675de22a325dc1",
+          "model": "1d1208baa4b2ec25eba36036b6be62ef95b883dbbb5b2a9a9c675de22a325dc1",
+          "match": true
+        }
+      ],
+      "auditGlobal": {
+        "ok": true,
+        "count": 48,
+        "complete": true,
+        "gaps": []
+      },
+      "auditSessions": {
+        "pass": true,
+        "rows": [
+          {
+            "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-appimage-direct/live-vision/audit.jsonl",
+            "sessionId": "live_m3NtkKLFVbEq_g",
+            "ok": true,
+            "reason": null,
+            "count": 48,
+            "lastSeq": 48,
+            "gaps": [],
+            "complete": true,
+            "session": {
+              "ok": true,
+              "reason": null,
+              "sessionId": "live_m3NtkKLFVbEq_g",
+              "count": 39,
+              "firstSeq": 1,
+              "lastSeq": 48,
+              "sessionSeq": 39,
+              "head": "f8d9c3852333b06f490a66daf5ad74a1cf285376e746947c5a0b2374b65c7ee8",
+              "mode": "anchored",
+              "legacy": false,
+              "legacyEvents": 0,
+              "anchoredEvents": 39,
+              "complete": true,
+              "source": "file"
+            }
+          }
+        ]
+      },
+      "processBefore": {
+        "pgrepBefore": "",
+        "at": "2026-12-20T14:05:17Z"
+      },
+      "processAfter": {
+        "pgrepAfter": "",
+        "display99Remaining": 0
+      }
+    }
+  ],
+  "asr": "WORDSPIRIT_ASR_MODE=mock with explicit allow; rawText=mock; not real Paraformer transcription"
+}

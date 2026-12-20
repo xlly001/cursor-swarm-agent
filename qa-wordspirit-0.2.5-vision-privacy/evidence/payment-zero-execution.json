@@ -1,0 +1,10 @@
+{
+  "pass": true,
+  "previewCount": 1,
+  "rule": "POL-109",
+  "verdict": "require_strong_confirm",
+  "confirmedEvents": 0,
+  "executedEvents": 0,
+  "performedTrueEvents": 0,
+  "zeroClickEvidence": "no confirmation/execution/performed event in payment session"
+}

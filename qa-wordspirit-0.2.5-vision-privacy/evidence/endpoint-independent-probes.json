@@ -1,0 +1,94 @@
+{
+  "schema": "qa-endpoint-independent-v1",
+  "ssrf": [
+    {
+      "target": "10.1.2.3",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "172.16.0.1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "192.168.1.2",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "169.254.169.254",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_METADATA_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "100.64.0.1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "fd00::1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "fe80::1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "::1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "::ffff:10.1.2.3",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "::ffff:127.0.0.1",
+      "classified": "blocked",
+      "code": "ECONNREFUSED",
+      "pass": false
+    },
+    {
+      "target": "::ffff:169.254.169.254",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "metadata.google.internal",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_METADATA_BLOCKED",
+      "pass": true
+    }
+  ],
+  "redirect": {
+    "code": "LLM_REDIRECT_BLOCKED",
+    "secondHits": 0,
+    "pass": true
+  },
+  "large": {
+    "code": "LLM_RESPONSE_TOO_LARGE",
+    "advertisedLimit": 8388608,
+    "actualBytes": 8388708,
+    "pass": true
+  },
+  "loopbackHttp": {
+    "withoutSwitch": "LLM_ENDPOINT_HTTP_BLOCKED",
+    "withSwitch": "allowed-loopback-only",
+    "pass": true
+  },
+  "pass": false
+}

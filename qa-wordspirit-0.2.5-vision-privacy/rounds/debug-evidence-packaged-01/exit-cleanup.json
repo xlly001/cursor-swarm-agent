@@ -1,0 +1,17 @@
+{
+  "source": "asar/app/live-loop/evidence.mjs",
+  "before": {
+    "directoryMode": "755",
+    "framesMode": "700",
+    "files": [
+      {
+        "name": "v-debug-qa.jpg",
+        "mode": "600"
+      }
+    ]
+  },
+  "framesExistsAfterNormalExit": false,
+  "regionsExistsAfterNormalExit": false,
+  "metadataEventsRetained": true,
+  "pass": false
+}

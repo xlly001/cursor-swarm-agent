@@ -1,0 +1,11 @@
+{
+  "pass": true,
+  "parentPresent": {
+    "OPENAI_API_KEY": true,
+    "WORDSPIRIT_LLM_KEY": true,
+    "WORDSPIRIT_LLM_API_KEY": true,
+    "LLM_API_KEY": true,
+    "CUSTOM_PRIVACY_TEST_API_KEY": true
+  },
+  "valuesRecorded": false
+}

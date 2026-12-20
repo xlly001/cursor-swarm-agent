@@ -1,0 +1,11 @@
+{
+  "v6BaseCommit": "b79babc45fa790e09c306167b90879d60611a62a",
+  "qaClean024Commit": "889f47bce225760f757b7dade5266941377a496c",
+  "qaClean024Parent": "b79babc45fa790e09c306167b90879d60611a62a",
+  "patchSha256": {
+    "live-loop-vision-privacy-cumulative-on-v6.diff": "6f20731f22ca11ba8269556ebfeda1ba0da6369a93b92ede7f5bdbb39f8f9480",
+    "live-loop-vision-privacy-only-on-0.2.4.diff": "2ca829102b23dd364c789a5df421f7c5439795fcce827ce53d7cf1d56d7894aa"
+  },
+  "deltaPaths": 49,
+  "deltaApplyPass": true
+}

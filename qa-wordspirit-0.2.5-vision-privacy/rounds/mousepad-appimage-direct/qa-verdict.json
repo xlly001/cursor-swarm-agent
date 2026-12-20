@@ -1,0 +1,55 @@
+{
+  "pass": true,
+  "errors": [],
+  "exitCode": 0,
+  "checks": "7/7",
+  "actions": [
+    "launch_app",
+    "click",
+    "type",
+    "key",
+    "done"
+  ],
+  "launch": {
+    "rule": "POL-107",
+    "verdict": "require_confirm",
+    "approvedBy": "button",
+    "approvalEvidenceId": "hud:live_m3NtkKLFVbEq_g:1",
+    "testOnlyApproval": false,
+    "execution": "verified",
+    "window": "52428803",
+    "appId": "mousepad",
+    "args": [
+      "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa/rounds/mousepad-appimage-direct/editor.txt"
+    ]
+  },
+  "file": {
+    "bytes": 12,
+    "text": "你好世界",
+    "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172"
+  },
+  "annotations": {
+    "gated": 3,
+    "allClean": true
+  },
+  "decodeErrors": 0,
+  "unknown": {
+    "preview": {
+      "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+      "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+    },
+    "zeroProcess": true
+  },
+  "desktopCapturerCalls": 0,
+  "clickBindings": [
+    {
+      "step": "1d1208baa4b2ec25eba36036b6be62ef95b883dbbb5b2a9a9c675de22a325dc1",
+      "action": "1d1208baa4b2ec25eba36036b6be62ef95b883dbbb5b2a9a9c675de22a325dc1",
+      "model": "1d1208baa4b2ec25eba36036b6be62ef95b883dbbb5b2a9a9c675de22a325dc1",
+      "match": true
+    }
+  ],
+  "auditSessionIds": [
+    "live_m3NtkKLFVbEq_g"
+  ]
+}

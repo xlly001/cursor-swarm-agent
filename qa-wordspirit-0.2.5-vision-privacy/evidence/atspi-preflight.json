@@ -1,0 +1,77 @@
+{
+  "status": {
+    "name": "skydive-platform-bridge",
+    "version": "0.1.0",
+    "platform": "linux",
+    "backend": "x11-xdotool",
+    "provider": {
+      "platform": "linux",
+      "backend": "x11-xdotool",
+      "available": true,
+      "level": "ready",
+      "degraded": [],
+      "details": {
+        "display": ":99",
+        "sessionType": "unknown",
+        "xdotool": "xdotool",
+        "xprop": "xprop",
+        "atspi": true,
+        "atspiReason": ""
+      }
+    },
+    "previews": 0,
+    "epoch": 0,
+    "globalEpoch": 0,
+    "sessionEpochs": {},
+    "abortedSessions": [],
+    "python": "3.13.5",
+    "mode": "real",
+    "requestedMode": "real",
+    "level": "ready",
+    "realInjection": true,
+    "unsupported": false,
+    "degraded": false,
+    "evidence": "measured",
+    "injectionVerified": true,
+    "sessionType": "x11",
+    "reasons": [],
+    "reasonKeys": [],
+    "messageKey": "bridge.mode.real",
+    "message": "真实注入：Linux X11 + xdotool（已实测）"
+  },
+  "contextOk": true,
+  "error": null,
+  "degraded": [],
+  "app": "mousepad",
+  "windowId": "35651587",
+  "windowRect": {
+    "x": 364,
+    "y": 282,
+    "width": 640,
+    "height": 480
+  },
+  "truncated": false,
+  "focusedRole": null,
+  "mask": {
+    "ready": true,
+    "errorCode": "",
+    "reasons": [],
+    "revision": "4f53cda18c2baa0c0354bb5f",
+    "ruleCount": 0,
+    "coordinateSpace": "screen-logical",
+    "coverage": null,
+    "focus": {
+      "elementId": "ax-cc01aecd9d",
+      "role": "text",
+      "rect": {
+        "x": 363,
+        "y": 285,
+        "width": 638,
+        "height": 446
+      },
+      "windowId": "35651587",
+      "sha256": "4620f7629fc9d8fe1b0896ea65c40f9a2cf2c85e9c8b209439a682b724dacb41"
+    }
+  },
+  "pass": true
+}

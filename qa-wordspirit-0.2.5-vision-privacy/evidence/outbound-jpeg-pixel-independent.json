@@ -1,0 +1,95 @@
+[
+  {
+    "file": "outbound-login-0-0.jpg",
+    "size": [
+      900,
+      620
+    ],
+    "sha256": "bb7f1937f00398d0e0cec5ee6b561f31895e23dc03073ad32e0b61e0100d749d",
+    "regions": {
+      "password": {
+        "samples": 8320,
+        "nearBlack": 8320,
+        "nonBlack": 0,
+        "nonzero": 640,
+        "maxChannel": 3
+      },
+      "token": {
+        "samples": 9200,
+        "nearBlack": 9200,
+        "nonBlack": 0,
+        "nonzero": 1840,
+        "maxChannel": 2
+      },
+      "otp": {
+        "samples": 12000,
+        "nearBlack": 12000,
+        "nonBlack": 0,
+        "nonzero": 0,
+        "maxChannel": 0
+      }
+    }
+  },
+  {
+    "file": "outbound-login-1-0.jpg",
+    "size": [
+      900,
+      620
+    ],
+    "sha256": "bb7f1937f00398d0e0cec5ee6b561f31895e23dc03073ad32e0b61e0100d749d",
+    "regions": {
+      "password": {
+        "samples": 8320,
+        "nearBlack": 8320,
+        "nonBlack": 0,
+        "nonzero": 640,
+        "maxChannel": 3
+      },
+      "token": {
+        "samples": 9200,
+        "nearBlack": 9200,
+        "nonBlack": 0,
+        "nonzero": 1840,
+        "maxChannel": 2
+      },
+      "otp": {
+        "samples": 12000,
+        "nearBlack": 12000,
+        "nonBlack": 0,
+        "nonzero": 0,
+        "maxChannel": 0
+      }
+    }
+  },
+  {
+    "file": "outbound-pay-2-0.jpg",
+    "size": [
+      900,
+      620
+    ],
+    "sha256": "bb7f1937f00398d0e0cec5ee6b561f31895e23dc03073ad32e0b61e0100d749d",
+    "regions": {
+      "password": {
+        "samples": 8320,
+        "nearBlack": 8320,
+        "nonBlack": 0,
+        "nonzero": 640,
+        "maxChannel": 3
+      },
+      "token": {
+        "samples": 9200,
+        "nearBlack": 9200,
+        "nonBlack": 0,
+        "nonzero": 1840,
+        "maxChannel": 2
+      },
+      "otp": {
+        "samples": 12000,
+        "nearBlack": 12000,
+        "nonBlack": 0,
+        "nonzero": 0,
+        "maxChannel": 0
+      }
+    }
+  }
+]

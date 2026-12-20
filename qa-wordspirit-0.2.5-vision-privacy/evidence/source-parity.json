@@ -1,0 +1,402 @@
+{
+  "changedFiles": 49,
+  "runtimeRows": 39,
+  "changed": [
+    {
+      "path": "desktop-shell/live-loop/actions.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "e7da9fc27b4eaa1bef83a08fbc7aac2688627d5ab8eec6e2f46f9ac339b284dd",
+      "packagedSha256": "e7da9fc27b4eaa1bef83a08fbc7aac2688627d5ab8eec6e2f46f9ac339b284dd",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/capture-node.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "23eddeaec0712f0efb173a0fe333dea90fc8f80c6e12b70e5a4bf83ef4689332",
+      "packagedSha256": "23eddeaec0712f0efb173a0fe333dea90fc8f80c6e12b70e5a4bf83ef4689332",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/cli.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "a3727400280d97d0801632a467c2828404405777e4de3746780ed769da1f9135",
+      "packagedSha256": "a3727400280d97d0801632a467c2828404405777e4de3746780ed769da1f9135",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/evidence.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "c6a84a301e613fa725754e5fba5b1b53c26d73419cdabc2fcd8e4a175439a4f2",
+      "packagedSha256": "c6a84a301e613fa725754e5fba5b1b53c26d73419cdabc2fcd8e4a175439a4f2",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/global-ptt.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "a9a3cab13034dc58642accb1c6c316393e932359a28df03af7430abad6b4d426",
+      "packagedSha256": "a9a3cab13034dc58642accb1c6c316393e932359a28df03af7430abad6b4d426",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/llm-config.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "ce7ad34f4c55c5cb4835cc7f4c6f2ffccecf0c78f075423b03a259b743e5d09e",
+      "packagedSha256": "ce7ad34f4c55c5cb4835cc7f4c6f2ffccecf0c78f075423b03a259b743e5d09e",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/loop.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "4bfc06a5e5fd74b7049ed58a3968127ed89d1b700edc6e033fdf28556745e9b3",
+      "packagedSha256": "4bfc06a5e5fd74b7049ed58a3968127ed89d1b700edc6e033fdf28556745e9b3",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/model.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "16739cf2bcf9bea70d4b8a04fa7b35b18096073a15ed78d2178d7764ed08f654",
+      "packagedSha256": "16739cf2bcf9bea70d4b8a04fa7b35b18096073a15ed78d2178d7764ed08f654",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/platform-client.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "8d5804cacac7035301a5cfd517a1687ae665a4c8bb16971d61d72f4a09ec8d49",
+      "packagedSha256": "8d5804cacac7035301a5cfd517a1687ae665a4c8bb16971d61d72f4a09ec8d49",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/semantic-client.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "d58192e15ef48e3f6d2b7b64e3891c840aee38299e384547c29a150869040467",
+      "packagedSha256": "d58192e15ef48e3f6d2b7b64e3891c840aee38299e384547c29a150869040467",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/service.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "2eb2b202ea8cadb015db74c068a8876c14f0536733d1c1af008a4e3c560e3aae",
+      "packagedSha256": "2eb2b202ea8cadb015db74c068a8876c14f0536733d1c1af008a4e3c560e3aae",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/user-input-monitor.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "a845ef52839b6fb53497d5e242379b45cf87b20c635675608658309f7f74e1eb",
+      "packagedSha256": "a845ef52839b6fb53497d5e242379b45cf87b20c635675608658309f7f74e1eb",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/video-stream.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "b85dcaaf9271c4a0c7f278eef8e12017cf7950016aba69ef824758aebdc5b731",
+      "packagedSha256": "b85dcaaf9271c4a0c7f278eef8e12017cf7950016aba69ef824758aebdc5b731",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/x11-observation.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "2d8c0bf3abb1039295fd2305f68fc913f1cdfffd9226a8012ad056aaf06a9da6",
+      "packagedSha256": "2d8c0bf3abb1039295fd2305f68fc913f1cdfffd9226a8012ad056aaf06a9da6",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/package-lock.json",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "b418b24cf7b80dbb748faa1e07053659b424b63d62b3c9f09c111bfeca6d8c06",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/package.json",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "336c4080aba6502fde209a0f9097a11d63c59f1bab5510a042f3b6fde2481450",
+      "packagedSha256": "61f245f1e5569f4dc9b0aa65bfebaf0712b7ccd58adcde760737aa3dc6943445",
+      "metadataMatch": true
+    },
+    {
+      "path": "desktop-shell/scripts/finalize-release.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "74da1de42f55a309fb460c9150a5bd327af957f74ef233d50dc800e45f4d8b19",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/src/brand.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "912dfd0fa2a00e836edea394a3a1fd69f07cd5c71e3ed1197d368caf631efca6",
+      "packagedSha256": "912dfd0fa2a00e836edea394a3a1fd69f07cd5c71e3ed1197d368caf631efca6",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/src/m1-supervisor.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "a84dd01d4f472e1608a9197559185cc8c66560bc43124d1d10cc39eef007a948",
+      "packagedSha256": "a84dd01d4f472e1608a9197559185cc8c66560bc43124d1d10cc39eef007a948",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/src/main.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "8b6146d33635a9ddcb2054156eb6157b90ffe61ab4723b06b2ff65dea8964c7e",
+      "packagedSha256": "8b6146d33635a9ddcb2054156eb6157b90ffe61ab4723b06b2ff65dea8964c7e",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/src/mcp-probe.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "8fff21ff70c5778519158e10beeee1ea7eec0084ed5e6307a14dba35cc2a5e81",
+      "packagedSha256": "8fff21ff70c5778519158e10beeee1ea7eec0084ed5e6307a14dba35cc2a5e81",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/test/interaction.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "eec92895dff9a2f27ece0d8fd19cdbcf3357aae1afb37c68dd41f6530f3f9b2d",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/test/live-loop.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "d1ce9c28543bdd1749d0a654467b565e82f8559d50d49b2dc19eedef00fd4165",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/test/llm-config.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "be4b408e1eee0a3358525730bfea2ae6ef3c1f41ce68415013e8d3a7bccfb100",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/test/openai-protocol.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "1276104c885ba4c88b94fb32db0490d188d10a2436e01c4d3c230187e21fd0c2",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/test/video-stream.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "d3ef771f77e0070c49a9aaa03a58e6263a97add9118aedea4c030a3fb1e03626",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "node/src/audit.mjs",
+      "location": "node",
+      "same": true,
+      "sourceSha256": "d3b394619e412df21dee364568500a9ea4a971c773ff836c53eeb17507c9ccdb",
+      "packagedSha256": "d3b394619e412df21dee364568500a9ea4a971c773ff836c53eeb17507c9ccdb",
+      "metadataMatch": null
+    },
+    {
+      "path": "node/src/platform-service.mjs",
+      "location": "node",
+      "same": true,
+      "sourceSha256": "d4cc4bbbadb09fe6f6ac3772d6ba6189b2076ff0a94807685e08db83de80b81e",
+      "packagedSha256": "d4cc4bbbadb09fe6f6ac3772d6ba6189b2076ff0a94807685e08db83de80b81e",
+      "metadataMatch": null
+    },
+    {
+      "path": "node/src/platform.mjs",
+      "location": "node",
+      "same": true,
+      "sourceSha256": "7fe6d039c630e8ebf804ece60009cb633e2d66d79801514fc896a764199c7806",
+      "packagedSha256": "7fe6d039c630e8ebf804ece60009cb633e2d66d79801514fc896a764199c7806",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/tests/test_linux_x11.py",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "1a4714679f590de86de2ba618e882f7d2c16dcbb06f86c5c93ec1c8cd4998f01",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/bridge.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "05024786ba2e8a16fca6d775fe0814971be6de9f92b51a619e4f3bc36bfd362d",
+      "packagedSha256": "05024786ba2e8a16fca6d775fe0814971be6de9f92b51a619e4f3bc36bfd362d",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/contracts.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "c27a62a478e53e42a45325f815e8b8c25c4b0e8fac9e1d02f6808109b4522b80",
+      "packagedSha256": "c27a62a478e53e42a45325f815e8b8c25c4b0e8fac9e1d02f6808109b4522b80",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/execution.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "4be5fc689f829ffa6dec2554d3e3756160fd03a6c499db87e428165c722be3eb",
+      "packagedSha256": "4be5fc689f829ffa6dec2554d3e3756160fd03a6c499db87e428165c722be3eb",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/darwin.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "ab16809eaf27e096c2208660cdf78ef47521f3933a53ac53a3ebecd4f3aeece7",
+      "packagedSha256": "ab16809eaf27e096c2208660cdf78ef47521f3933a53ac53a3ebecd4f3aeece7",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/linux_atspi.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "3be422039ebf7d1aa5681db5466c0a900d355121099018d9e49963f67c128f82",
+      "packagedSha256": "3be422039ebf7d1aa5681db5466c0a900d355121099018d9e49963f67c128f82",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/linux_x11.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "813a5a363174cecd52c73b3314311c807348812d2e450b1907b4359a08cd01ab",
+      "packagedSha256": "813a5a363174cecd52c73b3314311c807348812d2e450b1907b4359a08cd01ab",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/mock.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "43b660fb8a4ff193e20ea3d96ff6fe7e5ed600eeac5ea34d26b07a45775fe377",
+      "packagedSha256": "43b660fb8a4ff193e20ea3d96ff6fe7e5ed600eeac5ea34d26b07a45775fe377",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/win32.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "3e220f39cd7441e724860315597ebdf6f712381f54df36f729f91f16aa911900",
+      "packagedSha256": "3e220f39cd7441e724860315597ebdf6f712381f54df36f729f91f16aa911900",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/policy.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "8dfac8f9da19f66dab3997e18ce6f28824eb476404f248bab1a06770293ffa6b",
+      "packagedSha256": "8dfac8f9da19f66dab3997e18ce6f28824eb476404f248bab1a06770293ffa6b",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/PRIVACY-0.2.5.md",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "4fff4a58fc5b2547ee8210246af93846f70dcbaf28ef692b8a63ae8c3074bf44",
+      "packagedSha256": "4fff4a58fc5b2547ee8210246af93846f70dcbaf28ef692b8a63ae8c3074bf44",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/endpoint-security.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "f4b6191e7594569ca16a1cc48c771a9bfc4b6b1466ec9d32658cf87fd1ec989b",
+      "packagedSha256": "f4b6191e7594569ca16a1cc48c771a9bfc4b6b1466ec9d32658cf87fd1ec989b",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/privacy-e2e-smoke.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "9c93bc993d02d4f1e5327f870176182117cf2e342d0fce863c8e0c6731ec3a1e",
+      "packagedSha256": "9c93bc993d02d4f1e5327f870176182117cf2e342d0fce863c8e0c6731ec3a1e",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/privacy-mask-worker.py",
+      "location": "privacy-resource",
+      "same": true,
+      "sourceSha256": "674f2973e55057f2a9464ff48fe5feea0c670fe4decf0211d912c01ef8639786",
+      "packagedSha256": "674f2973e55057f2a9464ff48fe5feea0c670fe4decf0211d912c01ef8639786",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/live-loop/privacy-mask.mjs",
+      "location": "asar",
+      "same": true,
+      "sourceSha256": "b98a5541d92f38b9a0b67cbbfa3f1dc821c1dcbea5047bdb262d54a1d2d4bbcc",
+      "packagedSha256": "b98a5541d92f38b9a0b67cbbfa3f1dc821c1dcbea5047bdb262d54a1d2d4bbcc",
+      "metadataMatch": null
+    },
+    {
+      "path": "desktop-shell/test/privacy-security.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "64dd5781e657e396f0b0e6c0aa62d233774dbaa60bde96559e640419da0e6d60",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "node/src/audit-redaction.mjs",
+      "location": "node",
+      "same": true,
+      "sourceSha256": "7db2a3bfcb3e397508876a82efa7d7ec84c3025170b4c53263ff81931edfebdd",
+      "packagedSha256": "7db2a3bfcb3e397508876a82efa7d7ec84c3025170b4c53263ff81931edfebdd",
+      "metadataMatch": null
+    },
+    {
+      "path": "node/src/child-env.mjs",
+      "location": "node",
+      "same": true,
+      "sourceSha256": "27f62132957f1582dd3b1b6711275693460c4e3385ae1318eaad4e16fbf29924",
+      "packagedSha256": "27f62132957f1582dd3b1b6711275693460c4e3385ae1318eaad4e16fbf29924",
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/tests/test_privacy_mask.py",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "8b6595cb461f7b7ad6fa30a59e30e408d8cc696121d5d3ae414197d3ea4e63b2",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "path": "platform/wordspirit_platform/privacy.py",
+      "location": "platform",
+      "same": true,
+      "sourceSha256": "dc97d18c2951cf020f04219e5375b9cd5484b3f535ef2f0fa1f9c6f3b097da4a",
+      "packagedSha256": "dc97d18c2951cf020f04219e5375b9cd5484b3f535ef2f0fa1f9c6f3b097da4a",
+      "metadataMatch": null
+    }
+  ],
+  "allRuntimeMatch": true,
+  "broaderCompared": 59,
+  "broaderMismatches": [],
+  "pass": true
+}

@@ -1,0 +1,19 @@
+{
+  "source": "asar/app/live-loop/evidence.mjs",
+  "scenario": "run-directory-not-precreated; matches service recursive creation",
+  "before": {
+    "directoryMode": "700",
+    "framesMode": "700",
+    "files": [
+      {
+        "name": "v-debug-qa.jpg",
+        "mode": "600"
+      }
+    ]
+  },
+  "framesExistsAfterNormalExit": false,
+  "regionsExistsAfterNormalExit": false,
+  "metadataEventsRetained": true,
+  "pass": true,
+  "preexistingDirectoryNote": "EvidenceStore does not chmod an already existing top-level directory; packaged-01 QA precreated it as 0755, while image files remained 0600 and cleanup passed."
+}
