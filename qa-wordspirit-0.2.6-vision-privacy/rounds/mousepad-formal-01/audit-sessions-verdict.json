@@ -1,0 +1,31 @@
+{
+  "pass": true,
+  "rows": [
+    {
+      "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa-0.2.6/rounds/mousepad-formal-01/live-vision/audit.jsonl",
+      "sessionId": "live_5xbl_UrJjrVTMQ",
+      "ok": true,
+      "reason": null,
+      "count": 48,
+      "lastSeq": 48,
+      "gaps": [],
+      "complete": true,
+      "session": {
+        "ok": true,
+        "reason": null,
+        "sessionId": "live_5xbl_UrJjrVTMQ",
+        "count": 39,
+        "firstSeq": 1,
+        "lastSeq": 48,
+        "sessionSeq": 39,
+        "head": "3b5f403d0cdb58fb7a2d3e11b6322554e9f5b279ebbff67330f710041b851582",
+        "mode": "anchored",
+        "legacy": false,
+        "legacyEvents": 0,
+        "anchoredEvents": 39,
+        "complete": true,
+        "source": "file"
+      }
+    }
+  ]
+}

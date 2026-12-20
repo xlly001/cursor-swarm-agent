@@ -1,0 +1,72 @@
+{
+  "schema": "wordspirit-0.2.6-independent-qa-v1",
+  "generatedAt": "2026-12-20T15:17:13.908910+00:00",
+  "overall": "PASS",
+  "blockers": [],
+  "requirementResults": [
+    {
+      "id": "artifact",
+      "verdict": "PASS",
+      "summary": "117745443 bytes; SHA cbf27c348b9523799fa56a9368dbafd9a8623ef9188040aaa53ffda3b99b5296; SHA256SUMS 38/38 before and after; no modification/repackaging."
+    },
+    {
+      "id": "loopback-default-block",
+      "verdict": "PASS",
+      "summary": "8/8 URLs returned LLM_ENDPOINT_ADDRESS_BLOCKED: https/http 127.0.0.1, 127.42.0.1, ::1 and full IPv6, localhost and localhost.; local CA default serverHits=0. DNS loopback and mixed public+loopback returned ADDRESS_BLOCKED."
+    },
+    {
+      "id": "loopback-explicit-switch",
+      "verdict": "PASS",
+      "summary": "WORDSPIRIT_LLM_ALLOW_LOOPBACK=1 allowed local HTTPS 200 with serverHits=1 and loopback HTTP; both legacy HTTP-only switches remained blocked."
+    },
+    {
+      "id": "ssrf-307-8mib",
+      "verdict": "PASS",
+      "summary": "RFC1918/CGNAT/link-local/ULA/mapped and metadata cases blocked, including with loopback switch; 307 LLM_REDIRECT_BLOCKED secondHits=0; 8MiB+100 LLM_RESPONSE_TOO_LARGE."
+    },
+    {
+      "id": "privacy-e2e",
+      "verdict": "PASS",
+      "summary": "12/12; three outbound JPEGs independently decoded, all password/token/OTP sampled pixels non-near-black=0; payment POL-109 no execution; unavailable mask requestsAdded=0; five parent secrets absent from platform child."
+    },
+    {
+      "id": "disk-debug-lifecycle",
+      "verdict": "PASS",
+      "summary": "No product JPEG/frames/regions in three Mousepad runs; run dirs 0700. Packaged EvidenceStore debug dirs 0700 and JPEG 0600; normal exit removed frames/regions and retained events."
+    },
+    {
+      "id": "mousepad-zero-process",
+      "verdict": "PASS",
+      "summary": "Three formal rounds each 7/7 from zero Mousepad: launch_app,click,type,key,done; POL-107 HUD button approval and verified launch; exact 12-byte file hash; 3 clean annotations, decodeErrors=0, no desktopCapturer/screenshot tools, click hashes bound; unknown app blocked with zero process."
+    },
+    {
+      "id": "delta-parity",
+      "verdict": "PASS",
+      "summary": "Delta SHA 5b26e9a60af6b8249157b7bb638ca3bef10efd6d4d6519fd6a36ea329725455d; git apply --check/apply and diff-check passed on clean 0.2.5 tree 7f1ceac67e9d586ef59dde70239fa6bca02a2e5e. 8 runtime/metadata rows and 59 broader live-loop/src files matched; 6 docs/lock/build/test files source-only by packaging design."
+    },
+    {
+      "id": "audit",
+      "verdict": "PASS",
+      "summary": "Product verifier and independent Python recomputation passed for privacy E2E plus 3 Mousepad audits: 169 events total, global and 39-event session chains, head anchors; no input/model free text/window title/secret/image data hits."
+    }
+  ],
+  "unverified": {
+    "realGuiPasswordOtpToken": "UNVERIFIED",
+    "windows": "UNVERIFIED",
+    "realExternalVlm": "UNVERIFIED"
+  },
+  "scopeNotes": [
+    "ASR used explicit WORDSPIRIT_ASR_MODE=mock; rawText=mock. WAV PCM/renderer/IPC path executed, but real Paraformer Chinese recognition was not verified.",
+    "DNS branch used a controlled lookupImpl returning loopback, mixed public+loopback and RFC1918 records; direct localhost URL blocking was also tested before DNS.",
+    "Two earlier app attempts failed before initialization because QA display environment still referenced dead :111; preserved as infra artifacts and excluded from formal rounds. Formal rounds are mousepad-formal-01..03 on persistent :113.",
+    "Only targeted acceptance and independent probes were run; full platform/node/desktop suites were not independently rerun.",
+    "Enterprise proxy, DNS rebinding race, real metadata reachability, multi-monitor/DPI, FUSE and install/update rollback remain unverified.",
+    "SIGKILL/crash cleanup and pre-existing permissive top-level evidence directories are not covered by normal-exit lifecycle result."
+  ],
+  "artifact": {
+    "bytes": 117745443,
+    "sha256": "cbf27c348b9523799fa56a9368dbafd9a8623ef9188040aaa53ffda3b99b5296",
+    "sha256sums": "38/38 initial and final"
+  },
+  "evidenceRoot": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa-0.2.6"
+}

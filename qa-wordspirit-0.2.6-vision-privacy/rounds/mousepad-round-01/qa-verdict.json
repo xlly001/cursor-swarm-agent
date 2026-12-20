@@ -1,0 +1,32 @@
+{
+  "pass": false,
+  "errors": [
+    "ENOENT: no such file or directory, open '/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa-0.2.6/rounds/mousepad-round-01/applaunch-result.json'",
+    "exit 139",
+    "script failed ",
+    "actions ",
+    "launch HUD/ticket approval missing",
+    "launch preview undefined",
+    "launch not verified/focused",
+    "launch app/args mismatch",
+    "file mismatch",
+    "capture/decode",
+    "annotations",
+    "unknown undefined",
+    "screenshot/tool path",
+    "click fingerprint"
+  ],
+  "exitCode": 139,
+  "checks": "0/0",
+  "actions": [],
+  "launch": {},
+  "file": {
+    "sha256": null
+  },
+  "annotations": {
+    "gated": 0,
+    "allClean": true
+  },
+  "clickBindings": [],
+  "auditSessionIds": []
+}

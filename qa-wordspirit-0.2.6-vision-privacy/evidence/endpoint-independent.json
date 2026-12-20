@@ -1,0 +1,177 @@
+{
+  "schema": "qa-026-endpoint-independent-v1",
+  "defaultBlocked": [
+    {
+      "url": "https://127.0.0.1:9/v1",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "url": "http://127.0.0.1:9/v1",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "url": "https://127.42.0.1:9/v1",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "url": "https://[::1]:9/v1",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "url": "https://[0:0:0:0:0:0:0:1]:9/v1",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "url": "https://localhost:9/v1",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "url": "https://localhost.:9/v1",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "url": "http://localhost:9/v1",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    }
+  ],
+  "switches": [
+    {
+      "name": "old-http-switch-alone",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "security": {
+        "allowLoopback": false,
+        "allowInsecureHttp": false
+      },
+      "pass": true
+    },
+    {
+      "name": "old-test-http-switch-alone",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "security": {
+        "allowLoopback": false,
+        "allowInsecureHttp": false
+      },
+      "pass": true
+    },
+    {
+      "name": "new-switch",
+      "code": null,
+      "security": {
+        "allowLoopback": true,
+        "allowInsecureHttp": true
+      },
+      "pass": true
+    }
+  ],
+  "dns": [
+    {
+      "name": "dns-loopback-default",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "name": "dns-mixed-public-loopback",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "name": "dns-loopback-allowed-switch",
+      "code": null,
+      "pass": true
+    },
+    {
+      "name": "dns-rfc1918-still-blocked-switch",
+      "code": "LLM_ENDPOINT_DNS_BLOCKED",
+      "pass": true
+    }
+  ],
+  "privateAndMetadata": [
+    {
+      "target": "10.1.2.3",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "172.16.0.1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "192.168.1.2",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "100.64.0.1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "169.254.169.254",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_METADATA_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "fd00::1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "fe80::1",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "::ffff:10.1.2.3",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "::ffff:169.254.169.254",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+      "pass": true
+    },
+    {
+      "target": "metadata.google.internal",
+      "classified": "blocked",
+      "code": "LLM_ENDPOINT_METADATA_BLOCKED",
+      "pass": true
+    }
+  ],
+  "redirect": {
+    "code": "LLM_REDIRECT_BLOCKED",
+    "secondHits": 0,
+    "pass": true
+  },
+  "large": {
+    "code": "LLM_RESPONSE_TOO_LARGE",
+    "bytes": 8388708,
+    "pass": true
+  },
+  "localCa": {
+    "defaultCode": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+    "defaultServerHits": 0,
+    "allowedStatus": 200,
+    "allowedCode": null,
+    "allowedServerHits": 1,
+    "pass": true
+  },
+  "pass": true
+}

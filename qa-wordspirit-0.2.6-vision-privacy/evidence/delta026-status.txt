@@ -1,0 +1,15 @@
+ M INTEGRATION.md
+ D desktop-shell/PRIVACY-0.2.5.md
+ M desktop-shell/live-loop/endpoint-security.mjs
+ M desktop-shell/live-loop/hud.html
+ M desktop-shell/live-loop/hud.js
+ M desktop-shell/live-loop/llm-config.mjs
+ M desktop-shell/live-loop/privacy-e2e-smoke.mjs
+ M desktop-shell/package-lock.json
+ M desktop-shell/package.json
+ M desktop-shell/scripts/finalize-release.mjs
+ M desktop-shell/src/brand.mjs
+ M desktop-shell/test/llm-config.test.mjs
+ M desktop-shell/test/openai-protocol.test.mjs
+ M desktop-shell/test/privacy-security.test.mjs
+?? desktop-shell/PRIVACY-0.2.6.md

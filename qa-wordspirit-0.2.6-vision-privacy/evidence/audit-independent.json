@@ -1,0 +1,202 @@
+{
+  "schema": "qa-independent-audit-v1",
+  "method": "Python SHA-256 recomputation of global/session chains plus raw JSONL content scan",
+  "pass": true,
+  "files": [
+    {
+      "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa-0.2.6/rounds/privacy-e2e/audit.jsonl",
+      "events": 25,
+      "firstSeq": 1,
+      "lastSeq": 25,
+      "globalHead": "dd4009f967ff31ab4fd9fdbbb7c297616f5ee84ea5ca5819a2de98cb695a88c8",
+      "headAnchor": {
+        "seq": 25,
+        "hash": "dd4009f967ff31ab4fd9fdbbb7c297616f5ee84ea5ca5819a2de98cb695a88c8",
+        "ts": 1797778564293,
+        "file": "audit.jsonl"
+      },
+      "sessions": [
+        {
+          "sessionId": "live_EVS-3ap-cGSmMw",
+          "count": 25,
+          "sessionSeq": 25,
+          "head": "bd2ab41774bc06385838edc2987139485ab968bcb16a809907f2f3da00788992"
+        }
+      ],
+      "types": {
+        "screen.captured": 8,
+        "live.started": 3,
+        "live.frame": 3,
+        "live.action_proposed": 3,
+        "action.previewed": 2,
+        "action.executed": 1,
+        "live.action_executed": 1,
+        "live.finished": 3,
+        "live.error": 1
+      },
+      "fileMode": "0o600",
+      "anchorMode": "0o600",
+      "content": {
+        "stringsScanned": 355,
+        "secretHits": [],
+        "forbiddenFields": [],
+        "cjkStrings": [],
+        "argsCount": 0,
+        "badArgs": [],
+        "pass": true
+      },
+      "errors": [],
+      "pass": true
+    },
+    {
+      "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa-0.2.6/rounds/mousepad-formal-01/live-vision/audit.jsonl",
+      "events": 48,
+      "firstSeq": 1,
+      "lastSeq": 48,
+      "globalHead": "9a37acf24cf4d809b2d83cc3b393c87f756553a00a178f13f3f8538d71209610",
+      "headAnchor": {
+        "seq": 48,
+        "hash": "9a37acf24cf4d809b2d83cc3b393c87f756553a00a178f13f3f8538d71209610",
+        "ts": 1797779064222,
+        "file": "audit.jsonl"
+      },
+      "sessions": [
+        {
+          "sessionId": "live_5xbl_UrJjrVTMQ",
+          "count": 39,
+          "sessionSeq": 39,
+          "head": "3b5f403d0cdb58fb7a2d3e11b6322554e9f5b279ebbff67330f710041b851582"
+        }
+      ],
+      "types": {
+        "live.instruction_human_confirmed": 1,
+        "live.started": 1,
+        "screen.captured": 12,
+        "live.video_frame": 5,
+        "live.action_proposed": 5,
+        "action.previewed": 4,
+        "action.confirmed": 1,
+        "action.executed": 4,
+        "live.action_executed": 4,
+        "live.annotation_shown": 3,
+        "live.annotation_faded": 3,
+        "live.annotation_clean_keyframe": 3,
+        "live.finished": 1,
+        "action.preview_failed": 1
+      },
+      "fileMode": "0o600",
+      "anchorMode": "0o600",
+      "content": {
+        "stringsScanned": 706,
+        "secretHits": [],
+        "forbiddenFields": [],
+        "cjkStrings": [],
+        "argsCount": 1,
+        "badArgs": [],
+        "pass": true
+      },
+      "errors": [],
+      "pass": true
+    },
+    {
+      "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa-0.2.6/rounds/mousepad-formal-02/live-vision/audit.jsonl",
+      "events": 48,
+      "firstSeq": 1,
+      "lastSeq": 48,
+      "globalHead": "e315af992d3c811b4d04a8ed5261a0f71d84b747ee69b9b01dfdc279cbbe8c63",
+      "headAnchor": {
+        "seq": 48,
+        "hash": "e315af992d3c811b4d04a8ed5261a0f71d84b747ee69b9b01dfdc279cbbe8c63",
+        "ts": 1797779108859,
+        "file": "audit.jsonl"
+      },
+      "sessions": [
+        {
+          "sessionId": "live_quRTgWCxzP7i1A",
+          "count": 39,
+          "sessionSeq": 39,
+          "head": "07a8fefd4608f4430fa6f9028f929ddd9e5d389a3ab8e17a07ad7f2dfdb3cd73"
+        }
+      ],
+      "types": {
+        "live.instruction_human_confirmed": 1,
+        "live.started": 1,
+        "screen.captured": 12,
+        "live.video_frame": 5,
+        "live.action_proposed": 5,
+        "action.previewed": 4,
+        "action.confirmed": 1,
+        "action.executed": 4,
+        "live.action_executed": 4,
+        "live.annotation_shown": 3,
+        "live.annotation_faded": 3,
+        "live.annotation_clean_keyframe": 3,
+        "live.finished": 1,
+        "action.preview_failed": 1
+      },
+      "fileMode": "0o600",
+      "anchorMode": "0o600",
+      "content": {
+        "stringsScanned": 706,
+        "secretHits": [],
+        "forbiddenFields": [],
+        "cjkStrings": [],
+        "argsCount": 1,
+        "badArgs": [],
+        "pass": true
+      },
+      "errors": [],
+      "pass": true
+    },
+    {
+      "file": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-privacy-qa-0.2.6/rounds/mousepad-formal-03/live-vision/audit.jsonl",
+      "events": 48,
+      "firstSeq": 1,
+      "lastSeq": 48,
+      "globalHead": "a604c3418233db47841946418283048e7fe937d29b4de8b67cf31efca4cde82b",
+      "headAnchor": {
+        "seq": 48,
+        "hash": "a604c3418233db47841946418283048e7fe937d29b4de8b67cf31efca4cde82b",
+        "ts": 1797779152680,
+        "file": "audit.jsonl"
+      },
+      "sessions": [
+        {
+          "sessionId": "live_uMNQWALQuezhyw",
+          "count": 39,
+          "sessionSeq": 39,
+          "head": "b3e70c9e9b6adfb50608a57fab5ac6bdf913b32db49b25d027fcecea84ebf0e6"
+        }
+      ],
+      "types": {
+        "live.instruction_human_confirmed": 1,
+        "live.started": 1,
+        "screen.captured": 12,
+        "live.video_frame": 5,
+        "live.action_proposed": 5,
+        "action.previewed": 4,
+        "action.confirmed": 1,
+        "action.executed": 4,
+        "live.action_executed": 4,
+        "live.annotation_shown": 3,
+        "live.annotation_faded": 3,
+        "live.annotation_clean_keyframe": 3,
+        "live.finished": 1,
+        "action.preview_failed": 1
+      },
+      "fileMode": "0o600",
+      "anchorMode": "0o600",
+      "content": {
+        "stringsScanned": 706,
+        "secretHits": [],
+        "forbiddenFields": [],
+        "cjkStrings": [],
+        "argsCount": 1,
+        "badArgs": [],
+        "pass": true
+      },
+      "errors": [],
+      "pass": true
+    }
+  ]
+}

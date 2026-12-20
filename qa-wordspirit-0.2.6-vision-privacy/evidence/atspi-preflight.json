@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "degraded": [],
+  "app": "mousepad",
+  "windowId": "10485763",
+  "maskReady": true,
+  "reasons": [],
+  "focus": {
+    "elementId": "ax-23a3356761",
+    "role": "text",
+    "rect": {
+      "x": 6,
+      "y": 60,
+      "width": 638,
+      "height": 446
+    },
+    "windowId": "10485763",
+    "sha256": "a783985f1e890c7ac184bfd94da39f9083c5c520ec1e98e72f5dcfd98ac4ebdf"
+  },
+  "truncated": false
+}

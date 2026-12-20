@@ -1,0 +1,6 @@
+{
+  "classification": "INFRA_FAIL_NOT_PRODUCT_RESULT",
+  "exitCode": 139,
+  "error": "Missing X server or $DISPLAY; Xvnc :111 exited before app initialization",
+  "countedInFormalRounds": false
+}

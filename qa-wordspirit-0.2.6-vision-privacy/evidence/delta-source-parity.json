@@ -1,0 +1,168 @@
+{
+  "baseTree": "7f1ceac67e9d586ef59dde70239fa6bca02a2e5e",
+  "qaCommit": "224bac5f4e7b5267b41f779e36a0577547dab20f",
+  "deltaPaths": 14,
+  "runtimeRows": 8,
+  "allRuntimeMatch": true,
+  "sourceOnly": [
+    "INTEGRATION.md",
+    "desktop-shell/package-lock.json",
+    "desktop-shell/scripts/finalize-release.mjs",
+    "desktop-shell/test/llm-config.test.mjs",
+    "desktop-shell/test/openai-protocol.test.mjs",
+    "desktop-shell/test/privacy-security.test.mjs"
+  ],
+  "rows": [
+    {
+      "oldPath": "INTEGRATION.md",
+      "path": "INTEGRATION.md",
+      "packaged": null,
+      "sourceOnlyByDesign": true,
+      "same": null,
+      "sourceSha256": "e11aabbc33b634f00523f1dd6dadadbd8e87ccd12c2053628e8ee7bfdabb4db0",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/PRIVACY-0.2.5.md",
+      "path": "desktop-shell/PRIVACY-0.2.6.md",
+      "packaged": "PRIVACY-0.2.6.md",
+      "sourceOnlyByDesign": false,
+      "same": true,
+      "sourceSha256": "0c5cd3c6e1be2e54dbe0273a2de95dbb3def81644f30624411f667913d4f85a9",
+      "packagedSha256": "0c5cd3c6e1be2e54dbe0273a2de95dbb3def81644f30624411f667913d4f85a9",
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/live-loop/endpoint-security.mjs",
+      "path": "desktop-shell/live-loop/endpoint-security.mjs",
+      "packaged": "live-loop/endpoint-security.mjs",
+      "sourceOnlyByDesign": false,
+      "same": true,
+      "sourceSha256": "49cfe081d95b7390d80f4d6cc7aaa9ebf9b668dc129f9b491dc54375b90d7c5c",
+      "packagedSha256": "49cfe081d95b7390d80f4d6cc7aaa9ebf9b668dc129f9b491dc54375b90d7c5c",
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/live-loop/hud.html",
+      "path": "desktop-shell/live-loop/hud.html",
+      "packaged": "live-loop/hud.html",
+      "sourceOnlyByDesign": false,
+      "same": true,
+      "sourceSha256": "09af57ff590a491829ab2e5ced77fbe560e98296a46434ea66ff21053862d184",
+      "packagedSha256": "09af57ff590a491829ab2e5ced77fbe560e98296a46434ea66ff21053862d184",
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/live-loop/hud.js",
+      "path": "desktop-shell/live-loop/hud.js",
+      "packaged": "live-loop/hud.js",
+      "sourceOnlyByDesign": false,
+      "same": true,
+      "sourceSha256": "a5491d04d0503ab4160198ec28ae7703a7c7db47da19948d0244abab0a6f9913",
+      "packagedSha256": "a5491d04d0503ab4160198ec28ae7703a7c7db47da19948d0244abab0a6f9913",
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/live-loop/llm-config.mjs",
+      "path": "desktop-shell/live-loop/llm-config.mjs",
+      "packaged": "live-loop/llm-config.mjs",
+      "sourceOnlyByDesign": false,
+      "same": true,
+      "sourceSha256": "2cba8662065079a9ac19c62b6f2b85c10698de3ff283b6a662587e5ec735fd33",
+      "packagedSha256": "2cba8662065079a9ac19c62b6f2b85c10698de3ff283b6a662587e5ec735fd33",
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/live-loop/privacy-e2e-smoke.mjs",
+      "path": "desktop-shell/live-loop/privacy-e2e-smoke.mjs",
+      "packaged": "live-loop/privacy-e2e-smoke.mjs",
+      "sourceOnlyByDesign": false,
+      "same": true,
+      "sourceSha256": "9cdd7dbf4f8de94d009ee7550771a16de07ed27a0ca5bf802767aced934c05da",
+      "packagedSha256": "9cdd7dbf4f8de94d009ee7550771a16de07ed27a0ca5bf802767aced934c05da",
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/package-lock.json",
+      "path": "desktop-shell/package-lock.json",
+      "packaged": null,
+      "sourceOnlyByDesign": true,
+      "same": null,
+      "sourceSha256": "634ddabbdc2012ae2c725e4f66fa8e79e49a38ecdd3ddbe33b9f49f601126859",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/package.json",
+      "path": "desktop-shell/package.json",
+      "packaged": "package.json",
+      "sourceOnlyByDesign": false,
+      "same": true,
+      "sourceSha256": "7fd218c5e82658a8ea03fff2682d93d5c2ac22e4f36c2157a2c9c3f1efb267a9",
+      "packagedSha256": "0e01aa3b4c048e8a404f4f5b91c2c83f88bc7cf105a050e3db6fb3d25aad4646",
+      "metadataMatch": {
+        "name": true,
+        "version": true,
+        "private": true,
+        "type": true,
+        "main": true,
+        "author": true,
+        "desktopName": true
+      }
+    },
+    {
+      "oldPath": "desktop-shell/scripts/finalize-release.mjs",
+      "path": "desktop-shell/scripts/finalize-release.mjs",
+      "packaged": null,
+      "sourceOnlyByDesign": true,
+      "same": null,
+      "sourceSha256": "a2e47859c43948608cc55a9fe6d2fada2ee3ce54ee487b3842051aa5e1f0e043",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/src/brand.mjs",
+      "path": "desktop-shell/src/brand.mjs",
+      "packaged": "src/brand.mjs",
+      "sourceOnlyByDesign": false,
+      "same": true,
+      "sourceSha256": "d89110933cbd331e65f9e3a6e487c7d7ae4076613bafbc315557242f1ca8b986",
+      "packagedSha256": "d89110933cbd331e65f9e3a6e487c7d7ae4076613bafbc315557242f1ca8b986",
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/test/llm-config.test.mjs",
+      "path": "desktop-shell/test/llm-config.test.mjs",
+      "packaged": null,
+      "sourceOnlyByDesign": true,
+      "same": null,
+      "sourceSha256": "b7c68711ed212257e4fc608b539d480ae3cdfd7cd98c45e3131c0ff581017da1",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/test/openai-protocol.test.mjs",
+      "path": "desktop-shell/test/openai-protocol.test.mjs",
+      "packaged": null,
+      "sourceOnlyByDesign": true,
+      "same": null,
+      "sourceSha256": "7e653f6c1d2886043d16b5641b34cde6736b3e2ee362cb718bc8038bd29286e4",
+      "packagedSha256": null,
+      "metadataMatch": null
+    },
+    {
+      "oldPath": "desktop-shell/test/privacy-security.test.mjs",
+      "path": "desktop-shell/test/privacy-security.test.mjs",
+      "packaged": null,
+      "sourceOnlyByDesign": true,
+      "same": null,
+      "sourceSha256": "47d206e0e70547fe218c5d92f9d488fd7452f26d4bb12cbc2401cd9721baa8c1",
+      "packagedSha256": null,
+      "metadataMatch": null
+    }
+  ],
+  "broaderCompared": 59,
+  "broaderMismatches": [],
+  "pass": true
+}

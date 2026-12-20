@@ -1,0 +1,31 @@
+{
+  "pass": true,
+  "exitCode": 0,
+  "checks": "12/12",
+  "failed": [],
+  "loopbackRegression": {
+    "defaultBlocked": [
+      {
+        "url": "https://127.0.0.1:9/v1",
+        "code": "LLM_ENDPOINT_ADDRESS_BLOCKED"
+      },
+      {
+        "url": "https://[::1]:9/v1",
+        "code": "LLM_ENDPOINT_ADDRESS_BLOCKED"
+      },
+      {
+        "url": "https://localhost:9/v1",
+        "code": "LLM_ENDPOINT_ADDRESS_BLOCKED"
+      }
+    ],
+    "oldHttpSwitchIgnored": "LLM_ENDPOINT_ADDRESS_BLOCKED",
+    "allowed": true
+  },
+  "childPresent": {
+    "OPENAI_API_KEY": false,
+    "WORDSPIRIT_LLM_KEY": false,
+    "WORDSPIRIT_LLM_API_KEY": false,
+    "LLM_API_KEY": false,
+    "CUSTOM_PRIVACY_TEST_API_KEY": false
+  }
+}

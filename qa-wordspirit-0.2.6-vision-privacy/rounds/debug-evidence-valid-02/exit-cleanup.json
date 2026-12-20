@@ -1,0 +1,17 @@
+{
+  "pass": true,
+  "source": "0.2.6 asar evidence.mjs",
+  "before": {
+    "directoryMode": "700",
+    "framesMode": "700",
+    "files": [
+      {
+        "name": "v-debug-026.jpg",
+        "mode": "600"
+      }
+    ]
+  },
+  "framesExists": false,
+  "regionsExists": false,
+  "eventsRetained": true
+}
