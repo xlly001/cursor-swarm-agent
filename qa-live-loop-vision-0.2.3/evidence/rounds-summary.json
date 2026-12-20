@@ -1,0 +1,230 @@
+{
+  "rounds": [
+    {
+      "id": "vision-01",
+      "pass": true,
+      "errors": [],
+      "checks": "24/24",
+      "first": {
+        "outcome": "superseded",
+        "stopReason": "voice_barge_in",
+        "actions": [
+          "wait",
+          "click"
+        ],
+        "typeOrKey": 0
+      },
+      "second": {
+        "outcome": "done",
+        "actions": [
+          "click",
+          "type",
+          "key",
+          "done"
+        ],
+        "decodeErrors": 0,
+        "annotations": {
+          "shown": 4,
+          "clean": 4,
+          "failed": 0
+        }
+      },
+      "file": {
+        "bytes": 21,
+        "sha256": "a100961a2123e17df26762808a8debb569ff1a8ebfbe171e27bce26961baa39a"
+      },
+      "images": {
+        "secondRequests": 4,
+        "everyFullJpegValid": true,
+        "dirtyRequests": 1,
+        "maxDirtyImages": 4
+      },
+      "abort": {
+        "pendingRequest": {
+          "index": 2,
+          "phase": "wait-barge",
+          "aborted": true
+        },
+        "cancelledFirstRequest": true
+      },
+      "llmConfig": {
+        "path": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-qa/rounds/vision-01/home/.wordspirit/config/llm.json",
+        "mode": "600",
+        "storedTestKey": true,
+        "leaks": []
+      },
+      "http503": {
+        "outcome": "error",
+        "errorCode": "LLM_UPSTREAM_ERROR",
+        "error": "LLM_UPSTREAM_ERROR: 视觉端点上游错误（HTTP 503）",
+        "modelMode": "openai",
+        "steps": 0
+      },
+      "capture": {
+        "desktopCapturerCalls": 0,
+        "toolsNull": true,
+        "forbidden": []
+      },
+      "clickBindings": [
+        {
+          "frameFingerprint": "343ce73db35d6e69b3cdd3a97e74ccd945fd5fdab67c5cb5d226557cecb33b11",
+          "actionFingerprint": "343ce73db35d6e69b3cdd3a97e74ccd945fd5fdab67c5cb5d226557cecb33b11",
+          "modelFingerprint": "343ce73db35d6e69b3cdd3a97e74ccd945fd5fdab67c5cb5d226557cecb33b11",
+          "matches": true
+        }
+      ]
+    },
+    {
+      "id": "vision-02",
+      "pass": true,
+      "errors": [],
+      "checks": "24/24",
+      "first": {
+        "outcome": "superseded",
+        "stopReason": "voice_barge_in",
+        "actions": [
+          "wait",
+          "click"
+        ],
+        "typeOrKey": 0
+      },
+      "second": {
+        "outcome": "done",
+        "actions": [
+          "click",
+          "type",
+          "key",
+          "done"
+        ],
+        "decodeErrors": 0,
+        "annotations": {
+          "shown": 4,
+          "clean": 4,
+          "failed": 0
+        }
+      },
+      "file": {
+        "bytes": 21,
+        "sha256": "a100961a2123e17df26762808a8debb569ff1a8ebfbe171e27bce26961baa39a"
+      },
+      "images": {
+        "secondRequests": 4,
+        "everyFullJpegValid": true,
+        "dirtyRequests": 1,
+        "maxDirtyImages": 4
+      },
+      "abort": {
+        "pendingRequest": {
+          "index": 2,
+          "phase": "wait-barge",
+          "aborted": true
+        },
+        "cancelledFirstRequest": true
+      },
+      "llmConfig": {
+        "path": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-qa/rounds/vision-02/home/.wordspirit/config/llm.json",
+        "mode": "600",
+        "storedTestKey": true,
+        "leaks": []
+      },
+      "http503": {
+        "outcome": "error",
+        "errorCode": "LLM_UPSTREAM_ERROR",
+        "error": "LLM_UPSTREAM_ERROR: 视觉端点上游错误（HTTP 503）",
+        "modelMode": "openai",
+        "steps": 0
+      },
+      "capture": {
+        "desktopCapturerCalls": 0,
+        "toolsNull": true,
+        "forbidden": []
+      },
+      "clickBindings": [
+        {
+          "frameFingerprint": "587c9bf6f4f42ecab73054471e0d527522c4e3b57fc9ff13cc55ca8bbc52e74d",
+          "actionFingerprint": "587c9bf6f4f42ecab73054471e0d527522c4e3b57fc9ff13cc55ca8bbc52e74d",
+          "modelFingerprint": "587c9bf6f4f42ecab73054471e0d527522c4e3b57fc9ff13cc55ca8bbc52e74d",
+          "matches": true
+        }
+      ]
+    },
+    {
+      "id": "vision-03",
+      "pass": true,
+      "errors": [],
+      "checks": "24/24",
+      "first": {
+        "outcome": "superseded",
+        "stopReason": "voice_barge_in",
+        "actions": [
+          "wait",
+          "click"
+        ],
+        "typeOrKey": 0
+      },
+      "second": {
+        "outcome": "done",
+        "actions": [
+          "click",
+          "type",
+          "key",
+          "done"
+        ],
+        "decodeErrors": 0,
+        "annotations": {
+          "shown": 4,
+          "clean": 4,
+          "failed": 0
+        }
+      },
+      "file": {
+        "bytes": 21,
+        "sha256": "a100961a2123e17df26762808a8debb569ff1a8ebfbe171e27bce26961baa39a"
+      },
+      "images": {
+        "secondRequests": 4,
+        "everyFullJpegValid": true,
+        "dirtyRequests": 1,
+        "maxDirtyImages": 4
+      },
+      "abort": {
+        "pendingRequest": {
+          "index": 2,
+          "phase": "wait-barge",
+          "aborted": true
+        },
+        "cancelledFirstRequest": true
+      },
+      "llmConfig": {
+        "path": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-qa/rounds/vision-03/home/.wordspirit/config/llm.json",
+        "mode": "600",
+        "storedTestKey": true,
+        "leaks": []
+      },
+      "http503": {
+        "outcome": "error",
+        "errorCode": "LLM_UPSTREAM_ERROR",
+        "error": "LLM_UPSTREAM_ERROR: 视觉端点上游错误（HTTP 503）",
+        "modelMode": "openai",
+        "steps": 0
+      },
+      "capture": {
+        "desktopCapturerCalls": 0,
+        "toolsNull": true,
+        "forbidden": []
+      },
+      "clickBindings": [
+        {
+          "frameFingerprint": "8bce749529fac51566db370410f980b254aa2ff7273b31e4b774642f2a852230",
+          "actionFingerprint": "8bce749529fac51566db370410f980b254aa2ff7273b31e4b774642f2a852230",
+          "modelFingerprint": "8bce749529fac51566db370410f980b254aa2ff7273b31e4b774642f2a852230",
+          "matches": true
+        }
+      ]
+    }
+  ],
+  "allPass": true,
+  "realExternalModel": "UNVERIFIED_NO_API_KEY",
+  "asr": "explicit mock ASR; delayed WAV enables pending-request abort timing",
+  "captureEventClarification": "screen.captured audit records are X11 window-context/fingerprint events from xdotool, not image capture; desktopCapturerCalls=0 and model tools=null."
+}

@@ -1,0 +1,54 @@
+{
+  "schema": "wordspirit-live-loop-vision-0.2.3-independent-qa/v1",
+  "date": "2026-12-20",
+  "overall": "PASS",
+  "blockers": [],
+  "realExternalEndpoint": "UNVERIFIED_NO_API_KEY",
+  "artifact": {
+    "bytes": 117667605,
+    "sha256": "ec9334c59041eae491e4269e33ecd2c3f8abc83ce9023411a504e8eb2edb84a7",
+    "sha256sums": "28/28 OK before and after",
+    "modifiedOrRepackaged": false
+  },
+  "checks": {
+    "visionMockLoop": {
+      "status": "PASS",
+      "rounds": 3,
+      "scriptChecks": "24/24 each",
+      "firstGeneration": "superseded/voice_barge_in; type/key=0 each",
+      "secondGeneration": "done; click/type/key/done each; annotations 4 shown/4 clean/0 failed; decodeErrors=0",
+      "finalFile": "21 bytes; sha256 a100961a2123e17df26762808a8debb569ff1a8ebfbe171e27bce26961baa39a each",
+      "images": "4 second-generation decisions per round, every full JPEG non-empty (>1000B), JPEG magic and SHA-256 fingerprint match; each round has dirty-region images (up to 4 in first changing request)."
+    },
+    "hudLlmSettingsAndSecrets": {
+      "status": "PASS",
+      "saveAndTest": "Real HUD save and test-connection buttons clicked each round; local endpoint returned success; verification remained UNVERIFIED for vision",
+      "llmJsonMode": "0600 each; test-only key present in expected llm.json",
+      "keyExposure": "No test key in console, result/events, audit or other text evidence outside llm.json; getInfo/apiKey not returned; HUD password input and save handler clears value. Standalone .test-key files removed."
+    },
+    "abortAnd503": {
+      "status": "PASS",
+      "abort": "With 6s leading silence to place VAD barge-in during a pending generation-1 HTTP request, server observed request/response close and cancelledFirstRequest=true in all 3 rounds; no late type/key.",
+      "http503": "error outcome, errorCode=LLM_UPSTREAM_ERROR, modelMode=openai, steps=0; no MOCK/local fallback",
+      "asrScope": "Explicit mock ASR transcription; real WAV PCM/VAD timing, not real Paraformer or microphone"
+    },
+    "noScreenshotAndClickBinding": {
+      "status": "PASS",
+      "desktopCapturerCalls": "0 each; tools=null/tool_choice=null; persistent-dirty-jpeg-stream; no screenshot tool definitions/calls",
+      "clickFingerprint": "Every second-generation click has identical current frameFingerprint in step, action and modelEvidence",
+      "auditClarification": "screen.captured events are X11 window-context/fingerprint records from xdotool, not image screenshot capture"
+    },
+    "deltaAndSource": {
+      "status": "PASS",
+      "base": "b79babc45fa790e09c306167b90879d60611a62a",
+      "deltaSha256": "453b41b23be3427d45211f1e08a1b72520289f4535c006844f10779bb2f45091",
+      "apply": "git apply --check and actual apply PASS on clean v6; 34 changed files",
+      "parity": "23 changed packaged runtime rows and 56 broader desktop live-loop/src files match; source-only tests/build/docs classified separately; package metadata version 0.2.3 matches"
+    }
+  },
+  "notes": [
+    "One initial preflight used unmodified WAV and reached voice after the click request had completed; no request was pending in wait-barge, so its abort=false was an invalid test precondition, not evidence of product abort failure. A delayed WAV established the required condition. Preflight is excluded from the three formal rounds.",
+    "Real external multimodal endpoint compatibility, image understanding, UI coordinate generalization and real task success are not verified; local OpenAI-compatible server is a protocol/action stub."
+  ],
+  "evidenceRoot": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-vision-qa"
+}
