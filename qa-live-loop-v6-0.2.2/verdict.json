@@ -1,0 +1,68 @@
+{
+  "schema": "wordspirit-live-loop-v6-0.2.2-independent-qa/v1",
+  "date": "2026-12-20",
+  "overall": "PASS",
+  "blockers": [],
+  "scope": "Linux X11/Xvnc + real Mousepad + real X11 injection + persistent XShm/JPEG video + scripted real-window geometry + DOM HUD confirmation. Barge used explicit mock ASR for transcription, but real WAV PCM injection and VAD barge-in.",
+  "artifact": {
+    "path": "/trae/shared/agv2_0ec865dcba09807984760bf35f190ed474a0e9a3/skydive/live-loop-v6-package-fix/WordSpirit-Desktop-0.2.2-linux-x64.AppImage",
+    "bytes": 117655254,
+    "sha256": "fe9dafc44d269728a0b3111ea4902cf9772df68fb54bbe7bfb3c17b577ba510a",
+    "fullReleaseSha256SumsBeforeAndAfter": "PASS",
+    "modifiedOrRepackaged": false,
+    "helperSha256": "71e8e60200857b443aeea84d9e0b56a9c19831c29a662f93e4a7adaad5cbaf33"
+  },
+  "checks": {
+    "barge": {
+      "status": "PASS",
+      "rounds": 3,
+      "checksPerRound": "16/16",
+      "firstGeneration": "superseded / voice_barge_in; typeOrKey=0 in all rounds",
+      "hud": "new-goal confirmation visible and replace-instruction started generation 2",
+      "secondGeneration": "done in all rounds",
+      "annotationsPerRound": {"shown": 4, "faded": 4, "cleanKeyframes": 4, "failed": 0},
+      "decodeErrors": 0,
+      "file": {"bytes": 21, "sha256": "a100961a2123e17df26762808a8debb569ff1a8ebfbe171e27bce26961baa39a", "exactMatch": true, "firstTextAbsent": true},
+      "asr": "QA used WORDSPIRIT_ASR_MODE=mock + WORDSPIRIT_ASR_ALLOW_MOCK=1; real WAV PCM/VAD barge-in. Real Paraformer transcription was not independently rerun because model/runtime assets were unavailable."
+    },
+    "takeover": {
+      "status": "PASS",
+      "rounds": 2,
+      "checksPerRound": "9/9",
+      "firstGeneration": "paused / user_input_takeover; sourceKind=non-xtest-slave; typeOrKey=0",
+      "hud": "resume confirmation visible, new-goal panel hidden; resume IPC started generation 2",
+      "secondGeneration": "done in both rounds",
+      "annotationsPerRound": {"shown": 4, "faded": 4, "cleanKeyframes": 4, "failed": 0},
+      "decodeErrors": 0,
+      "file": {"bytes": 21, "sha256": "a100961a2123e17df26762808a8debb569ff1a8ebfbe171e27bce26961baa39a", "exactMatch": true, "firstTextAbsent": true}
+    },
+    "capture": {
+      "status": "PASS",
+      "linuxRuntimeMode": "persistent-dirty-jpeg-stream in all five rounds",
+      "desktopCapturerFallback": "No Linux fallback observed. Linux starts VideoStreamSource and loop consumes it; Windows non-Linux path explicitly refuses desktopCapturer fallback. desktopCapturer code remains only for capture diagnostics/legacy frame source.",
+      "legacyLiveFrameZero": "0 records with explicit frame/frameId=0 in live.frame or live.video_frame audits; IPC frames field is explicitly undefined.",
+      "forbiddenErrors": "No VIDEO_OVERLAY_CLEAN_KEYFRAME_TIMEOUT, CONTEXT_FINGERPRINT_MISMATCH, CLICK_OUTSIDE_WINDOW, TARGET_WINDOW_CHANGED or unhandled rejection tokens in formal console logs."
+    },
+    "deltaAndSource": {
+      "status": "PASS",
+      "base": "b79babc45fa790e09c306167b90879d60611a62a",
+      "deltaSha256": "a7647ff8fa7ab3ccf6f3081844e9e35c786367f9501b49af8ceeb9c38fd7f328",
+      "gitApplyCheck": "PASS on clean v6 Git tree",
+      "changedFiles": 25,
+      "packagedRuntimeSources": "All changed packaged runtime Node/Python files and 55 compared desktop live-loop/src files match patched source byte-for-byte. Tests/build scripts/docs are source-only by package design. package.json differs only in electron-builder description punctuation; identity/version/main match."
+    },
+    "xprop": {
+      "status": "PASS",
+      "declared": "REBUILD.md explicitly lists xprop as required; linux_x11 probe requires xdotool+xprop and returns missing:xprop; actual package contains WM_CLASS/WM_STATE validation and capability details.",
+      "runtimeAvailable": "/usr/bin/xprop"
+    }
+  },
+  "nonBlockingLimitations": [
+    "Real Paraformer transcription/model accuracy and microphone input not independently rerun; barge transcription used explicit mock ASR. The builder's one real Paraformer run remains separate evidence, not an independent rerun.",
+    "AT-SPI was unavailable in the isolated :107 Xvnc environment; X11 geometry fallback was exercised. AT-SPI-rich context was not independently rerun.",
+    "DOM confirmation is not human acceptance; scripted geometry is not real vision; RFB is not every physical/remote input path.",
+    "Direct FUSE, Wayland, Windows/macOS, system install/upgrade/rollback, auto-update and long soak remain unverified."
+  ],
+  "evidenceRoot": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa",
+  "summaryFile": "evidence/rounds-summary.json"
+}

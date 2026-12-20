@@ -1,0 +1,267 @@
+{
+  "changedFileCount": 25,
+  "changedFiles": [
+    {
+      "path": "desktop-shell/live-loop/annotation.mjs",
+      "packageLocation": "app.asar",
+      "sourceSha256": "7c94d0f582696722f7a0505d0e7436cfbc0bdc7a1ca6710623409818eaece382",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/live-loop/annotation.mjs",
+      "packagedSha256": "7c94d0f582696722f7a0505d0e7436cfbc0bdc7a1ca6710623409818eaece382",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/hud-barge-real-execution-smoke.mjs",
+      "packageLocation": "app.asar",
+      "sourceSha256": "213b7d90aeee45d390040dc32a424e170612be3e6726fba13e567e765b5ae767",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/live-loop/hud-barge-real-execution-smoke.mjs",
+      "packagedSha256": "213b7d90aeee45d390040dc32a424e170612be3e6726fba13e567e765b5ae767",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/loop.mjs",
+      "packageLocation": "app.asar",
+      "sourceSha256": "e5971de672fa79340d0615d56bf62c44a4a06840f240a7d507ef04c0937d1bf0",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/live-loop/loop.mjs",
+      "packagedSha256": "e5971de672fa79340d0615d56bf62c44a4a06840f240a7d507ef04c0937d1bf0",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/platform-client.mjs",
+      "packageLocation": "app.asar",
+      "sourceSha256": "e2bb2456743cdc451029cae2508582534e3d4ccd0a481869a2bdc13f21d6c3cc",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/live-loop/platform-client.mjs",
+      "packagedSha256": "e2bb2456743cdc451029cae2508582534e3d4ccd0a481869a2bdc13f21d6c3cc",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/user-input-monitor.mjs",
+      "packageLocation": "app.asar",
+      "sourceSha256": "1c178b897e24bfce033113cd7d1f45f3dbb0d03a5baadf29490e6d4f923b9d2c",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/live-loop/user-input-monitor.mjs",
+      "packagedSha256": "1c178b897e24bfce033113cd7d1f45f3dbb0d03a5baadf29490e6d4f923b9d2c",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/video-stream.mjs",
+      "packageLocation": "app.asar",
+      "sourceSha256": "b95fcad0c800af41d82a2d8bdf6c2cc37dd4e1a5ae0e08b58a63dc0aca3175f2",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/live-loop/video-stream.mjs",
+      "packagedSha256": "b95fcad0c800af41d82a2d8bdf6c2cc37dd4e1a5ae0e08b58a63dc0aca3175f2",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/package-lock.json",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "b5813dbd5fe8352ca16d749a794120f8eb9e76052e53c376ec94b3c8b819ff09",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/package.json",
+      "packageLocation": "app.asar",
+      "sourceSha256": "0a5b1a0b52f74c59c8317080948827094272afff9d57f4fabf48208f726376e0",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/package.json",
+      "packagedSha256": "bdf5c97f81b94c612085490930d5fd1098b0fbd63d69f9b0c22af2e98fa8fca2",
+      "packageMetadataMatch": true,
+      "same": true,
+      "packagedExists": true,
+      "packageMetadataNote": "Only electron-builder description punctuation differs; identity/version/main and all runtime fields match."
+    },
+    {
+      "path": "desktop-shell/scripts/build-linux.sh",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "57aa4d843328846ccff165b5161e20b6b2aa4dde37d129bdd2f3e4de184c929b",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/scripts/finalize-release.mjs",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "987a3e7569405058db89116e9dc2d2860942027a3bba22abff20d026517bf60f",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/src/brand.mjs",
+      "packageLocation": "app.asar",
+      "sourceSha256": "5cb5c211bd99005ded9107a2609dabbc54cedae850343f66882402b472e84071",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/src/brand.mjs",
+      "packagedSha256": "5cb5c211bd99005ded9107a2609dabbc54cedae850343f66882402b472e84071",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/src/main.mjs",
+      "packageLocation": "app.asar",
+      "sourceSha256": "18aebcba97f437418d3c50ed906eb2a591c8eb95e20b3fb6bb15d89091de7080",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/asar/app/src/main.mjs",
+      "packagedSha256": "18aebcba97f437418d3c50ed906eb2a591c8eb95e20b3fb6bb15d89091de7080",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/test/entrypoints.test.mjs",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "8eb35f66816e14fab71e38e894096082083e364d3b0ea137e0bc3ccff4f08661",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/test/interaction.test.mjs",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "171051e03d406309542f78da6648d09c82f94863263f673a56b3c5b8cf3f3bdf",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/test/release-info.test.mjs",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "7135e9665066c208780b09bfdc081183c864c35ec0157d8e47f27963e27f5397",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/test/video-stream.test.mjs",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "bab0c032a8b7642e8cb3da2d4c9a8b318819c29db98681e6d14694f5d82a2091",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "node/src/platform-service.mjs",
+      "packageLocation": "resources/node",
+      "sourceSha256": "7f9d47e3605efe27ebec679a964f6402a0fcd3c1708ead17707ed6441e4442b7",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/appimage/root/resources/node/src/platform-service.mjs",
+      "packagedSha256": "7f9d47e3605efe27ebec679a964f6402a0fcd3c1708ead17707ed6441e4442b7",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "node/src/platform.mjs",
+      "packageLocation": "resources/node",
+      "sourceSha256": "718fbb58cf0572a4b85726989b94775bc74e7ad933dc5c2dcefacc64b8e4bad0",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/appimage/root/resources/node/src/platform.mjs",
+      "packagedSha256": "718fbb58cf0572a4b85726989b94775bc74e7ad933dc5c2dcefacc64b8e4bad0",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/README.md",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "608cb749ad090d89efe9ea21bbe7d85a3886a191bf96a365f3e2abb518443443",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "platform/tests/test_bridge.py",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "4b0d5b40a0b5d628080b53502b1d02259fab8a82667a420da4573a43ad9384d2",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "platform/tests/test_linux_x11.py",
+      "packageLocation": "source-only-by-package-design",
+      "sourceSha256": "5d19ee6214d15112b40676384c6bbb8cd5b05a370c0db3fad894a48b18a5ce0a",
+      "packagedPath": null,
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "same": false,
+      "packagedExists": false
+    },
+    {
+      "path": "platform/wordspirit_platform/bridge.py",
+      "packageLocation": "resources/vendor/platform",
+      "sourceSha256": "4108ce9e7caa42b393d5d4cfa3cb10f731e4e6da6147151d99a394dcb8f681a7",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/appimage/root/resources/vendor/platform/wordspirit_platform/bridge.py",
+      "packagedSha256": "4108ce9e7caa42b393d5d4cfa3cb10f731e4e6da6147151d99a394dcb8f681a7",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/contracts.py",
+      "packageLocation": "resources/vendor/platform",
+      "sourceSha256": "245863489d2e41fa44b168ced66ceb0f107063f0c641bbb2c7218573d37e99ed",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/appimage/root/resources/vendor/platform/wordspirit_platform/contracts.py",
+      "packagedSha256": "245863489d2e41fa44b168ced66ceb0f107063f0c641bbb2c7218573d37e99ed",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/execution.py",
+      "packageLocation": "resources/vendor/platform",
+      "sourceSha256": "88fe9d6b95cb1d15cc779e2c6937b69da3f9531de652c55c54fc8e8ae0c1f54e",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/appimage/root/resources/vendor/platform/wordspirit_platform/execution.py",
+      "packagedSha256": "88fe9d6b95cb1d15cc779e2c6937b69da3f9531de652c55c54fc8e8ae0c1f54e",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/linux_x11.py",
+      "packageLocation": "resources/vendor/platform",
+      "sourceSha256": "254f36fae62144e77eeceae179a542cfd683a99142ecb5c3ff0d89a067811f60",
+      "packagedPath": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-v6-0.2.2-qa/work/appimage/root/resources/vendor/platform/wordspirit_platform/platforms/linux_x11.py",
+      "packagedSha256": "254f36fae62144e77eeceae179a542cfd683a99142ecb5c3ff0d89a067811f60",
+      "packageMetadataMatch": null,
+      "same": true,
+      "packagedExists": true
+    }
+  ],
+  "allChangedPackagedFilesMatch": true,
+  "unmappedChangedFiles": [],
+  "broaderDesktopFilesCompared": 55,
+  "broaderDesktopMismatches": [],
+  "pass": true,
+  "packageJsonDescriptionDifference": {
+    "source": "言灵 WordSpirit Desktop 0.2.2（候选，待独立验收）",
+    "packaged": "言灵 WordSpirit Desktop 0.2.2 候选，待独立验收",
+    "accepted": true,
+    "reason": "electron-builder punctuation normalization; not source/runtime mismatch"
+  }
+}
