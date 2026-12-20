@@ -1,0 +1,29 @@
+{
+  "overall": "PASS",
+  "blockers": [],
+  "artifact": {
+    "bytes": 117683901,
+    "sha256": "91e40933fc2ce748c22e533d5e97869c17e555125a1e1850646ceb70ec10653b",
+    "sha256sums": "79/79 before and after",
+    "modifiedOrRepackaged": false
+  },
+  "rounds": {
+    "count": 3,
+    "allFromZeroMousepad": true,
+    "actions": ["launch_app", "click", "type", "key", "done"],
+    "launchApproval": "POL-107 require_confirm; approvedBy=button; testOnlyApproval=false; hud: evidence; execution verified and new window focused",
+    "file": "12 bytes; 你好世界; sha256 beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172",
+    "annotations": "3 gated annotations per round, all clean; launch has no coordinate annotation; decodeErrors=0",
+    "unknownApp": "APP_NOT_IN_LAUNCH_WHITELIST and zero process in every round",
+    "capture": "desktopCapturerCalls=0; no screenshot tools; click frame/action/model fingerprints match",
+    "audit": "global chain ok 42/42 each; each session 33 anchored events, complete, no gaps",
+    "sourceParity": "delta applied on clean v6 b79babc4; 26 packaged runtime rows and 56 broader desktop files match",
+    "launchSecurity": "10 whitelist/argument probes passed with zero Popen during resolution; Linux spawn uses fixed argv and shell=False"
+  },
+  "unverified": {
+    "windows": "UNVERIFIED",
+    "realExternalVisionModel": "UNVERIFIED_NO_API_KEY"
+  },
+  "scopeNote": "ASR used explicit mock transcription; real HUD confirmation, process launch, approval/ticket, X11 input, file save, video and audit were exercised.",
+  "evidenceRoot": "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-applaunch-qa"
+}

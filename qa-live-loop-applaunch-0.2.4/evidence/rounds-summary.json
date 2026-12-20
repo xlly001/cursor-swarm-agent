@@ -1,0 +1,224 @@
+{
+  "rounds": [
+    {
+      "round": "round-01",
+      "pass": true,
+      "errors": [],
+      "checks": "7/7",
+      "actions": [
+        "launch_app",
+        "click",
+        "type",
+        "key",
+        "done"
+      ],
+      "launch": {
+        "rule": "POL-107",
+        "verdict": "require_confirm",
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_POfy0mGGOcikvQ:1",
+        "testOnlyApproval": false,
+        "execution": "verified",
+        "window": "20971523",
+        "appId": "mousepad",
+        "args": [
+          "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-applaunch-qa/rounds/round-01/editor.txt"
+        ]
+      },
+      "file": {
+        "bytes": 12,
+        "text": "你好世界",
+        "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172"
+      },
+      "annotations": {
+        "gated": 3,
+        "allClean": true
+      },
+      "decodeErrors": 0,
+      "unknown": {
+        "preview": {
+          "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+          "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+        },
+        "zeroProcess": true
+      },
+      "desktopCapturerCalls": 0,
+      "clickFingerprintMatch": true,
+      "processBefore": {
+        "pgrepBefore": "",
+        "at": "2026-12-20T12:07:29Z"
+      },
+      "processAfter": {
+        "pgrepAfter": "",
+        "note": "round-01 cleaned after first driver stop; no mousepad remains"
+      },
+      "globalAudit": {
+        "ok": true,
+        "count": 42,
+        "lastSeq": 42,
+        "gaps": []
+      },
+      "sessionAudit": {
+        "pass": true,
+        "sessions": [
+          {
+            "id": "live_POfy0mGGOcikvQ",
+            "ok": true,
+            "count": 33,
+            "anchoredEvents": 33,
+            "complete": true,
+            "head": "e689bade4bd1f1162062d7fd62704a88d3caa5c82bf8cf8571e06b4c49806144"
+          }
+        ]
+      }
+    },
+    {
+      "round": "round-02",
+      "pass": true,
+      "errors": [],
+      "checks": "7/7",
+      "actions": [
+        "launch_app",
+        "click",
+        "type",
+        "key",
+        "done"
+      ],
+      "launch": {
+        "rule": "POL-107",
+        "verdict": "require_confirm",
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_xAhRFLlP0BDonA:1",
+        "testOnlyApproval": false,
+        "execution": "verified",
+        "window": "20971523",
+        "appId": "mousepad",
+        "args": [
+          "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-applaunch-qa/rounds/round-02/editor.txt"
+        ]
+      },
+      "file": {
+        "bytes": 12,
+        "text": "你好世界",
+        "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172"
+      },
+      "annotations": {
+        "gated": 3,
+        "allClean": true
+      },
+      "decodeErrors": 0,
+      "unknown": {
+        "preview": {
+          "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+          "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+        },
+        "zeroProcess": true
+      },
+      "desktopCapturerCalls": 0,
+      "clickFingerprintMatch": true,
+      "processBefore": {
+        "pgrepBefore": "",
+        "at": "2026-12-20T12:11:28Z"
+      },
+      "processAfter": {
+        "pgrepAfter": "",
+        "display109Remaining": 0
+      },
+      "globalAudit": {
+        "ok": true,
+        "count": 42,
+        "lastSeq": 42,
+        "gaps": []
+      },
+      "sessionAudit": {
+        "pass": true,
+        "sessions": [
+          {
+            "id": "live_xAhRFLlP0BDonA",
+            "ok": true,
+            "count": 33,
+            "anchoredEvents": 33,
+            "complete": true,
+            "head": "948bd935dd40d793fa89939ae29e30102652384f1a2aba95730b412b79a11e77"
+          }
+        ]
+      }
+    },
+    {
+      "round": "round-03",
+      "pass": true,
+      "errors": [],
+      "checks": "7/7",
+      "actions": [
+        "launch_app",
+        "click",
+        "type",
+        "key",
+        "done"
+      ],
+      "launch": {
+        "rule": "POL-107",
+        "verdict": "require_confirm",
+        "approvedBy": "button",
+        "approvalEvidenceId": "hud:live_nzdZTCHZg8jFbw:1",
+        "testOnlyApproval": false,
+        "execution": "verified",
+        "window": "23068675",
+        "appId": "mousepad",
+        "args": [
+          "/trae/shared/agv2_90b228b636408f3ec3487119dbfd7ece6289f3ba/skydive/live-loop-applaunch-qa/rounds/round-03/editor.txt"
+        ]
+      },
+      "file": {
+        "bytes": 12,
+        "text": "你好世界",
+        "sha256": "beca6335b20ff57ccc47403ef4d9e0b8fccb4442b3151c2e7d50050673d43172"
+      },
+      "annotations": {
+        "gated": 3,
+        "allClean": true
+      },
+      "decodeErrors": 0,
+      "unknown": {
+        "preview": {
+          "error": "APP_NOT_IN_LAUNCH_WHITELIST",
+          "errorCode": "APP_NOT_IN_LAUNCH_WHITELIST"
+        },
+        "zeroProcess": true
+      },
+      "desktopCapturerCalls": 0,
+      "clickFingerprintMatch": true,
+      "processBefore": {
+        "pgrepBefore": "",
+        "at": "2026-12-20T12:12:00Z"
+      },
+      "processAfter": {
+        "pgrepAfter": "",
+        "display109Remaining": 0
+      },
+      "globalAudit": {
+        "ok": true,
+        "count": 42,
+        "lastSeq": 42,
+        "gaps": []
+      },
+      "sessionAudit": {
+        "pass": true,
+        "sessions": [
+          {
+            "id": "live_nzdZTCHZg8jFbw",
+            "ok": true,
+            "count": 33,
+            "anchoredEvents": 33,
+            "complete": true,
+            "head": "41a920c6d343d37951f9f3f558ce0f81f44738e6d928b42cc01766d87346e976"
+          }
+        ]
+      }
+    }
+  ],
+  "allPass": true,
+  "windows": "UNVERIFIED",
+  "realExternalVisionModel": "UNVERIFIED_NO_API_KEY",
+  "asr": "explicit mock ASR; HUD confirmation and real launch/execution tested"
+}

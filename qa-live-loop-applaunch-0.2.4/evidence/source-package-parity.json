@@ -1,0 +1,352 @@
+{
+  "changedFiles": 38,
+  "changed": [
+    {
+      "path": "desktop-shell/live-loop/actions.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "52ad46f8e5b73567b2f89179b6b677e718ca4a8e5f24200e3a3cfdc0b6202140",
+      "packagedSha256": "52ad46f8e5b73567b2f89179b6b677e718ca4a8e5f24200e3a3cfdc0b6202140",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/annotation.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "613c5d0306124fa1cbaf8c53e179232c51cf7d29e1bf974164d258afe14ec58e",
+      "packagedSha256": "613c5d0306124fa1cbaf8c53e179232c51cf7d29e1bf974164d258afe14ec58e",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/hud-barge-real-execution-smoke.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "7438bd2a6553a44ace7399bd1a3007a2d07654367cae5bf4a61d32291f9511fb",
+      "packagedSha256": "7438bd2a6553a44ace7399bd1a3007a2d07654367cae5bf4a61d32291f9511fb",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/hud-ticket-smoke.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "596e7b51b5f25ee85c89230b19910f8edd81cd8d7ae6bee4e7168e81e343ac41",
+      "packagedSha256": "596e7b51b5f25ee85c89230b19910f8edd81cd8d7ae6bee4e7168e81e343ac41",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/hud.html",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "8adaff4f27ae80f490da958b44f24cc4205b7cc23efd66a248493c66a49c96e7",
+      "packagedSha256": "8adaff4f27ae80f490da958b44f24cc4205b7cc23efd66a248493c66a49c96e7",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/hud.js",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "da4aacdb8589f6bb49edfc12801e1af1aee21781528b18dd355974fd3bd78265",
+      "packagedSha256": "da4aacdb8589f6bb49edfc12801e1af1aee21781528b18dd355974fd3bd78265",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/loop.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "da49d584318728ae1b8c8998f544a33dd0a7dec68461c88b72a3922fcaed69ec",
+      "packagedSha256": "da49d584318728ae1b8c8998f544a33dd0a7dec68461c88b72a3922fcaed69ec",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/model.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "0aad39dd4c14e556ef35a01835f64f077f9c722db8316bb66c008b5b9f6e9510",
+      "packagedSha256": "0aad39dd4c14e556ef35a01835f64f077f9c722db8316bb66c008b5b9f6e9510",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/platform-client.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "ddcd1301d5b81e4caabd28bb1f0f6f3956d6304d13d53f3896b66c25adb8e96f",
+      "packagedSha256": "ddcd1301d5b81e4caabd28bb1f0f6f3956d6304d13d53f3896b66c25adb8e96f",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/service.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "d4a380ae07c3e80565158af17a4a1eec0361eff9ec67373dc35364389aab7bd8",
+      "packagedSha256": "d4a380ae07c3e80565158af17a4a1eec0361eff9ec67373dc35364389aab7bd8",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/user-input-monitor.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "1c178b897e24bfce033113cd7d1f45f3dbb0d03a5baadf29490e6d4f923b9d2c",
+      "packagedSha256": "1c178b897e24bfce033113cd7d1f45f3dbb0d03a5baadf29490e6d4f923b9d2c",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/live-loop/video-stream.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "b95fcad0c800af41d82a2d8bdf6c2cc37dd4e1a5ae0e08b58a63dc0aca3175f2",
+      "packagedSha256": "b95fcad0c800af41d82a2d8bdf6c2cc37dd4e1a5ae0e08b58a63dc0aca3175f2",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/package-lock.json",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "c1bced62fe4aea0e40ddc42e6acf3eae930077bee9d0ab78d7854e1f252cd924",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/package.json",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "832ae05e403c24ee7de14165e265d587033d2e9eebe04e4e157a029919a95719",
+      "packagedSha256": "3678cfa53523a667c7de644c48c3f854c76f3071bc0855e13214de3d468ebfef",
+      "packageMetadataMatch": true,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/scripts/build-linux.sh",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "57aa4d843328846ccff165b5161e20b6b2aa4dde37d129bdd2f3e4de184c929b",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/scripts/finalize-release.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "f42c43065bd24993d6b403026bc080c609bb729752dc2fcb4e6fa16d4a09fae5",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/src/brand.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "71d0ed391bdb0ac56ad1587c1c77ce0893a0531c2adb2ffd1220279dba967cba",
+      "packagedSha256": "71d0ed391bdb0ac56ad1587c1c77ce0893a0531c2adb2ffd1220279dba967cba",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/src/live-ipc.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "628e90035441dea0ba95dd836a47db785a2b9be3776aa60262c2fc5bc78134ac",
+      "packagedSha256": "628e90035441dea0ba95dd836a47db785a2b9be3776aa60262c2fc5bc78134ac",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/src/live-preload.cjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "a40aaf5c960856f819591d6af3a1d4adf417abfb7969e28fd3904b141d5515ca",
+      "packagedSha256": "a40aaf5c960856f819591d6af3a1d4adf417abfb7969e28fd3904b141d5515ca",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/src/main.mjs",
+      "location": "app.asar",
+      "same": true,
+      "sourceSha256": "18aebcba97f437418d3c50ed906eb2a591c8eb95e20b3fb6bb15d89091de7080",
+      "packagedSha256": "18aebcba97f437418d3c50ed906eb2a591c8eb95e20b3fb6bb15d89091de7080",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "desktop-shell/test/entrypoints.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "8eb35f66816e14fab71e38e894096082083e364d3b0ea137e0bc3ccff4f08661",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/test/interaction.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "171051e03d406309542f78da6648d09c82f94863263f673a56b3c5b8cf3f3bdf",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/test/live-loop.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "649d9b7ee179c5c3be49ff074a2be4745265587d861f8344c713174308af0990",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/test/openai-protocol.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "88f423fd570d3bafcae114fb6ed54c4c8cb4925709a5bd94d539d1affe123e0c",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/test/release-info.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "7135e9665066c208780b09bfdc081183c864c35ec0157d8e47f27963e27f5397",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "desktop-shell/test/video-stream.test.mjs",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "bab0c032a8b7642e8cb3da2d4c9a8b318819c29db98681e6d14694f5d82a2091",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "node/src/platform-service.mjs",
+      "location": "resources/node",
+      "same": true,
+      "sourceSha256": "fdc5887d3d273a401765efa2ac18fec78bdccd3225230cef1e083bc386af896d",
+      "packagedSha256": "fdc5887d3d273a401765efa2ac18fec78bdccd3225230cef1e083bc386af896d",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "node/src/platform.mjs",
+      "location": "resources/node",
+      "same": true,
+      "sourceSha256": "1d34ccca222cd0876cf1f19399a9b84053d9a7a9af668eb6897cc80f71356cfb",
+      "packagedSha256": "1d34ccca222cd0876cf1f19399a9b84053d9a7a9af668eb6897cc80f71356cfb",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/README.md",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "608cb749ad090d89efe9ea21bbe7d85a3886a191bf96a365f3e2abb518443443",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "platform/tests/test_bridge.py",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "053007ec91368a01991f7cf8e4270e2ba9bbccd5c5cf66f8741704f1e0b04ab2",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "platform/tests/test_linux_x11.py",
+      "location": "source-only-by-design",
+      "same": false,
+      "sourceSha256": "5d19ee6214d15112b40676384c6bbb8cd5b05a370c0db3fad894a48b18a5ce0a",
+      "packagedSha256": null,
+      "packageMetadataMatch": null,
+      "packagedExists": false
+    },
+    {
+      "path": "platform/wordspirit_platform/bridge.py",
+      "location": "resources/vendor/platform",
+      "same": true,
+      "sourceSha256": "781779739bed73e97a863f998f2eaf38d2a3aba5f84538040037650efc8d3ae2",
+      "packagedSha256": "781779739bed73e97a863f998f2eaf38d2a3aba5f84538040037650efc8d3ae2",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/contracts.py",
+      "location": "resources/vendor/platform",
+      "same": true,
+      "sourceSha256": "8b16a732f6bdce8b5e381558a967ce62979a8198ff1cc49260e2e8adfec9d31d",
+      "packagedSha256": "8b16a732f6bdce8b5e381558a967ce62979a8198ff1cc49260e2e8adfec9d31d",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/execution.py",
+      "location": "resources/vendor/platform",
+      "same": true,
+      "sourceSha256": "a5d74833ed2e439f148c935e57a9cb87fd9c36295d6b09ae03cdf4baeaa1bb7d",
+      "packagedSha256": "a5d74833ed2e439f148c935e57a9cb87fd9c36295d6b09ae03cdf4baeaa1bb7d",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/messages.py",
+      "location": "resources/vendor/platform",
+      "same": true,
+      "sourceSha256": "55fbdf78f5e08279684e18c4430e214a1abf4316cd53fc804cf93f9fe5411584",
+      "packagedSha256": "55fbdf78f5e08279684e18c4430e214a1abf4316cd53fc804cf93f9fe5411584",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/linux_x11.py",
+      "location": "resources/vendor/platform",
+      "same": true,
+      "sourceSha256": "df33bb2488ab3cf6928792d8fe467b553225c90b3d63ac31aaa0ad0727599770",
+      "packagedSha256": "df33bb2488ab3cf6928792d8fe467b553225c90b3d63ac31aaa0ad0727599770",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/platforms/win32.py",
+      "location": "resources/vendor/platform",
+      "same": true,
+      "sourceSha256": "7b802bbdb3c81b14f78070d00b344572a0203370959e41ec9c3694226afe7fbc",
+      "packagedSha256": "7b802bbdb3c81b14f78070d00b344572a0203370959e41ec9c3694226afe7fbc",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    },
+    {
+      "path": "platform/wordspirit_platform/policy.py",
+      "location": "resources/vendor/platform",
+      "same": true,
+      "sourceSha256": "a1d061ad0314016c265a3187509c95da3a19300e5bf62b97b86cd7423874066d",
+      "packagedSha256": "a1d061ad0314016c265a3187509c95da3a19300e5bf62b97b86cd7423874066d",
+      "packageMetadataMatch": null,
+      "packagedExists": true
+    }
+  ],
+  "allChangedPackagedRuntimeMatch": true,
+  "runtimeRows": 26,
+  "broaderDesktopCompared": 56,
+  "broaderMismatches": [],
+  "pass": true
+}
